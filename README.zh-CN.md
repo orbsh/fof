@@ -1,0 +1,61 @@
+# FoF — Form of Figures
+
+> **语言：** [English](README.md)（主版本） · 中文
+
+FoF 是一个独立的 Rust 数据可视化库：输入数据加一份声明式的类型化 spec，输出一幅图。它为 LLM 优先设计，围绕一套宽、正交、完备的外部接口组织。名字是对 Wilkinson《Grammar of Graphics》（GoG）的 X-o-X 致敬：GoG 是组装图形的语法，FoF 是图形最终呈现的形式（form）。
+
+## 为什么要重新做一个，而不用现有的库
+
+现有图表库优化的是"人对着友好 API 写代码"这件事。它们的外部接口大致是"spec 进、像素出，外加一个回调"：scale、刻度、mark 几何、hit testing、悬停与选中状态、渲染目标和时间都留在私有状态里。预设图表类型（`bar`、`line`、`pie`）把 mark、channel、scale、coordinate 的组合藏了起来，spec 的形状跟着库的 options 走，而不是跟着调用方能寻址、能检查的模型走。
+
+这种接口形态会带来可预期的失败，在 fluxen 的图表模块（`g2chart`，fluxen ADR 0051、ADR 0053）里已经量过：options-patch API 没有整状态替换（删掉的键会残留）、legend 因为库的 legend 是 canvas scene 而只能在 HTML 里重画、series 靠颜色通道里的值个数推断、分组 transform 被限制在 layer 内、模块自己再维护一套状态模型。这些不是某个库的 bug，而是"spec 进、像素出"的必然结果。
+
+AI 改变了经济学。胶水代码的成本塌陷，变得稀缺的是"每根轴都能从外部读写的模型"——一个模型，多种载体，一切可观、可注入。Agent、测试或编辑器必须能在不看像素的情况下问"到底画了什么"，不用模拟点击就能驱动 reader state，不改 spec 就能换渲染目标。计算模型留在库里的实现给不了这些；宿主要么放弃可寻址性，要么长出第二套状态模型。
+
+复用现成引擎的门槛不是宽度不够：fluxen 里实际用到的封闭表面只有四种 mark、三种坐标，G2 的大部分能力根本没用上。缺的是可寻址性、带 schema 与大声校验的类型化 spec，以及把状态当数据。把模型握在自己手里，只借底层的像素与文字 kernel，得到的东西比包裹一个模型陌生的引擎更小也更完整。
+
+所以 FoF 不是预设图表库，不是 3D / 力导向 / GIS 渲染器，也不是对 fluxen `g2chart` 模块的改造（那个模块原样保留、继续可用；集成以后通过一个薄 wasm Addon 模块来做）。
+
+## Grammar of Graphics 的启发，以及 FoF 的偏离
+
+Wilkinson 的《Grammar of Graphics》不把统计图形当作固定图表类型，而是当作一组正交部件的组合：数据表；变量到视觉通道（x、y、颜色、大小、形状）的映射；把数据域映射到屏幕范围的 scale；几何 mark；在数据上计算的 transform；坐标系统；facet。它对机器、尤其对 LLM 的优势在于：作者只声明语义映射（哪个字段进哪个通道），域、刻度和屏幕几何由引擎从数据推导。Vega-Lite 和 AntV G2 共享同一思路，模型也是在那里见过它。
+
+GoG 是启发，不是法律。FoF 在四处偏离：
+
+1. **状态是值。** 渲染输入永远是一份完整状态（spec、data、reader state），从不接 patch 或 merge 树。更新就替换整份状态，差分由引擎内部做，删掉的键不会残留。
+2. **series 显式。** 分组/身份是声明出来的，绝不由颜色通道里恰好有几个值推断。legend 项、颜色、选中与事件身份都挂在这个一等对象上。
+3. **展示轴与交互是 spec 里的数据。** 读者可以切换哪些坐标、mark、堆叠方式，mark 是否可选中、可刷选，都是声明出来的；引擎不自带这类默认。控制面也作为数据导出，宿主可以用自己的样式 token 画成 HTML，也可以画在 canvas 里。
+4. **不藏数据相关的默认。** 引擎推导出的任何东西，要么由契约里的固定规则决定，要么写进 readout——没有自动 legend、没有自动 tooltip、没有 spec 没要求的"贴心"行为。
+
+词汇遵循同样的立场：mark 用常识词（`bar`、`line`、`area`、`point`，之后是 `rect`、`rule`、`text`），不用 GoG 的字面名（`interval`…）；通道是 `x`、`y`、`color`、`size`、`shape`；scale 从 `linear`、`band`、`point` 起步；坐标从 `cartesian` 起步；transform 是封闭小集合（`filter`、`sort`、`aggregate`，加上布局类的 `stack`、`dodge`、`smooth`）。facet 与小多图一开始不是语法特性，而是几幅图在布局上的组合。
+
+## 外部接口：八条缝与三个纯函数
+
+FoF 暴露八条缝，每条都是一份纯数据契约：spec 入；data 入（按 id 组织的行，增量更新而非整份重发）；state 入/出（选中集、悬停、隐藏 series、覆盖项、坐标、堆叠模式、刷选范围）；events 出（带数据身份与指针上下文）；scene / introspection 出（scale、域、刻度、每个 mark 的几何、数据↔像素映射、hit-test 查询、draw readout）；paint 出（scene → paint list → canvas 2D、SVG 或 PNG，字体与文字度量由宿主提供）；style/theme 入（token 与字体，核心不含颜色字面量）；time 入（由数据与可注入时钟驱动的过渡）。
+
+整个模型是三个纯函数，全部可以从外部调用：
+
+    scene  = f(spec, data, reader_state)
+    pixels = g(scene, backend)
+    events = h(scene, pointer, reader_state)
+
+正交性：data、encoding、scale、mark、coordinate、transform、layout、展示轴与交互各自独立变化；每一种组合要么能工作，要么带着原因被拒绝，绝不静默忽略。完备性：任何能改变画面的输入都在这几条缝里，没有状态藏在闭包里。
+
+## 载体与 kernel
+
+核心工作在类型化 Rust 值上，不依赖 `serde_json`。JSON 文本是一等载体——LLM 面向的形态、示例、golden 测试与 schema——放在 FoF 自己的可选 `json` feature 里。acc 二进制载体是可选的（`acc-carrier`），对应两类数据：闭合 spec 走 schema 引导的类型化层（`AccWire`），开放行记录走自描述的值层。JSON Schema 由同一份类型声明生成。
+
+FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit testing、状态机、scene graph、schema。底层 kernel 借用：`kurbo`/`peniko` 管路径与颜色，`tiny-skia` 做 CPU 光栅，`ab_glyph` 做字形光栅（以后复杂整形需要时再用 `cosmic-text`），`image`/`png` 管 PNG 输出。字体与文字度量通过 paint 缝进入，因此 headless 与服务器端渲染都成立。
+
+## 当前状态
+
+项目处于创立阶段；总账是 [PLAN.md](PLAN.md)，裁决拆分在 [docs/decisions/](docs/decisions/) 下。
+
+- M1 已落地：类型化 spec（内联 `data.rows`；mark 为 `bar`/`line`/`area`/`point`；笛卡尔坐标；`linear`/`band`/`point` scale；封闭 transform 集合；显式 series），带路径的校验诊断，以及 `schema` feature 下的 JSON Schema 导出（ADR 0007）。
+- M2 已落地：transform 执行（`filter`、`sort`、`aggregate`）、scale 与刻度、坐标轴与标签、mark 几何、带 scale/axis/mark 读数的 scene graph、SVG 后端与 PNG 后端（`tiny-skia` + `ab_glyph`，feature `png`；`to_png(scene, font_bytes)`）（ADR 0008）。`shape` 与连续颜色 scale 仍然明确拒绝；`stack` 在 M3 作为布局状态处理。
+- M3 已落地：按 id 的原子行增量（`DataDelta` append/update/remove）、spec 上的 `Presentation` 声明（读者可切换的坐标、mark、堆叠模式）、`ReaderState`（坐标、mark、堆叠、隐藏 series、逐 series 颜色覆盖）与规范构建 `build_scene_with(spec, data, state, view, style)`；scene 导出 `controls` 读数（可用切换、当前选择、legend 项）；竖向/横向柱状堆叠（ADR 0009）。
+- M4 已落地：spec 上的 `interaction` 声明（单选/多选、悬停、线性轴 range brush）、`ReaderState` 的选中/悬停/刷选及按 data 裁剪规则、scene hit testing（`hit_test`/`hit_test_all`）与线性 data↔pixel 映射、`events(scene, pointer, state)` 为悬停/离开/点击/刷选产出带 row 身份的 event、mark 的 selected/hovered 标记及可选高亮 style token（ADR 0010）。
+- M5 已落地：`crates/fof-wasm` wasm 载体与 canvas 2D 后端（`mount`/`apply`/`update`/`resize`/`unmount`、按 DPR 缩放绘制 paint list、经 `events` 接指针事件、`host.send` 上行），以及薄的 fluxen Addon 模块（`assets/modules/fof`，示例 `34.fof.addon.yaml`）；在无头 Chromium 中按 bar、line-series、aggregate 三个示例做过像素/增量/指针一致性检查（ADR 0011）。
+- M6 已落地：acc 二进制载体（`acc-carrier`，`AccWire` 帧 + 开放行记录走 acc 值层）与 JSON 文本载体（`json`）；`theta`/`polar` 坐标（饼图/玫瑰柱、径向点/线/面积、wedge 几何与 hit testing）；smooth 移动平均、dodge、面积堆叠与负值柱堆叠；small multiples 组合与 `to_svg`/`to_png`（ADR 0012）。极坐标网格/轴装饰与 acc 直转桥仍开放；跨图联动是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
+
+示例在 [examples/](examples/)；crate 在 `crates/fof`。

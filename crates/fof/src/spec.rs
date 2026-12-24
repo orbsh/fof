@@ -1,0 +1,352 @@
+//! The typed spec (ADR 0007).
+//!
+//! Every struct is closed: unknown keys are refused rather than ignored. Enums are closed
+//! vocabularies; the open parts of the grammar are row field values and filter literals, which
+//! use [`acc::Value`] — the world's single value tree.
+
+pub use acc::Value;
+use serde::{Deserialize, Serialize};
+
+#[cfg(feature = "schema")]
+use schemars::JsonSchema;
+
+/// A complete figure description. Data is inline in the first revision (ADR 0007).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Spec {
+    /// The coordinate system of the figure.
+    pub coordinate: Coordinate,
+    /// The rows the figure draws. Row identity is `data.id`.
+    pub data: Data,
+    /// Transforms applied to the rows, in order, before encoding.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transforms: Vec<Transform>,
+    /// Explicit series grouping; never inferred from a channel (ADR 0002).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series: Option<Series>,
+    /// Presentation switches the reader may use (ADR 0009); absent = no switches offered.
+    #[serde(default, skip_serializing_if = "Presentation::is_empty")]
+    pub presentation: Presentation,
+    /// Interaction offered to the reader (ADR 0010); absent = no interaction offered.
+    #[serde(default, skip_serializing_if = "Interaction::is_empty")]
+    pub interaction: Interaction,
+    /// The mark the figure draws.
+    pub mark: Mark,
+    /// Channel → field mapping.
+    pub encoding: Encoding,
+}
+
+/// Coordinate systems (ADR 0003, ADR 0012): cartesian, theta (bar/pie; y→angle, x→radius) and
+/// polar (x→angle, y→radius).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Coordinate {
+    Cartesian,
+    Theta,
+    Polar,
+}
+
+/// Mark vocabulary (ADR 0003): the common-sense names, not GoG literals or preset chart names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Mark {
+    Bar,
+    Line,
+    Area,
+    Point,
+}
+
+/// The inline data table.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Data {
+    pub rows: Vec<Row>,
+}
+
+/// One data row: a caller-assigned id and its open field map.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Row {
+    /// Row identity. Non-empty and unique within the data table.
+    pub id: String,
+    /// Field values: an `acc::Value` map of scalar values.
+    #[cfg_attr(feature = "schema", schemars(with = "serde_json::Value"))]
+    pub fields: Value,
+}
+
+/// Explicit series identity: rows sharing this field's value belong to one series.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Series {
+    pub field: String,
+}
+
+/// Channel → field mapping.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Encoding {
+    pub x: Channel,
+    pub y: Channel,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<Channel>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<Channel>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shape: Option<Channel>,
+}
+
+/// A channel binding: a field and the scale type that maps it to the channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Channel {
+    pub field: String,
+    pub scale: ScaleType,
+}
+
+/// Scale vocabulary (ADR 0003). The scale type is declared, never inferred from the data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ScaleType {
+    Linear,
+    Band,
+    Point,
+}
+
+/// The closed transform set (ADR 0003).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Transform {
+    Filter {
+        predicate: Predicate,
+    },
+    Sort {
+        keys: Vec<SortKey>,
+    },
+    Aggregate {
+        group_by: Vec<String>,
+        ops: Vec<AggregateOp>,
+    },
+    Stack {
+        axis: LayoutAxis,
+    },
+    Dodge {
+        axis: LayoutAxis,
+    },
+    Smooth {
+        field: String,
+    },
+}
+
+/// A row predicate for `filter`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Predicate {
+    Compare {
+        field: String,
+        cmp: CompareOp,
+        #[cfg_attr(feature = "schema", schemars(with = "serde_json::Value"))]
+        value: Value,
+    },
+    And {
+        clauses: Vec<Predicate>,
+    },
+    Or {
+        clauses: Vec<Predicate>,
+    },
+    Not {
+        clause: Box<Predicate>,
+    },
+}
+
+/// Comparison operators for `filter`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum CompareOp {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+}
+
+/// One sort key for `sort`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct SortKey {
+    pub field: String,
+    pub order: SortOrder,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum SortOrder {
+    Asc,
+    Desc,
+}
+
+/// One aggregate output for `aggregate`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct AggregateOp {
+    pub op: AggregateKind,
+    /// Input field; optional only for `count`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    /// Output field name.
+    #[serde(rename = "as")]
+    pub output: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AggregateKind {
+    Count,
+    Sum,
+    Mean,
+    Min,
+    Max,
+}
+
+/// The position axis a layout transform acts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum LayoutAxis {
+    X,
+    Y,
+}
+
+impl Encoding {
+    /// The declared channels with their spelling in the spec path.
+    pub fn channels(&self) -> [(&'static str, Option<&Channel>); 5] {
+        [
+            ("x", Some(&self.x)),
+            ("y", Some(&self.y)),
+            ("color", self.color.as_ref()),
+            ("size", self.size.as_ref()),
+            ("shape", self.shape.as_ref()),
+        ]
+    }
+}
+
+/// Presentation switches offered to the reader. The engine ships no defaults: an empty
+/// presentation offers no switches (ADR 0002, ADR 0009).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Presentation {
+    /// Coordinates the reader may switch to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coordinates: Vec<Coordinate>,
+    /// Marks the reader may switch to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub marks: Vec<Mark>,
+    /// Stack modes the reader may switch to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stack: Vec<StackMode>,
+}
+
+impl Presentation {
+    /// True when no switch is offered.
+    pub fn is_empty(&self) -> bool {
+        self.coordinates.is_empty() && self.marks.is_empty() && self.stack.is_empty()
+    }
+}
+
+/// The reader's stacking presentation choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum StackMode {
+    Off,
+    X,
+    Y,
+}
+
+/// A data delta applied to a row table by id (ADR 0009). Rows are never resent whole:
+/// `append` adds new rows, `update` replaces an existing row's fields in place, `remove`
+/// drops rows by id. A delta is applied atomically: any invalid reference leaves the table
+/// unchanged.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct DataDelta {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub append: Vec<Row>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub update: Vec<Row>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remove: Vec<String>,
+}
+
+/// How many rows a click may select when selection is offered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum SelectMode {
+    Single,
+    Multi,
+}
+
+/// Interaction offered to the reader (ADR 0002, ADR 0010). The engine ships no defaults: an
+/// empty interaction offers no hover, selection or brush.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Interaction {
+    /// Selection mode; absent means marks are not selectable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub select: Option<SelectMode>,
+    /// Whether pointer hover reports the row under the pointer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hover: bool,
+    /// Position axis a range brush may operate on; absent means no brush. Must be linear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brush: Option<LayoutAxis>,
+}
+
+impl Interaction {
+    /// True when no interaction is offered.
+    pub fn is_empty(&self) -> bool {
+        self.select.is_none() && !self.hover && self.brush.is_none()
+    }
+}

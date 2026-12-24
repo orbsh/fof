@@ -1,0 +1,80 @@
+//! FoF — Form of Figures.
+//!
+//! A closed, typed visualization grammar. The model is a value (ADR 0002): a [`Spec`] carries
+//! the data, the mark, the encoding and the transforms; the engine computes a figure from it.
+//!
+//! M1: typed spec, validation diagnostics with paths, JSON Schema export behind the `schema`
+//! feature. M2: data evaluation, scales and ticks, axes and labels, mark geometry, the scene
+//! graph (with scale/axis/mark readouts), the SVG backend, and the PNG backend behind the `png`
+//! feature. M3: row deltas by id, reader state with presentation declarations, the canonical
+//! build from (spec, data, state), exported controls and bar stacking. M4: interaction
+//! declarations, hit testing, data↔pixel mapping, selection/hover/brush events and exported
+//! interaction controls. M5 adds the browser carrier in `fof-wasm` (wasm + canvas 2D Addon
+//! module). M6: acc binary and JSON text carriers, theta/polar coordinates, smooth/dodge/stack
+//! polish, and small-multiples composition (ADR 0012).
+
+#![cfg_attr(
+    test,
+    allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unwrap_in_result,
+        clippy::panic_in_result_fn
+    )
+)]
+
+mod carrier;
+mod compose;
+mod data;
+mod interact;
+mod scale;
+mod scene;
+mod spec;
+mod state;
+mod svg;
+mod validate;
+
+pub use carrier::CarrierError;
+pub use compose::{Composition, GridLayout, Panel, small_multiples};
+pub use data::{DataRow, Datum};
+pub use interact::{Event, EventRow, HIT_TOLERANCE, Hit, PointerEvent, events};
+pub use scale::{BAND_OCCUPANCY, BandScale, LinearScale, PointScale, TARGET_TICKS, linear_ticks};
+pub use scene::{
+    AxisInfo, AxisTick, Color, Controls, Domain, Element, Geometry, LegendEntry, Margin,
+    MarkGeometry, Readout, ScaleInfo, Scene, SceneError, Style, TextAnchor, TickInfo, View,
+    build_scene, build_scene_with,
+};
+pub use spec::{
+    AggregateKind, AggregateOp, Channel, CompareOp, Coordinate, Data, DataDelta, Encoding,
+    Interaction, LayoutAxis, Mark, Predicate, Presentation, Row, ScaleType, SelectMode, Series,
+    SortKey, SortOrder, Spec, StackMode, Transform, Value,
+};
+pub use state::{Brush, ReaderState, SeriesOverride};
+pub use svg::to_svg;
+pub use validate::{Code, Diagnostic, Path, PathSegment, ValidationErrors, validate};
+
+#[cfg(feature = "png")]
+pub use png::{PngError, to_png};
+
+#[cfg(feature = "png")]
+mod png;
+
+#[cfg(feature = "acc-carrier")]
+pub use carrier::{
+    decode_color, decode_data, decode_delta, decode_spec, decode_state, encode_color, encode_data,
+    encode_delta, encode_spec, encode_state,
+};
+
+#[cfg(feature = "json")]
+pub use carrier::{
+    color_from_json, color_to_json, data_from_json, data_to_json, delta_from_json, delta_to_json,
+    margin_from_json, margin_to_json, spec_from_json, spec_to_json, state_from_json, state_to_json,
+    style_from_json, style_to_json,
+};
+
+#[cfg(feature = "schema")]
+pub use schema::{spec_schema, state_schema};
+
+#[cfg(feature = "schema")]
+mod schema;

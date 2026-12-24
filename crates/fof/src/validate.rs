@@ -1,0 +1,694 @@
+//! Structural and semantic validation of a [`Spec`], with paths in every diagnostic.
+//!
+//! Validation runs without data-dependent defaults: every referenced field must exist and be
+//! non-null in every row, scale types are checked against the channel and the values, and the
+//! transform pipeline's output fields feed the next transform and the encoding.
+
+use crate::spec::{
+    AggregateKind, Channel, Data, Encoding, LayoutAxis, Mark, Predicate, ScaleType, Spec, Transform,
+};
+use acc::Value;
+use std::fmt;
+use std::ops::Deref;
+
+/// One step of a diagnostic path.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum PathSegment {
+    /// A named object key (`encoding`, `x`, `field`, ...).
+    Field(String),
+    /// A list index (`rows[2]`).
+    Index(usize),
+}
+
+/// A location inside a spec, rendered as `encoding.x.field`, `data.rows[2].id`, ...
+#[derive(Debug, Clone, PartialEq, Eq, Default, Hash)]
+pub struct Path {
+    segments: Vec<PathSegment>,
+}
+
+impl Path {
+    /// An empty path (the spec root).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Append a named key.
+    pub fn field(mut self, name: impl Into<String>) -> Self {
+        self.segments.push(PathSegment::Field(name.into()));
+        self
+    }
+
+    /// Append a list index.
+    pub fn index(mut self, index: usize) -> Self {
+        self.segments.push(PathSegment::Index(index));
+        self
+    }
+
+    /// The path segments in order.
+    pub fn segments(&self) -> &[PathSegment] {
+        &self.segments
+    }
+}
+
+impl fmt::Display for Path {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.segments.is_empty() {
+            return f.write_str("spec");
+        }
+        for (i, segment) in self.segments.iter().enumerate() {
+            match segment {
+                PathSegment::Field(name) => {
+                    if i > 0 {
+                        f.write_str(".")?;
+                    }
+                    f.write_str(name)?;
+                }
+                PathSegment::Index(index) => write!(f, "[{index}]")?,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Machine-readable diagnostic code. The spelling is stable snake_case.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Code {
+    EmptyRowId,
+    DuplicateRowId,
+    RowFieldsNotMap,
+    RowFieldNotScalar,
+    DuplicateRowField,
+    NonFiniteNumber,
+    EmptyFieldName,
+    UnknownField,
+    FieldMissingInRows,
+    FieldHasNullValues,
+    ScaleRequiresNumeric,
+    ScaleNotAllowed,
+    BarNeedsBandScale,
+    EmptySortKeys,
+    EmptyAggregateOps,
+    EmptyAggregateOutput,
+    DuplicateAggregateOutput,
+    AggregateFieldRequired,
+    AggregateRequiresNumeric,
+    EmptyPredicateClauses,
+    LiteralNotScalar,
+    TransformAxisScale,
+    UnknownRowId,
+    ConflictingDeltaRow,
+    BrushRequiresLinear,
+}
+
+impl Code {
+    /// The stable snake_case code string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Code::EmptyRowId => "empty_row_id",
+            Code::DuplicateRowId => "duplicate_row_id",
+            Code::RowFieldsNotMap => "row_fields_not_map",
+            Code::RowFieldNotScalar => "row_field_not_scalar",
+            Code::DuplicateRowField => "duplicate_row_field",
+            Code::NonFiniteNumber => "non_finite_number",
+            Code::EmptyFieldName => "empty_field_name",
+            Code::UnknownField => "unknown_field",
+            Code::FieldMissingInRows => "field_missing_in_rows",
+            Code::FieldHasNullValues => "field_has_null_values",
+            Code::ScaleRequiresNumeric => "scale_requires_numeric",
+            Code::ScaleNotAllowed => "scale_not_allowed",
+            Code::BarNeedsBandScale => "bar_needs_band_scale",
+            Code::EmptySortKeys => "empty_sort_keys",
+            Code::EmptyAggregateOps => "empty_aggregate_ops",
+            Code::EmptyAggregateOutput => "empty_aggregate_output",
+            Code::DuplicateAggregateOutput => "duplicate_aggregate_output",
+            Code::AggregateFieldRequired => "aggregate_field_required",
+            Code::AggregateRequiresNumeric => "aggregate_requires_numeric",
+            Code::EmptyPredicateClauses => "empty_predicate_clauses",
+            Code::LiteralNotScalar => "literal_not_scalar",
+            Code::TransformAxisScale => "transform_axis_scale",
+            Code::UnknownRowId => "unknown_row_id",
+            Code::ConflictingDeltaRow => "conflicting_delta_row",
+            Code::BrushRequiresLinear => "brush_requires_linear",
+        }
+    }
+}
+
+impl fmt::Display for Code {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// One validation diagnostic: where, why (stable code), and what.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Diagnostic {
+    pub path: Path,
+    pub code: Code,
+    pub message: String,
+}
+
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {} [{}]", self.path, self.message, self.code)
+    }
+}
+
+/// All diagnostics from one validation pass, in deterministic order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationErrors {
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl ValidationErrors {
+    /// The diagnostics in order.
+    pub fn as_slice(&self) -> &[Diagnostic] {
+        &self.diagnostics
+    }
+
+    /// True when no diagnostic was produced.
+    pub fn is_empty(&self) -> bool {
+        self.diagnostics.is_empty()
+    }
+
+    /// Number of diagnostics.
+    pub fn len(&self) -> usize {
+        self.diagnostics.len()
+    }
+
+    /// Consume the wrapper and return the diagnostics.
+    pub fn into_vec(self) -> Vec<Diagnostic> {
+        self.diagnostics
+    }
+}
+
+impl From<Vec<Diagnostic>> for ValidationErrors {
+    fn from(diagnostics: Vec<Diagnostic>) -> Self {
+        Self { diagnostics }
+    }
+}
+
+impl Deref for ValidationErrors {
+    type Target = [Diagnostic];
+
+    fn deref(&self) -> &Self::Target {
+        &self.diagnostics
+    }
+}
+
+impl fmt::Display for ValidationErrors {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for (i, diagnostic) in self.diagnostics.iter().enumerate() {
+            if i > 0 {
+                f.write_str("\n")?;
+            }
+            write!(f, "{diagnostic}")?;
+        }
+        Ok(())
+    }
+}
+
+impl std::error::Error for ValidationErrors {}
+
+/// How a field looks across the rows currently in scope.
+#[derive(Debug, Clone, Copy)]
+struct Profile {
+    present: usize,
+    nulls: usize,
+    non_numeric: usize,
+    total: usize,
+}
+
+impl Profile {
+    fn complete(&self) -> bool {
+        self.present == self.total && self.nulls == 0
+    }
+
+    fn numeric_all(&self) -> bool {
+        self.non_numeric == 0
+    }
+
+    fn numeric(total: usize) -> Self {
+        Self {
+            present: total,
+            nulls: 0,
+            non_numeric: 0,
+            total,
+        }
+    }
+
+    fn any(total: usize) -> Self {
+        Self {
+            present: total,
+            nulls: 0,
+            non_numeric: total,
+            total,
+        }
+    }
+}
+
+type Schema = std::collections::BTreeMap<String, Profile>;
+
+#[derive(Default)]
+struct Checker {
+    errors: Vec<Diagnostic>,
+}
+
+impl Checker {
+    fn error(&mut self, path: Path, code: Code, message: impl Into<String>) {
+        self.errors.push(Diagnostic {
+            path,
+            code,
+            message: message.into(),
+        });
+    }
+}
+
+fn validate_rows(data: &Data, ck: &mut Checker) -> Schema {
+    let total = data.rows.len();
+    let mut schema: Schema = Schema::new();
+    let mut seen_ids: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+
+    for (index, row) in data.rows.iter().enumerate() {
+        let row_path = Path::new().field("data").field("rows").index(index);
+
+        if row.id.is_empty() {
+            ck.error(
+                row_path.clone().field("id"),
+                Code::EmptyRowId,
+                "row id is empty",
+            );
+        } else if let Some(first) = seen_ids.get(row.id.as_str()) {
+            ck.error(
+                row_path.clone().field("id"),
+                Code::DuplicateRowId,
+                format!("row id {:?} is already used by row {first}", row.id),
+            );
+        } else {
+            seen_ids.insert(row.id.as_str(), index);
+        }
+
+        let Value::Map(pairs) = &row.fields else {
+            ck.error(
+                row_path.clone().field("fields"),
+                Code::RowFieldsNotMap,
+                "row fields must be a map",
+            );
+            continue;
+        };
+
+        let mut in_row: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        for (key, value) in pairs {
+            let field_path = row_path.clone().field("fields").field(key.clone());
+            if key.is_empty() {
+                ck.error(field_path, Code::EmptyFieldName, "field name is empty");
+                continue;
+            }
+            if !in_row.insert(key.as_str()) {
+                ck.error(
+                    field_path,
+                    Code::DuplicateRowField,
+                    format!("field {key:?} appears more than once in the same row"),
+                );
+                continue;
+            }
+            if matches!(value, Value::Bytes(_) | Value::List(_) | Value::Map(_)) {
+                ck.error(
+                    field_path,
+                    Code::RowFieldNotScalar,
+                    format!("field {key:?} must be a scalar value"),
+                );
+            } else if let Value::Float(f) = value
+                && !f.is_finite()
+            {
+                ck.error(
+                    field_path,
+                    Code::NonFiniteNumber,
+                    format!("field {key:?} holds a non-finite number"),
+                );
+            }
+
+            let profile = schema.entry(key.clone()).or_insert(Profile {
+                present: 0,
+                nulls: 0,
+                non_numeric: 0,
+                total,
+            });
+            profile.present += 1;
+            match value {
+                Value::Null => profile.nulls += 1,
+                Value::Str(_) | Value::Bool(_) => profile.non_numeric += 1,
+                Value::Int(_) | Value::Uint(_) => {}
+                Value::Float(_) => {}
+                Value::Bytes(_) | Value::List(_) | Value::Map(_) => profile.non_numeric += 1,
+            }
+        }
+    }
+
+    schema
+}
+
+fn require_field(ck: &mut Checker, schema: &Schema, field: &str, path: Path) -> Option<Profile> {
+    if field.is_empty() {
+        ck.error(path, Code::EmptyFieldName, "field name is empty");
+        return None;
+    }
+    let Some(profile) = schema.get(field).copied() else {
+        ck.error(path, Code::UnknownField, format!("unknown field {field:?}"));
+        return None;
+    };
+    if profile.present < profile.total {
+        ck.error(
+            path.clone(),
+            Code::FieldMissingInRows,
+            format!(
+                "field {field:?} is missing in {} of {} rows",
+                profile.total - profile.present,
+                profile.total
+            ),
+        );
+    } else if profile.nulls > 0 {
+        ck.error(
+            path,
+            Code::FieldHasNullValues,
+            format!(
+                "field {field:?} is null in {} of {} rows",
+                profile.nulls, profile.total
+            ),
+        );
+    }
+    if profile.complete() {
+        Some(profile)
+    } else {
+        None
+    }
+}
+
+fn validate_predicate(ck: &mut Checker, schema: &Schema, predicate: &Predicate, path: Path) {
+    match predicate {
+        Predicate::Compare {
+            field,
+            cmp: _,
+            value,
+        } => {
+            require_field(ck, schema, field, path.clone().field("field"));
+            let literal_ok = match value {
+                Value::Bool(_) | Value::Str(_) | Value::Int(_) | Value::Uint(_) => true,
+                Value::Float(f) => f.is_finite(),
+                Value::Null | Value::Bytes(_) | Value::List(_) | Value::Map(_) => false,
+            };
+            if !literal_ok {
+                if let Value::Float(_) = value {
+                    ck.error(
+                        path.clone().field("value"),
+                        Code::NonFiniteNumber,
+                        "filter literal is a non-finite number",
+                    );
+                } else {
+                    ck.error(
+                        path.clone().field("value"),
+                        Code::LiteralNotScalar,
+                        "filter literal must be a non-null scalar",
+                    );
+                }
+            }
+        }
+        Predicate::And { clauses } | Predicate::Or { clauses } => {
+            if clauses.is_empty() {
+                ck.error(
+                    path.clone(),
+                    Code::EmptyPredicateClauses,
+                    "predicate clauses must not be empty",
+                );
+            }
+            for (index, clause) in clauses.iter().enumerate() {
+                validate_predicate(
+                    ck,
+                    schema,
+                    clause,
+                    path.clone().field("clauses").index(index),
+                );
+            }
+        }
+        Predicate::Not { clause } => {
+            validate_predicate(ck, schema, clause, path.clone().field("clause"));
+        }
+    }
+}
+
+fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schema {
+    let total = spec.data.rows.len();
+    let mut schema = initial.clone();
+
+    for (index, transform) in spec.transforms.iter().enumerate() {
+        let base = Path::new().field("transforms").index(index);
+        match transform {
+            Transform::Filter { predicate } => {
+                validate_predicate(ck, &schema, predicate, base.field("predicate"));
+            }
+            Transform::Sort { keys } => {
+                if keys.is_empty() {
+                    ck.error(
+                        base.clone().field("keys"),
+                        Code::EmptySortKeys,
+                        "sort needs at least one key",
+                    );
+                }
+                for (key_index, key) in keys.iter().enumerate() {
+                    require_field(
+                        ck,
+                        &schema,
+                        &key.field,
+                        base.clone().field("keys").index(key_index).field("field"),
+                    );
+                }
+            }
+            Transform::Aggregate { group_by, ops } => {
+                if ops.is_empty() {
+                    ck.error(
+                        base.clone().field("ops"),
+                        Code::EmptyAggregateOps,
+                        "aggregate needs at least one op",
+                    );
+                }
+                let mut out: Schema = Schema::new();
+                for (group_index, field) in group_by.iter().enumerate() {
+                    let path = base.clone().field("group_by").index(group_index);
+                    if let Some(profile) = require_field(ck, &schema, field, path.clone()) {
+                        if out.contains_key(field) {
+                            ck.error(
+                                path,
+                                Code::DuplicateAggregateOutput,
+                                format!("group_by field {field:?} appears more than once"),
+                            );
+                        } else {
+                            out.insert(field.clone(), profile);
+                        }
+                    }
+                }
+                for (op_index, op) in ops.iter().enumerate() {
+                    let op_path = base.clone().field("ops").index(op_index);
+                    let input = match (&op.field, op.op) {
+                        (Some(field), _) => {
+                            require_field(ck, &schema, field, op_path.clone().field("field"))
+                        }
+                        (None, AggregateKind::Count) => None,
+                        (None, _) => {
+                            ck.error(
+                                op_path.clone(),
+                                Code::AggregateFieldRequired,
+                                "this aggregate op requires an input field",
+                            );
+                            None
+                        }
+                    };
+                    if matches!(op.op, AggregateKind::Sum | AggregateKind::Mean)
+                        && let Some(profile) = input
+                        && !profile.numeric_all()
+                        && let Some(field) = &op.field
+                    {
+                        ck.error(
+                            op_path.clone().field("field"),
+                            Code::AggregateRequiresNumeric,
+                            format!(
+                                "aggregate {:?} requires numeric values in field {field:?}",
+                                op.op
+                            ),
+                        );
+                    }
+                    if op.output.is_empty() {
+                        ck.error(
+                            op_path.clone().field("as"),
+                            Code::EmptyAggregateOutput,
+                            "aggregate output name is empty",
+                        );
+                        continue;
+                    }
+                    if out.contains_key(&op.output) {
+                        ck.error(
+                            op_path.clone().field("as"),
+                            Code::DuplicateAggregateOutput,
+                            format!(
+                                "aggregate output {:?} collides with another output column",
+                                op.output
+                            ),
+                        );
+                        continue;
+                    }
+                    let numeric = match op.op {
+                        AggregateKind::Count | AggregateKind::Sum | AggregateKind::Mean => true,
+                        AggregateKind::Min | AggregateKind::Max => {
+                            input.map(|profile| profile.numeric_all()).unwrap_or(false)
+                        }
+                    };
+                    out.insert(
+                        op.output.clone(),
+                        if numeric {
+                            Profile::numeric(total)
+                        } else {
+                            Profile::any(total)
+                        },
+                    );
+                }
+                schema = out;
+            }
+            Transform::Stack { axis } | Transform::Dodge { axis } => {
+                let (name, channel) = match axis {
+                    LayoutAxis::X => ("x", &spec.encoding.x),
+                    LayoutAxis::Y => ("y", &spec.encoding.y),
+                };
+                let path = base.clone().field("axis");
+                match (transform, channel.scale) {
+                    (Transform::Stack { .. }, ScaleType::Linear)
+                    | (Transform::Dodge { .. }, ScaleType::Band | ScaleType::Point) => {}
+                    (Transform::Stack { .. }, scale) => {
+                        ck.error(
+                            path,
+                            Code::TransformAxisScale,
+                            format!(
+                                "stack on {name} needs a linear position scale (axis is {})",
+                                scale_name(scale)
+                            ),
+                        );
+                    }
+                    (Transform::Dodge { .. }, scale) => {
+                        ck.error(
+                            path,
+                            Code::TransformAxisScale,
+                            format!(
+                                "dodge on {name} needs a band or point position scale (axis is {})",
+                                scale_name(scale)
+                            ),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            Transform::Smooth { field } => {
+                require_field(ck, &schema, field, base.clone().field("field"));
+            }
+        }
+    }
+
+    schema
+}
+
+fn scale_name(scale: ScaleType) -> &'static str {
+    match scale {
+        ScaleType::Linear => "linear",
+        ScaleType::Band => "band",
+        ScaleType::Point => "point",
+    }
+}
+
+fn channel_allows(channel: &str, scale: ScaleType) -> bool {
+    match channel {
+        "x" | "y" => true,
+        "color" => matches!(scale, ScaleType::Linear | ScaleType::Band),
+        "size" => matches!(scale, ScaleType::Linear),
+        "shape" => matches!(scale, ScaleType::Band),
+        _ => false,
+    }
+}
+
+fn validate_channel(ck: &mut Checker, name: &str, channel: &Channel, schema: &Schema) {
+    let base = Path::new().field("encoding").field(name);
+    let Some(profile) = require_field(ck, schema, &channel.field, base.clone().field("field"))
+    else {
+        return;
+    };
+    if !channel_allows(name, channel.scale) {
+        ck.error(
+            base.clone().field("scale"),
+            Code::ScaleNotAllowed,
+            format!(
+                "channel {name} does not allow scale {}",
+                scale_name(channel.scale)
+            ),
+        );
+        return;
+    }
+    if channel.scale == ScaleType::Linear && !profile.numeric_all() {
+        ck.error(
+            base.clone().field("field"),
+            Code::ScaleRequiresNumeric,
+            format!(
+                "linear scale on channel {name} requires numeric values in field {:?}",
+                channel.field
+            ),
+        );
+    }
+}
+
+fn validate_spec(spec: &Spec) -> Vec<Diagnostic> {
+    let mut ck = Checker::default();
+    let data_schema = validate_rows(&spec.data, &mut ck);
+    let final_schema = validate_transforms(&mut ck, spec, &data_schema);
+    let encoding: &Encoding = &spec.encoding;
+    for (name, channel) in encoding.channels() {
+        if let Some(channel) = channel {
+            validate_channel(&mut ck, name, channel, &final_schema);
+        }
+    }
+    if spec.mark == Mark::Bar
+        && spec.encoding.x.scale != ScaleType::Band
+        && spec.encoding.y.scale != ScaleType::Band
+    {
+        ck.error(
+            Path::new().field("mark"),
+            Code::BarNeedsBandScale,
+            "bar requires a band scale on x or y",
+        );
+    }
+    if let Some(series) = &spec.series {
+        require_field(
+            &mut ck,
+            &final_schema,
+            &series.field,
+            Path::new().field("series").field("field"),
+        );
+    }
+    if let Some(axis) = spec.interaction.brush {
+        let channel = match axis {
+            LayoutAxis::X => &spec.encoding.x,
+            LayoutAxis::Y => &spec.encoding.y,
+        };
+        if channel.scale != ScaleType::Linear {
+            ck.error(
+                Path::new().field("interaction").field("brush"),
+                Code::BrushRequiresLinear,
+                "brush requires a linear scale on its axis",
+            );
+        }
+    }
+    ck.errors
+}
+
+/// Validate a spec. On success `Ok(())`; on failure every diagnostic, each with a path.
+pub fn validate(spec: &Spec) -> Result<(), ValidationErrors> {
+    let diagnostics = validate_spec(spec);
+    if diagnostics.is_empty() {
+        Ok(())
+    } else {
+        Err(ValidationErrors::from(diagnostics))
+    }
+}

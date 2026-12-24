@@ -1,0 +1,89 @@
+//! Reader state (ADR 0009): the presentation choices a reader makes on a figure — coordinate,
+//! mark, stack mode, hidden series and per-series overrides. State is a value (ADR 0002):
+//! callers pass a complete state to every build; it is snapshottable, settable and replayable.
+
+use crate::scene::Color;
+use crate::spec::{Coordinate, Data, LayoutAxis, Mark, StackMode};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+/// A reader's presentation state. Absent fields mean "no choice": the spec's own value stands.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ReaderState {
+    /// Coordinate choice; must be offered by the spec's presentation when it differs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinate: Option<Coordinate>,
+    /// Mark choice; must be offered by the spec's presentation when it differs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<Mark>,
+    /// Stack mode choice; must be offered by the spec's presentation when it differs from the
+    /// spec's own stack transform.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack: Option<StackMode>,
+    /// Selected row ids (row identity is the row's `data.id`); order is first selection order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub selection: Vec<String>,
+    /// Row id under the pointer, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover: Option<String>,
+    /// Active range brush on a linear position axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brush: Option<Brush>,
+    /// Series labels hidden by the reader (the declared series field's values).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_series: Vec<String>,
+    /// Per-series presentation overrides; series are named by their label.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overrides: Vec<SeriesOverride>,
+}
+
+/// A range brush on one linear position axis, in data units (min <= max).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Brush {
+    pub axis: LayoutAxis,
+    pub min: f64,
+    pub max: f64,
+}
+
+impl ReaderState {
+    /// Drop selection and hover ids that no longer exist in `data`, and deduplicate selection
+    /// while preserving order (ADR 0010). Presentation choices and the brush range stand.
+    /// Whole-spec replacement follows the same rule: ids still present survive, absent ids are
+    /// pruned.
+    pub fn retain_rows(&self, data: &Data) -> ReaderState {
+        let ids: BTreeSet<&str> = data.rows.iter().map(|row| row.id.as_str()).collect();
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let selection = self
+            .selection
+            .iter()
+            .filter(|id| ids.contains(id.as_str()) && seen.insert(id.as_str()))
+            .cloned()
+            .collect();
+        let hover = self.hover.clone().filter(|id| ids.contains(id.as_str()));
+        ReaderState {
+            selection,
+            hover,
+            ..self.clone()
+        }
+    }
+}
+
+/// Per-series override of colour and/or mark. Per-series mark overrides that differ from the
+/// effective mark are refused by the scene builder in this revision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct SeriesOverride {
+    pub series: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<Mark>,
+}

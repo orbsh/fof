@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/fof", "crates/fof-wasm"]
+
+[workspace.dependencies]
+acc = { git = "https://github.com/orbsh/acc", branch = "main", features = ["serde"] }
+acc_derive = { git = "https://github.com/orbsh/acc", branch = "main" }
+ab_glyph = "=0.2.33"
+schemars = "=1.2.2"
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.151"
+tiny-skia = "=0.11.4"
+
+[workspace.lints.clippy]
+# A fallible step returns `Result`, an absent value returns `Option`, and neither is
+# short-circuited by a panic. deny (not forbid) so a genuine impossibility can carry a
+# narrow, commented allow.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unwrap_in_result = "deny"
+panic_in_result_fn = "deny"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"

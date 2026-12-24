@@ -1,0 +1,241 @@
+# FoF — Form of Figures
+
+Status: **founding plan** (2026-12-24). The rulings in this document were settled in the design
+conversation that started in fluxen; it is the project ledger until decisions split out into ADRs
+under `docs/decisions/`. Project docs are English.
+
+Decisions split out: `0001` positioning, `0002` departures from GoG, `0003` grammar vocabulary and
+transforms, `0004` external interface, `0005` encoding and carriers, `0006` kernels and
+implementation split, `0007` typed spec grammar, `0008` scales, scene graph and SVG, `0009` data
+deltas, reader state and canonical build, `0010` hit testing, interaction events and reader
+interaction state, `0011` wasm carrier, canvas 2D backend and fluxen Addon module.
+
+## 0. The name
+
+FoF = **Form of Figures**, a homage to the **Grammar of Graphics** (GoG): the same X-o-X abbreviation
+shape and the same "<X> of <X>" form. Grammar → Form: GoG is the grammar that assembles graphics;
+FoF is the form a figure takes. Form (morph) is what the library computes — a scene — and figure is
+what the reader sees. Because GoG is obscure outside visualization research, the docs carry a short
+primer (§2).
+
+## 1. Positioning
+
+FoF is a standalone Rust data-visualization library: data plus a declarative spec in, a figure out;
+LLM-first; a wide, orthogonal, complete external interface. It has its own repository and release
+cadence — the surface is large and does not follow any host's cadence.
+
+What it is:
+
+- a closed grammar of figures (data, channels, scales, marks, coordinates, transforms, presentation
+  axes, interaction) with JSON Schema, diagnostics and a draw readout;
+- a Rust core that runs natively (server-side SVG/PNG, headless tests) and as wasm in the browser —
+  one core, several carriers;
+- host-agnostic: it knows nothing about any host's style tokens, slots or uplink vocabulary.
+
+What it is not:
+
+- not a preset chart-type library (no "chart type: bar"; marks + channels + coordinate compose a
+  figure);
+- not a 3D / force-graph / GIS renderer;
+- not a change to the existing fluxen chart module: `assets/modules/g2chart` stays untouched and
+  usable; FoF reaches fluxen later through a thin Addon module (§7).
+
+Provenance: FoF grows out of fluxen's `g2chart` experience. The measured costs in fluxen ADR 0051
+and ADR 0053 — the legend rebuilt in HTML because the library's legend is a canvas scene, an
+options-patch API with no `update()`, series inferred from a colour channel's value count,
+layer-scoped grouping transforms, a module keeping a second state model — are the failures this
+library is designed against.
+
+## 2. Grammar of Graphics: the inspiration, and where FoF departs
+
+**Primer.** Wilkinson's *Grammar of Graphics* (1999) treats a statistical graphic not as a fixed
+chart type but as a composition of orthogonal parts: a data table; variables mapped to visual
+channels (x, y, colour, size, shape); scales mapping a data domain to a screen range; geometric
+marks (bar, line, area, point…); transforms and statistics computed on the data; a coordinate system
+(cartesian, theta, polar); facets. A pie chart is a bar mark under a theta coordinate; an unusual
+figure is a new combination of the same parts, not a new chart kind. Its advantage for machines —
+and for LLMs in particular — is that the author states only the semantic mapping (which field goes
+to which channel) while the engine derives domains, ticks and screen geometry from the data; the
+same idea underlies Vega-Lite and AntV G2, which is where models have seen it.
+
+**Departures from GoG as shipped (ruled):**
+
+1. **State is a value.** The renderer input is a complete state (spec, data, reader state), never a
+   patch or merge tree. An update replaces the state; the engine diffs internally. This removes the
+   options-patch failure where a deleted key persists.
+2. **Series are explicit.** A series grouping/identity is declared (e.g. `series: {field: ...}`),
+   not inferred from how many values a colour channel happens to carry. Legend items, colours,
+   selection and event identity all hang on that first-class object.
+3. **Presentation axes and interactivity are data in the spec.** Which coordinates, marks and
+   stacking arrangements the reader may switch; whether marks are selectable or brushable. The
+   engine ships no such defaults. The control surface is exported as data too (legend entries,
+   current states, available actions), so a host can draw it in HTML with its own style tokens or
+   inside the canvas.
+4. **No hidden data-dependent defaults.** Anything the engine derives is either fixed by a rule in
+   the contract or reported in the readout. No auto-legend, no auto-tooltip, no "helpful" behaviour
+   the spec did not ask for — for a machine, a silent default is a trap.
+
+**Vocabulary.** Mark names are the common-sense words — `bar`, `line`, `area`, `point` (plus
+`rect`, `rule`, `text` later), not GoG's literal names (`interval`…): the axes stay orthogonal (a
+bar is a rect under a band scale). Channel names are `x`, `y`, `color`, `size`, `shape`…; scale
+types `linear`, `band`, `point` (log/time later); coordinates `cartesian`, `theta`, `polar`.
+
+**Transforms.** A closed small set to start: `filter`, `sort`, `aggregate`, plus layout-class
+`stack`, `dodge`, `smooth`. `bin`, `fold`, `window` and friends come later; each transform's
+semantics is written down and testable. Facets and small multiples are not in the grammar at first:
+compose several charts in a layout (the way fluxen's radar example already does it).
+
+## 3. The external interface: wide, orthogonal, complete
+
+A traditional library's external interface is roughly "spec in, pixels out", plus a callback. The
+scales and ticks, each mark's screen geometry, hit testing, hover/selection state, the render target
+and time are private — so the spec is tuned for a friendly API, not for addressability. With AI the
+cost of glue collapses and what stays scarce is a model whose every axis can be read and written
+from outside: the skiff shape — one model, many carriers, everything observable and injectable.
+FoF exposes eight seams, each a pure data contract:
+
+1. **Spec in** — closed typed grammar plus JSON Schema; validation errors carry paths.
+2. **Data in** — rows by id; deltas (append / update / remove), never a full resend.
+3. **State in/out** — reader state is first-class: selection set, hover, hidden series, per-series
+   mark and colour overrides, coordinate choice, stack mode, brush range. Snapshot-able, settable,
+   replayable.
+4. **Events out** — carry data identity (row id, series, value, range) and pointer context, not a
+   library-shaped callback blob.
+5. **Scene / introspection out** — everything computed is queryable: scales and domains, ticks,
+   every mark's position and geometry, data↔pixel mapping, hit-test queries, and a draw readout
+   (rows dropped, labels clipped, why a canvas is empty). This is the DOM/CDP equivalent for
+   charts: an LLM, a test or an editor can ask "what was drawn" without pixels.
+6. **Paint out (backend-swappable)** — scene → paint list → canvas 2D, SVG or PNG; fonts and text
+   measurement come in from the host so headless and server rendering work.
+7. **Style/theme in** — tokens and fonts; no colour literals.
+8. **Time in** — transitions driven by data and an injectable clock; tests can switch animation off.
+
+**Orthogonality:** data, encoding (field → channel), scale, mark, coordinate, transform, layout
+(stack/dodge), presentation axes and interaction each change independently; every combination
+either works or is rejected with a reason, never silently ignored. **Completeness:** every input
+that can change the picture is inside these eight seams; no state hides in closures. The core is
+three pure functions, all callable from outside:
+
+    scene  = f(spec, data, reader_state)
+    pixels = g(scene, backend)
+    events = h(scene, pointer, reader_state)
+
+## 4. Interaction
+
+The chart is not permanently a drawing: data-level interaction is required, not a later maybe.
+
+- Minimal set to settle: mark select (single / multi), hover readout, range brush. Cross-chart
+  linkage channel (server round-trip vs a local slot) is open.
+- Selection is a set of row ids (row identity is the row's `data.id`); events carry row id, series
+  and values. Presentation gestures (mark shape, colour, coordinate, stack, hiding) stay local and
+  do not uplink; data-level gestures do.
+- Selection state survives streaming appends by id; rows that disappear are pruned from it; the
+  rule on whole-spec replacement (prune vs clear) is open.
+- Selection is settable from outside (programmatic), through the state seam.
+
+## 5. Encoding and carriers
+
+The core works on typed Rust values; serialization lives outside the core.
+
+- **JSON text** — the LLM-facing form, examples, golden tests, schema; behind FoF's own `json`
+  feature. The core and the typed carriers stay serde_json-free; only the text carrier (and the
+  wasm module boundary, where fluxen passes JS values, fluxen ADR 0081) needs a JSON parser.
+- **acc binary** — the world's wire, snapshots, replay; an optional feature. acc's two layers match
+  the library's two kinds of data: the closed spec uses the schema-driven typed layer
+  (`#[derive(AccWire)]` beside the serde derive; shared skip rules give canonical bytes) and open
+  row records use the self-describing value layer, readable by a generic decoder without FoF's
+  schema. acc-side prerequisite (ruled): drop `serde_json` from acc entirely, not merely gate it.
+  acc's binary core never used it, and the JSON text converters are already direct text↔bytes that
+  only borrow serde_json for scalars. Replace every JSON-tree type in acc with the native
+  `acc::Value` (real Int/Uint/Float/Bytes, ordered maps), add `Encode`/`Decode` for `acc::Value` on
+  the generic layer (today only `TypedCell` exists; the generic layer is `serde_json::Value`-only),
+  and keep the text converters as the serde_json interop path (`serde_json::to_string` →
+  `encode_value_json`; `decode_value_json` → `serde_json::from_str`, the perf penalty on the
+  caller's side). Consumers to update: `acc-wasm` and fluxen's devtools decoder switch to
+  `decode_value_json`; fluxen's `AccWire` open-value fields migrate from `serde_json::Value` to
+  `acc::Value` (serde JSON codec through an optional `serde` feature on acc, or a local newtype
+  bridging by text).
+- JSON↔acc conversion is not our code: acc already ships generic-layer converters and
+  schema-guided zero-tree conversions. Our cost is a feature flag plus a derive. JSON stays: it is
+  the text form of the same typed spec, the only form an LLM writes, and the shape fluxen's Addon
+  boundary already passes (JS values, fluxen ADR 0081).
+- The LLM-facing schema is generated from the same type declaration (the schemars pattern fluxen
+  uses for Accrete).
+
+## 6. Kernels and implementation
+
+- **Ours (the model):** scale and tick algorithms, layouts (stack/dodge, polar), mark geometry, hit
+  testing, the state machine, the scene graph, the schema.
+- **Borrowed kernels** (verify wasm compatibility and output quality before pinning): `kurbo`
+  (paths/curves), `peniko` (colour), `tiny-skia` or `vello_cpu` (CPU raster), `ab_glyph` (glyph
+  raster; complex text shaping may pull `cosmic-text`), `image`/`png` (PNG out). `plotters` 0.3.7
+  is reference/fallback only. These are present in the local cargo registry today.
+- **Backends:** canvas 2D in the host (browser), an SVG text writer, a PNG raster (native, SSR,
+  headless tests).
+- **Tests:** native headless layout/scene snapshots, hit-test tests, PNG goldens; the core needs
+  no browser.
+
+## 7. Fluxen integration (later, not now)
+
+- `assets/modules/g2chart` in fluxen is untouched and stays usable.
+- Integration shape: a thin wasm Addon module on the fluxen side translates tokens → theme,
+  slots/updates → spec/data/state, and library events → uplink. The library itself knows nothing
+  about fluxen's tokens, slots or uplink.
+- The same core runs natively and as wasm — one core, several carriers.
+
+## 8. Milestones (draft)
+
+- **M0** — founding design (this document); split into ADRs under `docs/decisions/` as decisions
+  firm: spec grammar, external interface, state model, interaction vocabulary.
+- **M1** — typed spec (bar/line/area/point; cartesian first) + schema + validation diagnostics with
+  paths. Done (2026-12-24): `crates/fof` with inline data (`data.rows`), the four mark types,
+  channel/scale declarations, the closed transform set and paths/codes on every diagnostic;
+  JSON Schema behind `schema`; examples in `examples/`; decision in ADR 0007.
+- **M2** — scales (linear/band/point) + ticks + axes and labels; scene graph; SVG backend + PNG;
+  native tests. Done (2026-12-24): transform evaluation (filter/sort/aggregate), linear ticks,
+  band/point scales, mark geometry (bar, line, area, point), axes and labels, scene readouts
+  (scales, axes, marks, readout counters), SVG backend and PNG backend (`tiny-skia` + `ab_glyph`,
+  feature `png`); ADR 0008. Still open: layout transforms (dodge/smooth; basic stack landed in
+  M3), shape channel and continuous colour scales.
+- **M3** — data rows by id and deltas; reader state (coordinate, mark, stack, hidden, overrides);
+  canonical build from (spec, data, state). Done (2026-12-24): atomic `DataDelta`
+  (append/update/remove by id), `Presentation` declarations on the spec, `ReaderState` with
+  coordinate/mark/stack/hidden_series/overrides, `build_scene_with(spec, data, state, view, style)`
+  and exported `Scene.controls` (available switches, current choices, legend); bar stacking on x
+  or y. Still open: per-series mark overrides, stacking for line/area, layout transforms
+  (dodge/smooth) — ADR 0009.
+- **M4** — interaction: hit testing, selection/hover/brush; events with row identity; state in/out.
+  Done (2026-12-24): `Spec.interaction` declarations (select single/multi, hover, linear brush
+  axis), `ReaderState` selection/hover/brush with `retain_rows` pruning rule, scene hit testing
+  (`hit_test`/`hit_test_all` with explicit tolerance), data↔pixel linear mapping, `events(scene,
+  pointer, state)` for hover/leave/click/brush returning next state and `EventRow`-carrying
+  events, mark selected/hovered flags with optional style highlight tokens, exported controls —
+  ADR 0010. Still open: cross-chart linkage channel, in-progress drag state, tooltip content
+  layout, axis/legend hit testing.
+- **M5** — wasm + canvas 2D backend; fluxen Addon module; parity check on the existing examples.
+  Done (2026-12-24): `crates/fof-wasm` (Addon contract mount/apply/update/resize/unmount,
+  canvas 2D backend with DPR scaling and pointer wiring, JS-value JSON boundary),
+  `assets/modules/fof` fluxen adaptor translating page tokens to style (example
+  `34.fof.addon.yaml`), headless Chromium pixel/delta/pointer parity checks over the bar,
+  line-series and aggregate examples — ADR 0011. Still open: fluxen container build step for the
+  wasm artifacts (needs FoF published), bundle size trimming.
+- **M6** — acc carrier; theta/polar coordinates; smooth/dodge/stack polish; small-multiples
+  composition. Done (2026-12-24): `acc-carrier` (AccWire frames, open rows via acc value layer),
+  `json` text carrier, `theta`/`polar` coordinates (wedge geometry, hit testing, `Scene.coordinate`),
+  smooth per-series moving average, dodge, stacked area and negative bar stacks, and
+  `small_multiples` composition with SVG/PNG paint-list reuse — ADR 0012. Still open: polar
+  grid/axis chrome and theta label placement/donut inner radius, acc's direct JSON text converter
+  bridge (descriptor → `typed::Spec`), per-series mark overrides, cross-chart linkage, animation.
+
+## 9. Open questions
+
+- Minimal interaction set: settled (2026-12-24, ADR 0010) — "select (single/multi) + hover readout
+  + range brush" is the v1 surface; range brush enters the engine now (linear position axis in
+  data units).
+- Cross-chart linkage channel: still open — server round-trip, or a local slot (which needs an
+  input on the host's module contract)?
+- Text shaping: `ab_glyph` first; `cosmic-text` if complex shaping is needed.
+- Raster kernel: settled (2026-12-24) — `tiny-skia`, verified for wasm compatibility and pinned.
+- Time/animation scope for v1: transitions at all, or static frames first?
+- Spec/data split: settled for M1 — inline `data.rows` in the spec; a separate delta seam comes
+  with M3 (ADR 0007).

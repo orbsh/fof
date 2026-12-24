@@ -1,0 +1,2627 @@
+//! Scales, layout and the scene graph (ADR 0008).
+//!
+//! `build_scene` is the M2 form of `scene = f(spec, data, reader_state)`: the reader state is
+//! not modelled yet, so the scene is computed from the spec (which carries inline data), the
+//! view (size and margins) and the style tokens. Every scale, domain, tick, axis and mark
+//! geometry is readable from the returned [`Scene`]; the paint list in `elements` is what the
+//! SVG (and later PNG/canvas) backends consume.
+
+use crate::data::{DataRow, Datum, evaluate};
+use crate::scale::{BandScale, LinearScale, PointScale};
+use crate::spec::{
+    Channel, Coordinate, Data, Encoding, Interaction, LayoutAxis, Mark, ScaleType, Spec, StackMode,
+    Transform,
+};
+use crate::state::{Brush, ReaderState};
+use crate::validate::{Path, ValidationErrors, validate};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A colour token value. The core defines no colour literals; callers pass every colour through
+/// [`Style`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Color {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub a: u8,
+}
+
+impl Color {
+    /// An opaque RGB colour.
+    pub const fn rgb(r: u8, g: u8, b: u8) -> Self {
+        Self { r, g, b, a: 255 }
+    }
+
+    /// An RGB colour with an alpha channel.
+    pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
+        Self { r, g, b, a }
+    }
+}
+
+/// Style and typography tokens. No colour literal lives in the engine; the caller supplies all
+/// of these.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Style {
+    pub font_family: String,
+    pub font_size: f64,
+    pub text_color: Color,
+    pub axis_color: Color,
+    pub axis_width: f64,
+    pub tick_length: f64,
+    /// Gap between a tick mark's end and the tick label's box.
+    pub label_gap: f64,
+    /// Palette used for series/colour categories, cycled in first-appearance order.
+    pub series_colors: Vec<Color>,
+    pub stroke_width: f64,
+    /// Point radius when no `size` channel is declared.
+    pub point_radius: f64,
+    /// Point radius range when a `size` channel is declared.
+    pub size_range: (f64, f64),
+    pub background: Option<Color>,
+    /// Colour used to repaint selected marks; `None` leaves them with their series colour.
+    pub selection_color: Option<Color>,
+    /// Colour used to repaint hovered marks (selection wins); `None` leaves them unchanged.
+    pub hover_color: Option<Color>,
+}
+
+/// Outer margins of the plot rectangle. The caller supplies them (M2 does not measure label
+/// text to derive margins).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Margin {
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+    pub left: f64,
+}
+
+/// The figure's size and plot margins.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct View {
+    pub width: f64,
+    pub height: f64,
+    pub margin: Margin,
+}
+
+/// Horizontal text alignment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextAnchor {
+    Start,
+    Middle,
+    End,
+}
+
+/// One drawing primitive in the paint list.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Element {
+    Rect {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        fill: Option<Color>,
+        stroke: Option<Color>,
+        stroke_width: f64,
+    },
+    Line {
+        x1: f64,
+        y1: f64,
+        x2: f64,
+        y2: f64,
+        stroke: Color,
+        stroke_width: f64,
+    },
+    Polyline {
+        points: Vec<(f64, f64)>,
+        stroke: Color,
+        stroke_width: f64,
+    },
+    Polygon {
+        points: Vec<(f64, f64)>,
+        fill: Color,
+    },
+    Circle {
+        cx: f64,
+        cy: f64,
+        r: f64,
+        fill: Color,
+    },
+    Text {
+        x: f64,
+        y: f64,
+        text: String,
+        anchor: TextAnchor,
+        size: f64,
+        fill: Color,
+    },
+}
+
+/// A scale's domain in the readout.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Domain {
+    Continuous { min: f64, max: f64 },
+    Discrete(Vec<String>),
+}
+
+/// One tick in a scale's readout.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TickInfo {
+    /// Numeric value for a linear scale; `None` for a category.
+    pub value: Option<f64>,
+    pub label: String,
+    /// Pixel position along the scale (x for the x scale, y for the y scale).
+    pub position: f64,
+}
+
+/// A scale as exposed by the scene readout.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScaleInfo {
+    pub channel: String,
+    pub scale: ScaleType,
+    pub domain: Domain,
+    /// Numeric range for position/size scales; `None` for the colour palette.
+    pub range: Option<(f64, f64)>,
+    pub ticks: Vec<TickInfo>,
+}
+
+/// One axis tick's geometry.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AxisTick {
+    pub label: String,
+    pub value: Option<f64>,
+    pub tick: ((f64, f64), (f64, f64)),
+    pub label_at: (f64, f64),
+    pub anchor: TextAnchor,
+}
+
+/// One axis's geometry.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AxisInfo {
+    pub channel: String,
+    pub line: ((f64, f64), (f64, f64)),
+    pub ticks: Vec<AxisTick>,
+}
+
+/// One legend entry: a series label, its resolved colour and whether the reader hid it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LegendEntry {
+    pub series: String,
+    pub color: Option<Color>,
+    pub hidden: bool,
+}
+
+/// The control surface exported as data: switches the presentation offers, the current
+/// choices, and the series legend (ADR 0002, ADR 0009).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Controls {
+    pub coordinates: Vec<Coordinate>,
+    pub coordinate: Coordinate,
+    pub marks: Vec<Mark>,
+    pub mark: Mark,
+    pub stack: Vec<StackMode>,
+    pub stack_mode: StackMode,
+    pub legend: Vec<LegendEntry>,
+    /// Interaction offered by the spec (select mode, hover, brush axis).
+    pub interaction: Interaction,
+    /// Effective selected row ids (pruned to rows that exist in the data).
+    pub selection: Vec<String>,
+    /// Effective hovered row id (pruned to rows that exist in the data).
+    pub hover: Option<String>,
+    /// Active range brush, if the reader state carries one.
+    pub brush: Option<Brush>,
+}
+
+/// A mark's geometry, queryable without pixels.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Geometry {
+    Rect {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    },
+    Circle {
+        cx: f64,
+        cy: f64,
+        r: f64,
+    },
+    Polyline {
+        points: Vec<(f64, f64)>,
+    },
+    Polygon {
+        points: Vec<(f64, f64)>,
+    },
+    /// A circular sector / annular sector (theta and polar bar marks).
+    Wedge {
+        cx: f64,
+        cy: f64,
+        r_inner: f64,
+        r_outer: f64,
+        angle_start: f64,
+        angle_end: f64,
+    },
+}
+
+/// One drawn mark: its kind, the row ids it represents, its series and its geometry.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MarkGeometry {
+    pub mark: Mark,
+    pub rows: Vec<String>,
+    pub series: Option<String>,
+    pub geometry: Geometry,
+    /// True when any row of the mark is in the reader's selection.
+    pub selected: bool,
+    /// True when any row of the mark is the reader's hovered row.
+    pub hovered: bool,
+}
+
+/// Draw readout: what went in, what came out, and why a canvas can be empty.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Readout {
+    pub rows_in: usize,
+    pub rows_out: usize,
+    /// Rows belonging to hidden series (still in the data; not drawn).
+    pub rows_hidden: usize,
+    pub marks: usize,
+    pub empty_reason: Option<String>,
+}
+
+/// The computed figure: paint list plus introspection data.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Scene {
+    pub width: f64,
+    pub height: f64,
+    pub scales: Vec<ScaleInfo>,
+    pub axes: Vec<AxisInfo>,
+    pub marks: Vec<MarkGeometry>,
+    pub elements: Vec<Element>,
+    pub controls: Controls,
+    pub readout: Readout,
+    /// Visible evaluated rows (drawn marks refer to these by id); events carry their fields.
+    pub rows: Vec<DataRow>,
+    /// Effective encoding (after any reader mark switch), for data↔pixel queries.
+    pub encoding: Encoding,
+    /// Declared series field, if any.
+    pub series_field: Option<String>,
+    /// Effective coordinate system of the scene.
+    pub coordinate: Coordinate,
+}
+
+/// Why a scene could not be built.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SceneError {
+    /// The spec failed validation; every diagnostic is included.
+    Invalid(ValidationErrors),
+    /// A single render-time refusal (unsupported feature or impossible mapping) with its path.
+    Render { path: Path, message: String },
+}
+
+impl std::fmt::Display for SceneError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SceneError::Invalid(errors) => write!(f, "invalid spec:\n{errors}"),
+            SceneError::Render { path, message } => write!(f, "{path}: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for SceneError {}
+
+fn render_error(path: Path, message: impl Into<String>) -> SceneError {
+    SceneError::Render {
+        path,
+        message: message.into(),
+    }
+}
+
+fn encoding_path(channel: &str) -> Path {
+    Path::new().field("encoding").field(channel)
+}
+
+fn style_error(field: &str) -> Path {
+    Path::new().field("style").field(field)
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Plot {
+    left: f64,
+    right: f64,
+    top: f64,
+    bottom: f64,
+}
+
+enum BuiltScale {
+    Linear(LinearScale),
+    Band(BandScale),
+    Point(PointScale),
+}
+
+impl BuiltScale {
+    fn scale_type(&self) -> ScaleType {
+        match self {
+            BuiltScale::Linear(_) => ScaleType::Linear,
+            BuiltScale::Band(_) => ScaleType::Band,
+            BuiltScale::Point(_) => ScaleType::Point,
+        }
+    }
+
+    fn domain(&self) -> Domain {
+        match self {
+            BuiltScale::Linear(scale) => Domain::Continuous {
+                min: scale.min,
+                max: scale.max,
+            },
+            BuiltScale::Band(scale) => Domain::Discrete(scale.labels.clone()),
+            BuiltScale::Point(scale) => Domain::Discrete(scale.labels.clone()),
+        }
+    }
+
+    fn range(&self) -> (f64, f64) {
+        match self {
+            BuiltScale::Linear(scale) => (scale.start, scale.end),
+            BuiltScale::Band(scale) => (scale.start, scale.end),
+            BuiltScale::Point(scale) => (scale.start, scale.end),
+        }
+    }
+
+    fn linear(&self) -> Option<&LinearScale> {
+        match self {
+            BuiltScale::Linear(scale) => Some(scale),
+            _ => None,
+        }
+    }
+
+    fn tick_infos(&self) -> Vec<TickInfo> {
+        match self {
+            BuiltScale::Linear(scale) => scale
+                .ticks()
+                .into_iter()
+                .map(|(value, label)| TickInfo {
+                    value: Some(value),
+                    label,
+                    position: scale.map(value),
+                })
+                .collect(),
+            BuiltScale::Band(scale) => scale
+                .labels
+                .iter()
+                .enumerate()
+                .filter_map(|(index, label)| {
+                    scale.center_at(index).map(|position| TickInfo {
+                        value: None,
+                        label: label.clone(),
+                        position,
+                    })
+                })
+                .collect(),
+            BuiltScale::Point(scale) => scale
+                .labels
+                .iter()
+                .enumerate()
+                .filter_map(|(index, label)| {
+                    scale.position_at(index).map(|position| TickInfo {
+                        value: None,
+                        label: label.clone(),
+                        position,
+                    })
+                })
+                .collect(),
+        }
+    }
+
+    fn position(&self, datum: &Datum, field: &str, path: &Path) -> Result<f64, SceneError> {
+        match self {
+            BuiltScale::Linear(scale) => datum
+                .as_number()
+                .map(|value| scale.map(value))
+                .ok_or_else(|| {
+                    render_error(
+                        path.clone(),
+                        format!("linear scale requires numeric values in field {field:?}"),
+                    )
+                }),
+            BuiltScale::Band(scale) => scale.center(datum).ok_or_else(|| {
+                render_error(
+                    path.clone(),
+                    format!("value is not in field {field:?}'s band domain"),
+                )
+            }),
+            BuiltScale::Point(scale) => scale.position(datum).ok_or_else(|| {
+                render_error(
+                    path.clone(),
+                    format!("value is not in field {field:?}'s point domain"),
+                )
+            }),
+        }
+    }
+
+    fn band_edges(
+        &self,
+        datum: &Datum,
+        field: &str,
+        path: &Path,
+    ) -> Result<(f64, f64), SceneError> {
+        match self {
+            BuiltScale::Band(scale) => scale.band(datum).ok_or_else(|| {
+                render_error(
+                    path.clone(),
+                    format!("value is not in field {field:?}'s band domain"),
+                )
+            }),
+            _ => Err(render_error(
+                path.clone(),
+                format!("field {field:?} is not on a band scale"),
+            )),
+        }
+    }
+}
+
+fn unique_datums<'a>(values: impl Iterator<Item = &'a Datum>) -> Vec<Datum> {
+    let mut out: Vec<Datum> = Vec::new();
+    for value in values {
+        if !out.iter().any(|existing| existing == value) {
+            out.push(value.clone());
+        }
+    }
+    out
+}
+
+fn field_required<'a>(row: &'a DataRow, field: &str, path: &Path) -> Result<&'a Datum, SceneError> {
+    row.get(field)
+        .ok_or_else(|| render_error(path.clone(), format!("field {field:?} is missing")))
+}
+
+fn build_scale(
+    channel: &str,
+    declared: &Channel,
+    rows: &[DataRow],
+    range: (f64, f64),
+    include_zero: bool,
+) -> Result<BuiltScale, SceneError> {
+    let path = encoding_path(channel).field("field");
+    let field = &declared.field;
+    match declared.scale {
+        ScaleType::Linear => {
+            let mut min = f64::INFINITY;
+            let mut max = f64::NEG_INFINITY;
+            let mut seen = false;
+            for row in rows {
+                let datum = field_required(row, field, &path)?;
+                let Some(value) = datum.as_number() else {
+                    return Err(render_error(
+                        path,
+                        format!("linear scale requires numeric values in field {field:?}"),
+                    ));
+                };
+                seen = true;
+                min = min.min(value);
+                max = max.max(value);
+            }
+            if !seen {
+                min = 0.0;
+                max = 0.0;
+            }
+            if include_zero {
+                min = min.min(0.0);
+                max = max.max(0.0);
+            }
+            Ok(BuiltScale::Linear(LinearScale::new(
+                min, max, range.0, range.1,
+            )))
+        }
+        ScaleType::Band => {
+            let domain = unique_datums(rows.iter().filter_map(|row| row.get(field)));
+            Ok(BuiltScale::Band(BandScale::new(domain, range.0, range.1)))
+        }
+        ScaleType::Point => {
+            let domain = unique_datums(rows.iter().filter_map(|row| row.get(field)));
+            Ok(BuiltScale::Point(PointScale::new(domain, range.0, range.1)))
+        }
+    }
+}
+
+struct ColorScale {
+    categories: Vec<Datum>,
+    palette: Vec<Color>,
+}
+
+impl ColorScale {
+    fn build(field: &str, rows: &[DataRow], style: &Style) -> Result<Self, SceneError> {
+        if style.series_colors.is_empty() {
+            return Err(render_error(
+                style_error("series_colors"),
+                "style has no series colours",
+            ));
+        }
+        let categories = unique_datums(rows.iter().filter_map(|row| row.get(field)));
+        Ok(Self {
+            categories,
+            palette: style.series_colors.clone(),
+        })
+    }
+
+    fn color_for(&self, datum: &Datum, path: &Path) -> Result<Color, SceneError> {
+        let index = self
+            .categories
+            .iter()
+            .position(|existing| existing == datum)
+            .ok_or_else(|| render_error(path.clone(), "value is not in the colour domain"))?;
+        Ok(self.palette[index % self.palette.len()])
+    }
+}
+
+fn first_color(style: &Style) -> Result<Color, SceneError> {
+    style
+        .series_colors
+        .first()
+        .copied()
+        .ok_or_else(|| render_error(style_error("series_colors"), "style has no series colours"))
+}
+
+fn series_label(
+    series: Option<&crate::spec::Series>,
+    row: &DataRow,
+) -> Result<Option<String>, SceneError> {
+    let Some(series) = series else {
+        return Ok(None);
+    };
+    let path = Path::new().field("series").field("field");
+    let datum = field_required(row, &series.field, &path)?;
+    Ok(Some(datum.label()))
+}
+
+fn build_axis_x(
+    plot: Plot,
+    ticks: &[TickInfo],
+    style: &Style,
+    elements: &mut Vec<Element>,
+) -> AxisInfo {
+    let line = ((plot.left, plot.bottom), (plot.right, plot.bottom));
+    elements.push(Element::Line {
+        x1: line.0.0,
+        y1: line.0.1,
+        x2: line.1.0,
+        y2: line.1.1,
+        stroke: style.axis_color,
+        stroke_width: style.axis_width,
+    });
+    let mut axis_ticks = Vec::new();
+    for tick in ticks {
+        let tick_line = (
+            (tick.position, plot.bottom),
+            (tick.position, plot.bottom + style.tick_length),
+        );
+        elements.push(Element::Line {
+            x1: tick_line.0.0,
+            y1: tick_line.0.1,
+            x2: tick_line.1.0,
+            y2: tick_line.1.1,
+            stroke: style.axis_color,
+            stroke_width: style.axis_width,
+        });
+        let label_at = (
+            tick.position,
+            plot.bottom + style.tick_length + style.label_gap + style.font_size / 2.0,
+        );
+        elements.push(Element::Text {
+            x: label_at.0,
+            y: label_at.1,
+            text: tick.label.clone(),
+            anchor: TextAnchor::Middle,
+            size: style.font_size,
+            fill: style.text_color,
+        });
+        axis_ticks.push(AxisTick {
+            label: tick.label.clone(),
+            value: tick.value,
+            tick: tick_line,
+            label_at,
+            anchor: TextAnchor::Middle,
+        });
+    }
+    AxisInfo {
+        channel: "x".to_string(),
+        line,
+        ticks: axis_ticks,
+    }
+}
+
+fn build_axis_y(
+    plot: Plot,
+    ticks: &[TickInfo],
+    style: &Style,
+    elements: &mut Vec<Element>,
+) -> AxisInfo {
+    let line = ((plot.left, plot.bottom), (plot.left, plot.top));
+    elements.push(Element::Line {
+        x1: line.0.0,
+        y1: line.0.1,
+        x2: line.1.0,
+        y2: line.1.1,
+        stroke: style.axis_color,
+        stroke_width: style.axis_width,
+    });
+    let mut axis_ticks = Vec::new();
+    for tick in ticks {
+        let tick_line = (
+            (plot.left - style.tick_length, tick.position),
+            (plot.left, tick.position),
+        );
+        elements.push(Element::Line {
+            x1: tick_line.0.0,
+            y1: tick_line.0.1,
+            x2: tick_line.1.0,
+            y2: tick_line.1.1,
+            stroke: style.axis_color,
+            stroke_width: style.axis_width,
+        });
+        let label_at = (
+            plot.left - style.tick_length - style.label_gap,
+            tick.position,
+        );
+        elements.push(Element::Text {
+            x: label_at.0,
+            y: label_at.1,
+            text: tick.label.clone(),
+            anchor: TextAnchor::End,
+            size: style.font_size,
+            fill: style.text_color,
+        });
+        axis_ticks.push(AxisTick {
+            label: tick.label.clone(),
+            value: tick.value,
+            tick: tick_line,
+            label_at,
+            anchor: TextAnchor::End,
+        });
+    }
+    AxisInfo {
+        channel: "y".to_string(),
+        line,
+        ticks: axis_ticks,
+    }
+}
+
+type StackSegments = BTreeMap<String, (f64, f64)>;
+
+struct DodgeLayout {
+    axis: LayoutAxis,
+    slots: BTreeMap<String, (usize, usize)>,
+}
+
+fn dodge_default(spec: &Spec) -> Result<Option<(LayoutAxis, Path)>, SceneError> {
+    let mut found: Option<(LayoutAxis, usize)> = None;
+    for (index, transform) in spec.transforms.iter().enumerate() {
+        if let Transform::Dodge { axis } = transform {
+            if let Some((_, previous)) = found {
+                return Err(render_error(
+                    Path::new().field("transforms").index(index),
+                    format!(
+                        "only one dodge transform is supported (the first is at transforms[{previous}])"
+                    ),
+                ));
+            }
+            found = Some((*axis, index));
+        }
+    }
+    Ok(found.map(|(axis, index)| (axis, Path::new().field("transforms").index(index))))
+}
+
+fn compute_dodge(
+    spec: &Spec,
+    rows: &[DataRow],
+    axis: LayoutAxis,
+    series_labels: &[String],
+) -> Result<DodgeLayout, SceneError> {
+    let field = match axis {
+        LayoutAxis::X => &spec.encoding.x.field,
+        LayoutAxis::Y => &spec.encoding.y.field,
+    };
+    let channel = match axis {
+        LayoutAxis::X => "x",
+        LayoutAxis::Y => "y",
+    };
+    let field_path = encoding_path(channel).field("field");
+    let mut slots = BTreeMap::new();
+    if spec.series.is_some() {
+        let count = series_labels.len().max(1);
+        for row in rows {
+            let label = series_label(spec.series.as_ref(), row)?.unwrap_or_default();
+            let slot = series_labels
+                .iter()
+                .position(|candidate| candidate == &label)
+                .unwrap_or(0);
+            slots.insert(row.id.clone(), (slot, count));
+        }
+    } else {
+        let mut counts: Vec<(String, usize)> = Vec::new();
+        let mut assigned: Vec<(String, usize)> = Vec::new();
+        let mut max_count = 1usize;
+        for row in rows {
+            let label = field_required(row, field, &field_path)?.label();
+            let slot = match counts.iter_mut().find(|(existing, _)| existing == &label) {
+                Some((_, count)) => {
+                    let slot = *count;
+                    *count += 1;
+                    slot
+                }
+                None => {
+                    counts.push((label, 1));
+                    0
+                }
+            };
+            max_count = max_count.max(slot + 1);
+            assigned.push((row.id.clone(), slot));
+        }
+        for (id, slot) in assigned {
+            slots.insert(id, (slot, max_count));
+        }
+    }
+    Ok(DodgeLayout { axis, slots })
+}
+
+fn dodge_entry(dodge: Option<&DodgeLayout>, row_id: &str) -> Option<(LayoutAxis, usize, usize)> {
+    let dodge = dodge?;
+    let &(slot, count) = dodge.slots.get(row_id)?;
+    Some((dodge.axis, slot, count))
+}
+
+fn dodge_offset(scale: &BuiltScale, slot: usize, count: usize) -> f64 {
+    if count <= 1 {
+        return 0.0;
+    }
+    let span = match scale {
+        BuiltScale::Band(band) => band.bandwidth(),
+        BuiltScale::Point(point) => point.step(),
+        BuiltScale::Linear(_) => return 0.0,
+    };
+    ((slot as f64 + 0.5) / count as f64 - 0.5) * span
+}
+
+fn highlight(style: &Style, fill: Color, selected: bool, hovered: bool) -> Color {
+    if selected {
+        style.selection_color.unwrap_or(fill)
+    } else if hovered {
+        style.hover_color.unwrap_or(fill)
+    } else {
+        fill
+    }
+}
+
+struct RenderCtx<'a> {
+    spec: &'a Spec,
+    rows: &'a [DataRow],
+    x_scale: &'a BuiltScale,
+    y_scale: &'a BuiltScale,
+    style: &'a Style,
+    overrides: &'a BTreeMap<String, Color>,
+    stack: Option<&'a StackSegments>,
+    selection: &'a BTreeSet<String>,
+    hover: Option<&'a str>,
+    dodge: Option<&'a DodgeLayout>,
+    plot: Plot,
+}
+
+fn render_bar(
+    ctx: &RenderCtx<'_>,
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+) -> Result<(), SceneError> {
+    let spec = ctx.spec;
+    let rows = ctx.rows;
+    let x_scale = ctx.x_scale;
+    let y_scale = ctx.y_scale;
+    let style = ctx.style;
+    let stack = ctx.stack;
+    let overrides = ctx.overrides;
+    let selection = ctx.selection;
+    let hover = ctx.hover;
+    let dodge = ctx.dodge;
+    let vertical = spec.encoding.x.scale == ScaleType::Band;
+    let color_field = spec
+        .encoding
+        .color
+        .as_ref()
+        .map(|channel| channel.field.as_str())
+        .or_else(|| spec.series.as_ref().map(|series| series.field.as_str()));
+    let color_scale = match color_field {
+        Some(field) => Some(ColorScale::build(field, rows, style)?),
+        None => None,
+    };
+
+    for row in rows {
+        let series = series_label(spec.series.as_ref(), row)?;
+        let base_fill = match (&color_scale, color_field) {
+            (Some(scale), Some(field)) => {
+                let path = if spec.encoding.color.is_some() {
+                    encoding_path("color").field("field")
+                } else {
+                    Path::new().field("series").field("field")
+                };
+                scale.color_for(field_required(row, field, &path)?, &path)?
+            }
+            _ => first_color(style)?,
+        };
+        let fill = series
+            .as_deref()
+            .and_then(|series| overrides.get(series))
+            .copied()
+            .unwrap_or(base_fill);
+        let selected = selection.contains(&row.id);
+        let hovered = hover == Some(row.id.as_str());
+        let fill = highlight(style, fill, selected, hovered);
+        let segment = stack.and_then(|segments| segments.get(&row.id).copied());
+
+        let (x, y, width, height) = if vertical {
+            let x_datum = field_required(
+                row,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?;
+            let (a, b) = x_scale.band_edges(
+                x_datum,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?;
+            let mut x = a.min(b);
+            let mut width = (b - a).abs();
+            if let Some((LayoutAxis::X, slot, count)) = dodge_entry(dodge, &row.id)
+                && count > 1
+            {
+                let sub_width = width / count as f64;
+                x += slot as f64 * sub_width;
+                width = sub_width;
+            }
+            let y_linear = y_scale.linear().ok_or_else(|| {
+                render_error(
+                    encoding_path("y").field("scale"),
+                    "y must be a linear scale",
+                )
+            })?;
+            let (base, top) = match segment {
+                Some((base, top)) => (base, top),
+                None => {
+                    let y_datum = field_required(
+                        row,
+                        &spec.encoding.y.field,
+                        &encoding_path("y").field("field"),
+                    )?;
+                    let value = y_datum.as_number().ok_or_else(|| {
+                        render_error(
+                            encoding_path("y").field("field"),
+                            format!(
+                                "linear scale requires numeric values in field {:?}",
+                                spec.encoding.y.field
+                            ),
+                        )
+                    })?;
+                    (0.0, value)
+                }
+            };
+            let y_a = y_linear.map(base);
+            let y_b = y_linear.map(top);
+            (x, y_a.min(y_b), width, (y_b - y_a).abs())
+        } else {
+            let y_datum = field_required(
+                row,
+                &spec.encoding.y.field,
+                &encoding_path("y").field("field"),
+            )?;
+            let (a, b) = y_scale.band_edges(
+                y_datum,
+                &spec.encoding.y.field,
+                &encoding_path("y").field("field"),
+            )?;
+            let mut y = a.min(b);
+            let mut height = (b - a).abs();
+            if let Some((LayoutAxis::Y, slot, count)) = dodge_entry(dodge, &row.id)
+                && count > 1
+            {
+                let sub_height = height / count as f64;
+                y += slot as f64 * sub_height;
+                height = sub_height;
+            }
+            let x_linear = x_scale.linear().ok_or_else(|| {
+                render_error(
+                    encoding_path("x").field("scale"),
+                    "x must be a linear scale",
+                )
+            })?;
+            let (base, top) = match segment {
+                Some((base, top)) => (base, top),
+                None => {
+                    let x_datum = field_required(
+                        row,
+                        &spec.encoding.x.field,
+                        &encoding_path("x").field("field"),
+                    )?;
+                    let value = x_datum.as_number().ok_or_else(|| {
+                        render_error(
+                            encoding_path("x").field("field"),
+                            format!(
+                                "linear scale requires numeric values in field {:?}",
+                                spec.encoding.x.field
+                            ),
+                        )
+                    })?;
+                    (0.0, value)
+                }
+            };
+            let x_a = x_linear.map(base);
+            let x_b = x_linear.map(top);
+            (x_a.min(x_b), y, (x_b - x_a).abs(), height)
+        };
+
+        elements.push(Element::Rect {
+            x,
+            y,
+            width,
+            height,
+            fill: Some(fill),
+            stroke: None,
+            stroke_width: 0.0,
+        });
+        marks.push(MarkGeometry {
+            mark: Mark::Bar,
+            rows: vec![row.id.clone()],
+            series,
+            geometry: Geometry::Rect {
+                x,
+                y,
+                width,
+                height,
+            },
+            selected,
+            hovered,
+        });
+    }
+    Ok(())
+}
+
+fn render_point(
+    ctx: &RenderCtx<'_>,
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+) -> Result<(), SceneError> {
+    let spec = ctx.spec;
+    let rows = ctx.rows;
+    let x_scale = ctx.x_scale;
+    let y_scale = ctx.y_scale;
+    let style = ctx.style;
+    let overrides = ctx.overrides;
+    let selection = ctx.selection;
+    let hover = ctx.hover;
+    let dodge = ctx.dodge;
+    let color_field = spec
+        .encoding
+        .color
+        .as_ref()
+        .map(|channel| channel.field.as_str())
+        .or_else(|| spec.series.as_ref().map(|series| series.field.as_str()));
+    let color_scale = match color_field {
+        Some(field) => Some(ColorScale::build(field, rows, style)?),
+        None => None,
+    };
+
+    let size_scale = match &spec.encoding.size {
+        Some(size) => {
+            let path = encoding_path("size").field("field");
+            let mut min = f64::INFINITY;
+            let mut max = f64::NEG_INFINITY;
+            let mut seen = false;
+            for row in rows {
+                let datum = field_required(row, &size.field, &path)?;
+                let Some(value) = datum.as_number() else {
+                    return Err(render_error(
+                        path.clone(),
+                        format!(
+                            "linear scale requires numeric values in field {:?}",
+                            size.field
+                        ),
+                    ));
+                };
+                seen = true;
+                min = min.min(value);
+                max = max.max(value);
+            }
+            if !seen {
+                min = 0.0;
+                max = 0.0;
+            }
+            Some(LinearScale::new(
+                min,
+                max,
+                style.size_range.0,
+                style.size_range.1,
+            ))
+        }
+        None => None,
+    };
+
+    for row in rows {
+        let series = series_label(spec.series.as_ref(), row)?;
+        let base_fill = match (&color_scale, color_field) {
+            (Some(scale), Some(field)) => {
+                let path = if spec.encoding.color.is_some() {
+                    encoding_path("color").field("field")
+                } else {
+                    Path::new().field("series").field("field")
+                };
+                scale.color_for(field_required(row, field, &path)?, &path)?
+            }
+            _ => first_color(style)?,
+        };
+        let fill = series
+            .as_deref()
+            .and_then(|series| overrides.get(series))
+            .copied()
+            .unwrap_or(base_fill);
+        let selected = selection.contains(&row.id);
+        let hovered = hover == Some(row.id.as_str());
+        let fill = highlight(style, fill, selected, hovered);
+        let mut x = x_scale.position(
+            field_required(
+                row,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?,
+            &spec.encoding.x.field,
+            &encoding_path("x").field("field"),
+        )?;
+        let mut y = y_scale.position(
+            field_required(
+                row,
+                &spec.encoding.y.field,
+                &encoding_path("y").field("field"),
+            )?,
+            &spec.encoding.y.field,
+            &encoding_path("y").field("field"),
+        )?;
+        if let Some((axis, slot, count)) = dodge_entry(dodge, &row.id) {
+            match axis {
+                LayoutAxis::X => x += dodge_offset(x_scale, slot, count),
+                LayoutAxis::Y => y += dodge_offset(y_scale, slot, count),
+            }
+        }
+        let r = match (&size_scale, &spec.encoding.size) {
+            (Some(scale), Some(size)) => {
+                let path = encoding_path("size").field("field");
+                let datum = field_required(row, &size.field, &path)?;
+                let value = datum
+                    .as_number()
+                    .ok_or_else(|| render_error(path.clone(), "size requires numeric values"))?;
+                scale.map(value)
+            }
+            _ => style.point_radius,
+        };
+        elements.push(Element::Circle {
+            cx: x,
+            cy: y,
+            r,
+            fill,
+        });
+        marks.push(MarkGeometry {
+            mark: Mark::Point,
+            rows: vec![row.id.clone()],
+            series,
+            geometry: Geometry::Circle { cx: x, cy: y, r },
+            selected,
+            hovered,
+        });
+    }
+    Ok(())
+}
+
+fn render_path(
+    ctx: &RenderCtx<'_>,
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+) -> Result<(), SceneError> {
+    let spec = ctx.spec;
+    let rows = ctx.rows;
+    let x_scale = ctx.x_scale;
+    let y_scale = ctx.y_scale;
+    let style = ctx.style;
+    let overrides = ctx.overrides;
+    let selection = ctx.selection;
+    let hover = ctx.hover;
+    let dodge = ctx.dodge;
+    let series_field = spec.series.as_ref().map(|series| series.field.clone());
+    let color_field = spec
+        .encoding
+        .color
+        .as_ref()
+        .map(|channel| channel.field.as_str())
+        .or(series_field.as_deref());
+    let color_scale = match color_field {
+        Some(field) => Some(ColorScale::build(field, rows, style)?),
+        None => None,
+    };
+
+    // Group rows by the explicit series field; rows keep their evaluated order.
+    let mut groups: Vec<(Option<Datum>, Vec<&DataRow>)> = Vec::new();
+    match &series_field {
+        Some(field) => {
+            let path = Path::new().field("series").field("field");
+            for row in rows {
+                let datum = field_required(row, field, &path)?.clone();
+                if let Some((_, members)) = groups
+                    .iter_mut()
+                    .find(|(key, _)| key.as_ref() == Some(&datum))
+                {
+                    members.push(row);
+                } else {
+                    groups.push((Some(datum), vec![row]));
+                }
+            }
+        }
+        None => groups.push((None, rows.iter().collect())),
+    }
+
+    for (series_datum, members) in groups {
+        let series = series_datum.as_ref().map(Datum::label);
+        let base_fill = match (&color_scale, &series_datum) {
+            (Some(scale), Some(datum)) => {
+                let path = if spec.encoding.color.is_some() {
+                    encoding_path("color").field("field")
+                } else {
+                    Path::new().field("series").field("field")
+                };
+                scale.color_for(datum, &path)?
+            }
+            _ => first_color(style)?,
+        };
+        let fill = series
+            .as_deref()
+            .and_then(|series| overrides.get(series))
+            .copied()
+            .unwrap_or(base_fill);
+        let selected = members.iter().any(|row| selection.contains(&row.id));
+        let hovered = hover.is_some_and(|hover| members.iter().any(|row| row.id == hover));
+        let fill = highlight(style, fill, selected, hovered);
+        let mut points = Vec::with_capacity(members.len());
+        let mut row_ids = Vec::with_capacity(members.len());
+        for row in &members {
+            let mut x = x_scale.position(
+                field_required(
+                    row,
+                    &spec.encoding.x.field,
+                    &encoding_path("x").field("field"),
+                )?,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?;
+            let mut y = y_scale.position(
+                field_required(
+                    row,
+                    &spec.encoding.y.field,
+                    &encoding_path("y").field("field"),
+                )?,
+                &spec.encoding.y.field,
+                &encoding_path("y").field("field"),
+            )?;
+            if let Some((axis, slot, count)) = dodge_entry(dodge, &row.id) {
+                match axis {
+                    LayoutAxis::X => x += dodge_offset(x_scale, slot, count),
+                    LayoutAxis::Y => y += dodge_offset(y_scale, slot, count),
+                }
+            }
+            points.push((x, y));
+            row_ids.push(row.id.clone());
+        }
+        if points.is_empty() {
+            continue;
+        }
+        match spec.mark {
+            Mark::Line => {
+                elements.push(Element::Polyline {
+                    points: points.clone(),
+                    stroke: fill,
+                    stroke_width: style.stroke_width,
+                });
+                marks.push(MarkGeometry {
+                    mark: Mark::Line,
+                    rows: row_ids,
+                    series,
+                    geometry: Geometry::Polyline { points },
+                    selected,
+                    hovered,
+                });
+            }
+            Mark::Area => {
+                let y_linear = y_scale.linear().ok_or_else(|| {
+                    render_error(
+                        encoding_path("y").field("scale"),
+                        "area requires a linear y scale",
+                    )
+                })?;
+                let polygon = if let Some(segments) = ctx.stack {
+                    let mut top_points = Vec::with_capacity(members.len());
+                    let mut base_points = Vec::with_capacity(members.len());
+                    for (row, (x, _)) in members.iter().zip(points.iter()) {
+                        let (base, top) = segments.get(&row.id).copied().ok_or_else(|| {
+                            render_error(
+                                Path::new().field("state").field("stack"),
+                                format!("missing stack segment for row {:?}", row.id),
+                            )
+                        })?;
+                        top_points.push((*x, y_linear.map(top)));
+                        base_points.push((*x, y_linear.map(base)));
+                    }
+                    let mut polygon = top_points;
+                    polygon.extend(base_points.iter().rev().copied());
+                    polygon
+                } else {
+                    let baseline = y_linear.map(0.0);
+                    let first_x = points.first().map(|point| point.0).unwrap_or(0.0);
+                    let last_x = points.last().map(|point| point.0).unwrap_or(0.0);
+                    let mut polygon = points;
+                    polygon.push((last_x, baseline));
+                    polygon.push((first_x, baseline));
+                    polygon
+                };
+                elements.push(Element::Polygon {
+                    points: polygon.clone(),
+                    fill,
+                });
+                marks.push(MarkGeometry {
+                    mark: Mark::Area,
+                    rows: row_ids,
+                    series,
+                    geometry: Geometry::Polygon { points: polygon },
+                    selected,
+                    hovered,
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn polar_frame(plot: Plot) -> (f64, f64, f64) {
+    let cx = (plot.left + plot.right) / 2.0;
+    let cy = (plot.top + plot.bottom) / 2.0;
+    let radius = ((plot.right - plot.left).min(plot.bottom - plot.top) / 2.0).max(0.0);
+    (cx, cy, radius)
+}
+
+fn polar_angle(fraction: f64) -> f64 {
+    -std::f64::consts::FRAC_PI_2 + fraction * std::f64::consts::TAU
+}
+
+fn wedge_points(
+    cx: f64,
+    cy: f64,
+    r_inner: f64,
+    r_outer: f64,
+    angle_start: f64,
+    angle_end: f64,
+) -> Vec<(f64, f64)> {
+    let span = (angle_end - angle_start).abs();
+    if span <= 0.0 {
+        return Vec::new();
+    }
+    let steps = ((span / std::f64::consts::TAU) * 96.0).ceil().max(2.0) as usize;
+    let mut points = Vec::with_capacity((steps + 1) * 2 + 1);
+    for index in 0..=steps {
+        let fraction = index as f64 / steps as f64;
+        let angle = angle_start + (angle_end - angle_start) * fraction;
+        points.push((cx + angle.cos() * r_outer, cy + angle.sin() * r_outer));
+    }
+    if r_inner > 0.0 {
+        for index in (0..=steps).rev() {
+            let fraction = index as f64 / steps as f64;
+            let angle = angle_start + (angle_end - angle_start) * fraction;
+            points.push((cx + angle.cos() * r_inner, cy + angle.sin() * r_inner));
+        }
+    } else {
+        points.push((cx, cy));
+    }
+    points
+}
+
+fn color_scale_for(
+    spec: &Spec,
+    rows: &[DataRow],
+    style: &Style,
+) -> Result<(Option<ColorScale>, Option<String>), SceneError> {
+    let field = spec
+        .encoding
+        .color
+        .as_ref()
+        .map(|channel| channel.field.clone())
+        .or_else(|| spec.series.as_ref().map(|series| series.field.clone()));
+    let scale = match field.as_deref() {
+        Some(field) => Some(ColorScale::build(field, rows, style)?),
+        None => None,
+    };
+    Ok((scale, field))
+}
+
+struct FillCtx<'a> {
+    color_scale: &'a Option<ColorScale>,
+    color_field: Option<&'a str>,
+    style: &'a Style,
+    overrides: &'a BTreeMap<String, Color>,
+}
+
+fn mark_fill(
+    spec: &Spec,
+    row: &DataRow,
+    fill_ctx: &FillCtx<'_>,
+    series: &Option<String>,
+    selected: bool,
+    hovered: bool,
+) -> Result<Color, SceneError> {
+    let base_fill = match (fill_ctx.color_scale, fill_ctx.color_field) {
+        (Some(scale), Some(field)) => {
+            let path = if spec.encoding.color.is_some() {
+                encoding_path("color").field("field")
+            } else {
+                Path::new().field("series").field("field")
+            };
+            scale.color_for(field_required(row, field, &path)?, &path)?
+        }
+        _ => first_color(fill_ctx.style)?,
+    };
+    let fill = series
+        .as_deref()
+        .and_then(|series| fill_ctx.overrides.get(series))
+        .copied()
+        .unwrap_or(base_fill);
+    Ok(highlight(fill_ctx.style, fill, selected, hovered))
+}
+
+fn render_theta_bar(
+    ctx: &RenderCtx<'_>,
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+) -> Result<(), SceneError> {
+    let spec = ctx.spec;
+    let rows = ctx.rows;
+    let x_scale = ctx.x_scale;
+    let y_scale = ctx.y_scale;
+    let style = ctx.style;
+    let overrides = ctx.overrides;
+    let stack = ctx.stack;
+    let selection = ctx.selection;
+    let hover = ctx.hover;
+    let (cx, cy, radius) = polar_frame(ctx.plot);
+    let y_linear = y_scale.linear().ok_or_else(|| {
+        render_error(
+            encoding_path("y").field("scale"),
+            "theta requires a linear y scale",
+        )
+    })?;
+    let (color_scale, color_field) = color_scale_for(spec, rows, style)?;
+    let fill_ctx = FillCtx {
+        color_scale: &color_scale,
+        color_field: color_field.as_deref(),
+        style,
+        overrides,
+    };
+    for row in rows {
+        let series = series_label(spec.series.as_ref(), row)?;
+        let x_datum = field_required(
+            row,
+            &spec.encoding.x.field,
+            &encoding_path("x").field("field"),
+        )?;
+        let (a, b) = x_scale.band_edges(
+            x_datum,
+            &spec.encoding.x.field,
+            &encoding_path("x").field("field"),
+        )?;
+        let r_inner = a.min(b) * radius;
+        let r_outer = a.max(b) * radius;
+        let (base, top) = match stack.and_then(|segments| segments.get(&row.id).copied()) {
+            Some(segment) => segment,
+            None => {
+                let value = field_required(
+                    row,
+                    &spec.encoding.y.field,
+                    &encoding_path("y").field("field"),
+                )?
+                .as_number()
+                .ok_or_else(|| {
+                    render_error(
+                        encoding_path("y").field("field"),
+                        format!(
+                            "linear scale requires numeric values in field {:?}",
+                            spec.encoding.y.field
+                        ),
+                    )
+                })?;
+                (0.0, value)
+            }
+        };
+        let a0 = polar_angle(y_linear.map(base));
+        let a1 = polar_angle(y_linear.map(top));
+        let (angle_start, angle_end) = if a0 <= a1 { (a0, a1) } else { (a1, a0) };
+        let selected = selection.contains(&row.id);
+        let hovered = hover == Some(row.id.as_str());
+        let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
+        let points = wedge_points(cx, cy, r_inner, r_outer, angle_start, angle_end);
+        if points.len() >= 3 {
+            elements.push(Element::Polygon { points, fill });
+        }
+        marks.push(MarkGeometry {
+            mark: Mark::Bar,
+            rows: vec![row.id.clone()],
+            series,
+            geometry: Geometry::Wedge {
+                cx,
+                cy,
+                r_inner,
+                r_outer,
+                angle_start,
+                angle_end,
+            },
+            selected,
+            hovered,
+        });
+    }
+    Ok(())
+}
+
+fn render_polar_bar(
+    ctx: &RenderCtx<'_>,
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+) -> Result<(), SceneError> {
+    let spec = ctx.spec;
+    let rows = ctx.rows;
+    let x_scale = ctx.x_scale;
+    let y_scale = ctx.y_scale;
+    let style = ctx.style;
+    let overrides = ctx.overrides;
+    let stack = ctx.stack;
+    let selection = ctx.selection;
+    let hover = ctx.hover;
+    let (cx, cy, radius) = polar_frame(ctx.plot);
+    let y_linear = y_scale.linear().ok_or_else(|| {
+        render_error(
+            encoding_path("y").field("scale"),
+            "polar requires a linear y scale",
+        )
+    })?;
+    let (color_scale, color_field) = color_scale_for(spec, rows, style)?;
+    let fill_ctx = FillCtx {
+        color_scale: &color_scale,
+        color_field: color_field.as_deref(),
+        style,
+        overrides,
+    };
+    for row in rows {
+        let series = series_label(spec.series.as_ref(), row)?;
+        let x_datum = field_required(
+            row,
+            &spec.encoding.x.field,
+            &encoding_path("x").field("field"),
+        )?;
+        let (a, b) = x_scale.band_edges(
+            x_datum,
+            &spec.encoding.x.field,
+            &encoding_path("x").field("field"),
+        )?;
+        let (angle_start, angle_end) = (polar_angle(a.min(b)), polar_angle(a.max(b)));
+        let (base, top) = match stack.and_then(|segments| segments.get(&row.id).copied()) {
+            Some(segment) => segment,
+            None => {
+                let value = field_required(
+                    row,
+                    &spec.encoding.y.field,
+                    &encoding_path("y").field("field"),
+                )?
+                .as_number()
+                .ok_or_else(|| {
+                    render_error(
+                        encoding_path("y").field("field"),
+                        format!(
+                            "linear scale requires numeric values in field {:?}",
+                            spec.encoding.y.field
+                        ),
+                    )
+                })?;
+                (0.0, value)
+            }
+        };
+        let r0 = y_linear.map(base) * radius;
+        let r1 = y_linear.map(top) * radius;
+        let (r_inner, r_outer) = if r0 <= r1 { (r0, r1) } else { (r1, r0) };
+        let selected = selection.contains(&row.id);
+        let hovered = hover == Some(row.id.as_str());
+        let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
+        let points = wedge_points(cx, cy, r_inner, r_outer, angle_start, angle_end);
+        if points.len() >= 3 {
+            elements.push(Element::Polygon { points, fill });
+        }
+        marks.push(MarkGeometry {
+            mark: Mark::Bar,
+            rows: vec![row.id.clone()],
+            series,
+            geometry: Geometry::Wedge {
+                cx,
+                cy,
+                r_inner,
+                r_outer,
+                angle_start,
+                angle_end,
+            },
+            selected,
+            hovered,
+        });
+    }
+    Ok(())
+}
+
+fn render_polar_point(
+    ctx: &RenderCtx<'_>,
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+) -> Result<(), SceneError> {
+    let spec = ctx.spec;
+    let rows = ctx.rows;
+    let x_scale = ctx.x_scale;
+    let y_scale = ctx.y_scale;
+    let style = ctx.style;
+    let overrides = ctx.overrides;
+    let selection = ctx.selection;
+    let hover = ctx.hover;
+    let (cx, cy, radius) = polar_frame(ctx.plot);
+    let (color_scale, color_field) = color_scale_for(spec, rows, style)?;
+    let fill_ctx = FillCtx {
+        color_scale: &color_scale,
+        color_field: color_field.as_deref(),
+        style,
+        overrides,
+    };
+    let size_scale = match &spec.encoding.size {
+        Some(size) => {
+            let path = encoding_path("size").field("field");
+            let mut min = f64::INFINITY;
+            let mut max = f64::NEG_INFINITY;
+            let mut seen = false;
+            for row in rows {
+                let value = field_required(row, &size.field, &path)?
+                    .as_number()
+                    .ok_or_else(|| {
+                        render_error(
+                            path.clone(),
+                            format!("size requires numeric values in field {:?}", size.field),
+                        )
+                    })?;
+                seen = true;
+                min = min.min(value);
+                max = max.max(value);
+            }
+            if !seen {
+                min = 0.0;
+                max = 0.0;
+            }
+            Some(LinearScale::new(
+                min,
+                max,
+                style.size_range.0,
+                style.size_range.1,
+            ))
+        }
+        None => None,
+    };
+    for row in rows {
+        let series = series_label(spec.series.as_ref(), row)?;
+        let x_fraction = x_scale.position(
+            field_required(
+                row,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?,
+            &spec.encoding.x.field,
+            &encoding_path("x").field("field"),
+        )?;
+        let y_fraction = y_scale.position(
+            field_required(
+                row,
+                &spec.encoding.y.field,
+                &encoding_path("y").field("field"),
+            )?,
+            &spec.encoding.y.field,
+            &encoding_path("y").field("field"),
+        )?;
+        let angle = polar_angle(x_fraction);
+        let r = y_fraction * radius;
+        let x = cx + angle.cos() * r;
+        let y = cy + angle.sin() * r;
+        let point_radius = match (&size_scale, &spec.encoding.size) {
+            (Some(scale), Some(size)) => {
+                let path = encoding_path("size").field("field");
+                scale.map(
+                    field_required(row, &size.field, &path)?
+                        .as_number()
+                        .unwrap_or(0.0),
+                )
+            }
+            _ => style.point_radius,
+        };
+        let selected = selection.contains(&row.id);
+        let hovered = hover == Some(row.id.as_str());
+        let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
+        elements.push(Element::Circle {
+            cx: x,
+            cy: y,
+            r: point_radius,
+            fill,
+        });
+        marks.push(MarkGeometry {
+            mark: Mark::Point,
+            rows: vec![row.id.clone()],
+            series,
+            geometry: Geometry::Circle {
+                cx: x,
+                cy: y,
+                r: point_radius,
+            },
+            selected,
+            hovered,
+        });
+    }
+    Ok(())
+}
+
+fn render_polar_path(
+    ctx: &RenderCtx<'_>,
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+) -> Result<(), SceneError> {
+    let spec = ctx.spec;
+    let rows = ctx.rows;
+    let x_scale = ctx.x_scale;
+    let y_scale = ctx.y_scale;
+    let style = ctx.style;
+    let overrides = ctx.overrides;
+    let stack = ctx.stack;
+    let selection = ctx.selection;
+    let hover = ctx.hover;
+    let (cx, cy, radius) = polar_frame(ctx.plot);
+    let y_linear = y_scale.linear().ok_or_else(|| {
+        render_error(
+            encoding_path("y").field("scale"),
+            "polar requires a linear y scale",
+        )
+    })?;
+    let series_field = spec.series.as_ref().map(|series| series.field.clone());
+    let color_field = spec
+        .encoding
+        .color
+        .as_ref()
+        .map(|channel| channel.field.as_str())
+        .or(series_field.as_deref());
+    let color_scale = match color_field {
+        Some(field) => Some(ColorScale::build(field, rows, style)?),
+        None => None,
+    };
+    let mut groups: Vec<(Option<Datum>, Vec<&DataRow>)> = Vec::new();
+    match &series_field {
+        Some(field) => {
+            let path = Path::new().field("series").field("field");
+            for row in rows {
+                let datum = field_required(row, field, &path)?.clone();
+                if let Some((_, members)) = groups
+                    .iter_mut()
+                    .find(|(key, _)| key.as_ref() == Some(&datum))
+                {
+                    members.push(row);
+                } else {
+                    groups.push((Some(datum), vec![row]));
+                }
+            }
+        }
+        None => groups.push((None, rows.iter().collect())),
+    }
+    for (series_datum, members) in groups {
+        let series = series_datum.as_ref().map(Datum::label);
+        let base_fill = match (&color_scale, &series_datum) {
+            (Some(scale), Some(datum)) => {
+                let path = if spec.encoding.color.is_some() {
+                    encoding_path("color").field("field")
+                } else {
+                    Path::new().field("series").field("field")
+                };
+                scale.color_for(datum, &path)?
+            }
+            _ => first_color(style)?,
+        };
+        let fill = series
+            .as_deref()
+            .and_then(|series| overrides.get(series))
+            .copied()
+            .unwrap_or(base_fill);
+        let selected = members.iter().any(|row| selection.contains(&row.id));
+        let hovered = hover.is_some_and(|hover| members.iter().any(|row| row.id == hover));
+        let fill = highlight(style, fill, selected, hovered);
+        let mut points = Vec::with_capacity(members.len());
+        let mut row_ids = Vec::with_capacity(members.len());
+        for row in &members {
+            let x_fraction = x_scale.position(
+                field_required(
+                    row,
+                    &spec.encoding.x.field,
+                    &encoding_path("x").field("field"),
+                )?,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?;
+            let y_value = field_required(
+                row,
+                &spec.encoding.y.field,
+                &encoding_path("y").field("field"),
+            )?
+            .as_number()
+            .ok_or_else(|| {
+                render_error(
+                    encoding_path("y").field("field"),
+                    format!(
+                        "linear scale requires numeric values in field {:?}",
+                        spec.encoding.y.field
+                    ),
+                )
+            })?;
+            let angle = polar_angle(x_fraction);
+            let r = y_linear.map(y_value) * radius;
+            points.push((cx + angle.cos() * r, cy + angle.sin() * r));
+            row_ids.push(row.id.clone());
+        }
+        if points.is_empty() {
+            continue;
+        }
+        match spec.mark {
+            Mark::Line => {
+                elements.push(Element::Polyline {
+                    points: points.clone(),
+                    stroke: fill,
+                    stroke_width: style.stroke_width,
+                });
+                marks.push(MarkGeometry {
+                    mark: Mark::Line,
+                    rows: row_ids,
+                    series,
+                    geometry: Geometry::Polyline { points },
+                    selected,
+                    hovered,
+                });
+            }
+            Mark::Area => {
+                let polygon = if let Some(segments) = stack {
+                    let mut top_points = Vec::with_capacity(members.len());
+                    let mut base_points = Vec::with_capacity(members.len());
+                    for (row, (x, _)) in members.iter().zip(points.iter()) {
+                        let (base, top) = segments.get(&row.id).copied().ok_or_else(|| {
+                            render_error(
+                                Path::new().field("state").field("stack"),
+                                format!("missing stack segment for row {:?}", row.id),
+                            )
+                        })?;
+                        let angle = polar_angle(x_scale.position(
+                            field_required(
+                                row,
+                                &spec.encoding.x.field,
+                                &encoding_path("x").field("field"),
+                            )?,
+                            &spec.encoding.x.field,
+                            &encoding_path("x").field("field"),
+                        )?);
+                        top_points.push((
+                            cx + angle.cos() * y_linear.map(top) * radius,
+                            cy + angle.sin() * y_linear.map(top) * radius,
+                        ));
+                        base_points.push((
+                            cx + angle.cos() * y_linear.map(base) * radius,
+                            cy + angle.sin() * y_linear.map(base) * radius,
+                        ));
+                        let _ = x;
+                    }
+                    let mut polygon = top_points;
+                    polygon.extend(base_points.iter().rev().copied());
+                    polygon
+                } else {
+                    points
+                };
+                elements.push(Element::Polygon {
+                    points: polygon.clone(),
+                    fill,
+                });
+                marks.push(MarkGeometry {
+                    mark: Mark::Area,
+                    rows: row_ids,
+                    series,
+                    geometry: Geometry::Polygon { points: polygon },
+                    selected,
+                    hovered,
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn scale_info(channel: &str, scale: &BuiltScale) -> ScaleInfo {
+    ScaleInfo {
+        channel: channel.to_string(),
+        scale: scale.scale_type(),
+        domain: scale.domain(),
+        range: Some(scale.range()),
+        ticks: scale.tick_infos(),
+    }
+}
+
+fn color_domain(field: &str, rows: &[DataRow]) -> Vec<String> {
+    unique_datums(rows.iter().filter_map(|row| row.get(field)))
+        .iter()
+        .map(Datum::label)
+        .collect()
+}
+
+struct StackDefault {
+    mode: StackMode,
+    path: Option<Path>,
+}
+
+fn stack_default(spec: &Spec) -> Result<StackDefault, SceneError> {
+    let mut found: Option<(LayoutAxis, usize)> = None;
+    for (index, transform) in spec.transforms.iter().enumerate() {
+        if let Transform::Stack { axis } = transform {
+            if let Some((_, previous)) = found {
+                return Err(render_error(
+                    Path::new().field("transforms").index(index),
+                    format!(
+                        "only one stack transform is supported (the first is at transforms[{previous}])"
+                    ),
+                ));
+            }
+            found = Some((*axis, index));
+        }
+    }
+    Ok(match found {
+        Some((LayoutAxis::X, index)) => StackDefault {
+            mode: StackMode::X,
+            path: Some(Path::new().field("transforms").index(index)),
+        },
+        Some((LayoutAxis::Y, index)) => StackDefault {
+            mode: StackMode::Y,
+            path: Some(Path::new().field("transforms").index(index)),
+        },
+        None => StackDefault {
+            mode: StackMode::Off,
+            path: None,
+        },
+    })
+}
+
+fn category_domain(scale: &BuiltScale) -> Option<&[Datum]> {
+    match scale {
+        BuiltScale::Band(band) => Some(&band.domain),
+        BuiltScale::Point(point) => Some(&point.domain),
+        BuiltScale::Linear(_) => None,
+    }
+}
+
+fn compute_stack(
+    spec: &Spec,
+    rows: &[DataRow],
+    category_scale: &BuiltScale,
+    vertical: bool,
+    series_labels: &[String],
+) -> Result<(StackSegments, f64, f64), SceneError> {
+    let Some(domain) = category_domain(category_scale) else {
+        return Err(render_error(
+            Path::new().field("state").field("stack"),
+            "stacked marks require a band or point category scale",
+        ));
+    };
+    let (category_channel, value_channel) = if vertical { ("x", "y") } else { ("y", "x") };
+    let category_field = if vertical {
+        &spec.encoding.x.field
+    } else {
+        &spec.encoding.y.field
+    };
+    let value_field = if vertical {
+        &spec.encoding.y.field
+    } else {
+        &spec.encoding.x.field
+    };
+    let category_path = encoding_path(category_channel).field("field");
+    let value_path = encoding_path(value_channel).field("field");
+    let series_field = spec.series.as_ref().map(|series| series.field.as_str());
+    let series_path = Path::new().field("series").field("field");
+    let keys: Vec<Option<&str>> = if series_field.is_some() {
+        series_labels
+            .iter()
+            .map(|label| Some(label.as_str()))
+            .collect()
+    } else {
+        vec![None]
+    };
+
+    let mut segments: StackSegments = BTreeMap::new();
+    let mut min = f64::INFINITY;
+    let mut max = f64::NEG_INFINITY;
+    let mut any = false;
+    for category in domain {
+        let mut positive = 0.0;
+        let mut negative = 0.0;
+        for key in &keys {
+            for row in rows {
+                let row_category = field_required(row, category_field, &category_path)?;
+                if row_category != category {
+                    continue;
+                }
+                if let Some(field) = series_field {
+                    let label = field_required(row, field, &series_path)?.label();
+                    if Some(label.as_str()) != *key {
+                        continue;
+                    }
+                }
+                let value = field_required(row, value_field, &value_path)?
+                    .as_number()
+                    .ok_or_else(|| {
+                        render_error(
+                            value_path.clone(),
+                            format!(
+                                "stacked marks require numeric values in field {value_field:?}"
+                            ),
+                        )
+                    })?;
+                let (base, top) = if value >= 0.0 {
+                    let base = positive;
+                    let top = positive + value;
+                    positive = top;
+                    (base, top)
+                } else {
+                    let base = negative;
+                    let top = negative + value;
+                    negative = top;
+                    (base, top)
+                };
+                segments.insert(row.id.clone(), (base, top));
+                min = min.min(base).min(top);
+                max = max.max(base).max(top);
+                any = true;
+            }
+        }
+    }
+    if !any {
+        min = 0.0;
+        max = 0.0;
+    }
+    Ok((segments, min, max))
+}
+
+fn build_scene_with_impl(
+    spec: &Spec,
+    data: &Data,
+    state: &ReaderState,
+    view: &View,
+    style: &Style,
+) -> Result<Scene, SceneError> {
+    let mut effective = spec.clone();
+    effective.data = data.clone();
+
+    if let Some(coordinate) = state.coordinate {
+        if coordinate != spec.coordinate && !spec.presentation.coordinates.contains(&coordinate) {
+            return Err(render_error(
+                Path::new().field("state").field("coordinate"),
+                format!("coordinate {coordinate:?} is not offered by the presentation"),
+            ));
+        }
+        effective.coordinate = coordinate;
+    }
+    if let Some(mark) = state.mark {
+        if mark != spec.mark && !spec.presentation.marks.contains(&mark) {
+            return Err(render_error(
+                Path::new().field("state").field("mark"),
+                format!("mark {mark:?} is not offered by the presentation"),
+            ));
+        }
+        effective.mark = mark;
+    }
+
+    let default_stack = stack_default(spec)?;
+    let stack_mode = match state.stack {
+        Some(mode) => {
+            if mode != default_stack.mode && !spec.presentation.stack.contains(&mode) {
+                return Err(render_error(
+                    Path::new().field("state").field("stack"),
+                    format!("stack mode {mode:?} is not offered by the presentation"),
+                ));
+            }
+            mode
+        }
+        None => default_stack.mode,
+    };
+    let stack_path = if state.stack.is_some() {
+        Path::new().field("state").field("stack")
+    } else {
+        default_stack
+            .path
+            .clone()
+            .unwrap_or_else(|| Path::new().field("state").field("stack"))
+    };
+
+    validate(&effective).map_err(SceneError::Invalid)?;
+    if let Some(brush) = state.brush {
+        if effective.interaction.brush != Some(brush.axis) {
+            return Err(render_error(
+                Path::new().field("state").field("brush"),
+                "brush is not offered on this axis by the interaction",
+            ));
+        }
+        if !brush.min.is_finite() || !brush.max.is_finite() || brush.min > brush.max {
+            return Err(render_error(
+                Path::new().field("state").field("brush"),
+                "brush range must be finite with min <= max",
+            ));
+        }
+    }
+    let retained_state = state.retain_rows(data);
+    let selection_set: BTreeSet<String> = retained_state.selection.iter().cloned().collect();
+    let hover_row = retained_state.hover.clone();
+    let evaluated = evaluate(&effective)?;
+    let all_rows = evaluated.rows;
+
+    let series_field = effective.series.as_ref().map(|series| series.field.clone());
+    let mut series_labels: Vec<String> = Vec::new();
+    if let Some(field) = &series_field {
+        let path = Path::new().field("series").field("field");
+        for row in &all_rows {
+            let label = field_required(row, field, &path)?.label();
+            if !series_labels.contains(&label) {
+                series_labels.push(label);
+            }
+        }
+    }
+
+    if !state.hidden_series.is_empty() && series_field.is_none() {
+        return Err(render_error(
+            Path::new().field("state").field("hidden_series").index(0),
+            "hidden series requires a declared series field",
+        ));
+    }
+    let mut seen_hidden: BTreeSet<&str> = BTreeSet::new();
+    for (index, label) in state.hidden_series.iter().enumerate() {
+        let path = Path::new()
+            .field("state")
+            .field("hidden_series")
+            .index(index);
+        if !series_labels.contains(label) {
+            return Err(render_error(path, format!("unknown series {label:?}")));
+        }
+        if !seen_hidden.insert(label.as_str()) {
+            return Err(render_error(
+                path,
+                format!("series {label:?} is listed more than once"),
+            ));
+        }
+    }
+    let hidden_series: BTreeSet<&str> = state.hidden_series.iter().map(String::as_str).collect();
+
+    if !state.overrides.is_empty() && series_field.is_none() {
+        return Err(render_error(
+            Path::new().field("state").field("overrides").index(0),
+            "series overrides require a declared series field",
+        ));
+    }
+    let mut color_overrides: BTreeMap<String, Color> = BTreeMap::new();
+    let mut seen_overrides: BTreeSet<&str> = BTreeSet::new();
+    for (index, series_override) in state.overrides.iter().enumerate() {
+        let path = Path::new().field("state").field("overrides").index(index);
+        if !series_labels.contains(&series_override.series) {
+            return Err(render_error(
+                path.clone().field("series"),
+                format!("unknown series {:?}", series_override.series),
+            ));
+        }
+        if !seen_overrides.insert(series_override.series.as_str()) {
+            return Err(render_error(
+                path.clone().field("series"),
+                format!(
+                    "series {:?} is overridden more than once",
+                    series_override.series
+                ),
+            ));
+        }
+        if let Some(mark) = series_override.mark
+            && mark != effective.mark
+        {
+            return Err(render_error(
+                path.clone().field("mark"),
+                "per-series mark overrides that differ from the effective mark are not supported yet",
+            ));
+        }
+        if let Some(color) = series_override.color {
+            color_overrides.insert(series_override.series.clone(), color);
+        }
+    }
+
+    let mut visible_rows: Vec<DataRow> = Vec::new();
+    for row in &all_rows {
+        let label = series_label(effective.series.as_ref(), row)?;
+        let is_hidden = label
+            .as_deref()
+            .is_some_and(|label| hidden_series.contains(label));
+        if !is_hidden {
+            visible_rows.push(row.clone());
+        }
+    }
+    let rows_hidden = all_rows.len() - visible_rows.len();
+
+    let dodge_info = dodge_default(&effective)?;
+    let dodge_layout = if let Some((axis, dodge_path)) = dodge_info {
+        if effective.coordinate != Coordinate::Cartesian {
+            return Err(render_error(
+                dodge_path,
+                "dodge is only supported in cartesian coordinates in this revision",
+            ));
+        }
+        if stack_mode != StackMode::Off {
+            return Err(render_error(
+                dodge_path.clone(),
+                "stack and dodge cannot be combined in this revision",
+            ));
+        }
+        let scale_type = match axis {
+            LayoutAxis::X => effective.encoding.x.scale,
+            LayoutAxis::Y => effective.encoding.y.scale,
+        };
+        if !matches!(scale_type, ScaleType::Band | ScaleType::Point) {
+            return Err(render_error(
+                dodge_path.clone().field("axis"),
+                "dodge needs a band or point position scale",
+            ));
+        }
+        let visible_labels: Vec<String> = series_labels
+            .iter()
+            .filter(|label| !hidden_series.contains(label.as_str()))
+            .cloned()
+            .collect();
+        Some(compute_dodge(
+            &effective,
+            &visible_rows,
+            axis,
+            &visible_labels,
+        )?)
+    } else {
+        None
+    };
+
+    let plot = Plot {
+        left: view.margin.left,
+        right: view.width - view.margin.right,
+        top: view.margin.top,
+        bottom: view.height - view.margin.bottom,
+    };
+    if plot.right <= plot.left || plot.bottom <= plot.top {
+        return Err(render_error(
+            Path::new().field("view"),
+            "view is too small for its margins",
+        ));
+    }
+
+    if effective.encoding.shape.is_some() {
+        return Err(render_error(
+            encoding_path("shape"),
+            "shape channel is not supported yet",
+        ));
+    }
+    if let Some(color) = &effective.encoding.color
+        && color.scale == ScaleType::Linear
+    {
+        return Err(render_error(
+            encoding_path("color").field("scale"),
+            "continuous colour scales are not supported yet; declare a band colour scale",
+        ));
+    }
+    if effective.encoding.size.is_some() && effective.mark != Mark::Point {
+        return Err(render_error(
+            encoding_path("size"),
+            "size channel is supported on point marks",
+        ));
+    }
+
+    let stack_supported = match stack_mode {
+        StackMode::Off => false,
+        StackMode::X | StackMode::Y => match effective.mark {
+            Mark::Bar => {
+                let vertical = effective.encoding.x.scale == ScaleType::Band;
+                let expected = if vertical { StackMode::Y } else { StackMode::X };
+                if stack_mode != expected {
+                    return Err(render_error(
+                        stack_path.clone(),
+                        format!(
+                            "stack mode {stack_mode:?} does not match the bar's linear position axis"
+                        ),
+                    ));
+                }
+                true
+            }
+            Mark::Area => {
+                if stack_mode != StackMode::Y {
+                    return Err(render_error(
+                        stack_path.clone(),
+                        "stacked area stacks on the y axis",
+                    ));
+                }
+                if !matches!(
+                    effective.encoding.x.scale,
+                    ScaleType::Band | ScaleType::Point
+                ) {
+                    return Err(render_error(
+                        stack_path.clone(),
+                        "stacked area requires a band or point x scale",
+                    ));
+                }
+                true
+            }
+            other => {
+                return Err(render_error(
+                    stack_path.clone(),
+                    format!("stack mode is not supported for {other:?} marks in this revision"),
+                ));
+            }
+        },
+    };
+
+    match effective.mark {
+        Mark::Bar => {
+            let vertical = effective.encoding.x.scale == ScaleType::Band
+                && effective.encoding.y.scale == ScaleType::Linear;
+            let horizontal = effective.encoding.x.scale == ScaleType::Linear
+                && effective.encoding.y.scale == ScaleType::Band;
+            if !vertical && !horizontal {
+                return Err(render_error(
+                    Path::new().field("mark"),
+                    "bar needs one band position scale and one linear position scale",
+                ));
+            }
+        }
+        Mark::Line | Mark::Area => {
+            if effective.encoding.y.scale != ScaleType::Linear {
+                return Err(render_error(
+                    encoding_path("y").field("scale"),
+                    "line and area require a linear y scale",
+                ));
+            }
+            if let Some(color) = &effective.encoding.color {
+                let matches_series = effective
+                    .series
+                    .as_ref()
+                    .is_some_and(|series| series.field == color.field);
+                if !matches_series {
+                    return Err(render_error(
+                        encoding_path("color").field("field"),
+                        "line/area colour must use the declared series field",
+                    ));
+                }
+            }
+        }
+        Mark::Point => {}
+    }
+
+    let cartesian = effective.coordinate == Coordinate::Cartesian;
+    if !cartesian {
+        match effective.coordinate {
+            Coordinate::Theta => {
+                if effective.mark != Mark::Bar {
+                    return Err(render_error(
+                        Path::new().field("mark"),
+                        "theta coordinate supports bar marks; use polar for line/area/point",
+                    ));
+                }
+                if effective.encoding.x.scale != ScaleType::Band
+                    || effective.encoding.y.scale != ScaleType::Linear
+                {
+                    return Err(render_error(
+                        Path::new().field("mark"),
+                        "theta requires a band x scale and a linear y scale",
+                    ));
+                }
+            }
+            Coordinate::Polar => {
+                if effective.encoding.y.scale != ScaleType::Linear {
+                    return Err(render_error(
+                        encoding_path("y").field("scale"),
+                        "polar requires a linear y scale",
+                    ));
+                }
+                if effective.mark == Mark::Bar && effective.encoding.x.scale != ScaleType::Band {
+                    return Err(render_error(
+                        Path::new().field("mark"),
+                        "polar bar requires a band x scale",
+                    ));
+                }
+            }
+            Coordinate::Cartesian => {}
+        }
+        let y_path = encoding_path("y").field("field");
+        for row in &visible_rows {
+            let value = field_required(row, &effective.encoding.y.field, &y_path)?;
+            if let Some(number) = value.as_number()
+                && number < 0.0
+            {
+                return Err(render_error(
+                    y_path.clone(),
+                    "theta and polar coordinates require non-negative y values",
+                ));
+            }
+        }
+    }
+
+    let include_zero_y = !cartesian
+        || effective.mark == Mark::Area
+        || (effective.mark == Mark::Bar
+            && effective.encoding.x.scale == ScaleType::Band
+            && effective.encoding.y.scale == ScaleType::Linear);
+    let include_zero_x = cartesian
+        && effective.mark == Mark::Bar
+        && effective.encoding.x.scale == ScaleType::Linear
+        && effective.encoding.y.scale == ScaleType::Band;
+    let (x_range, y_range) = if cartesian {
+        ((plot.left, plot.right), (plot.bottom, plot.top))
+    } else {
+        ((0.0, 1.0), (0.0, 1.0))
+    };
+
+    let x_scale = build_scale(
+        "x",
+        &effective.encoding.x,
+        &visible_rows,
+        x_range,
+        include_zero_x,
+    )?;
+    let y_scale = build_scale(
+        "y",
+        &effective.encoding.y,
+        &visible_rows,
+        y_range,
+        include_zero_y,
+    )?;
+
+    let (x_scale, y_scale, stack_segments) = if stack_supported {
+        let vertical =
+            effective.mark == Mark::Area || effective.encoding.x.scale == ScaleType::Band;
+        let band_scale = if vertical { &x_scale } else { &y_scale };
+        let (segments, min, max) = compute_stack(
+            &effective,
+            &visible_rows,
+            band_scale,
+            vertical,
+            &series_labels,
+        )?;
+        if vertical {
+            let (start, end) = if cartesian {
+                (plot.bottom, plot.top)
+            } else {
+                (0.0, 1.0)
+            };
+            let y = BuiltScale::Linear(LinearScale::new(min.min(0.0), max.max(0.0), start, end));
+            (x_scale, y, Some(segments))
+        } else {
+            let (start, end) = if cartesian {
+                (plot.left, plot.right)
+            } else {
+                (0.0, 1.0)
+            };
+            let x = BuiltScale::Linear(LinearScale::new(min.min(0.0), max.max(0.0), start, end));
+            (x, y_scale, Some(segments))
+        }
+    } else {
+        (x_scale, y_scale, None)
+    };
+
+    let x_ticks = if cartesian {
+        x_scale.tick_infos()
+    } else {
+        Vec::new()
+    };
+    let y_ticks = if cartesian {
+        y_scale.tick_infos()
+    } else {
+        Vec::new()
+    };
+
+    let mut scales = vec![scale_info("x", &x_scale), scale_info("y", &y_scale)];
+    if let Some(color) = &effective.encoding.color {
+        scales.push(ScaleInfo {
+            channel: "color".to_string(),
+            scale: color.scale,
+            domain: Domain::Discrete(color_domain(&color.field, &all_rows)),
+            range: None,
+            ticks: Vec::new(),
+        });
+    }
+    if let Some(size) = &effective.encoding.size {
+        let mut min = f64::INFINITY;
+        let mut max = f64::NEG_INFINITY;
+        let mut seen = false;
+        for row in &visible_rows {
+            if let Some(value) = row.get(&size.field).and_then(Datum::as_number) {
+                seen = true;
+                min = min.min(value);
+                max = max.max(value);
+            }
+        }
+        if !seen {
+            min = 0.0;
+            max = 0.0;
+        }
+        let scale = LinearScale::new(min, max, style.size_range.0, style.size_range.1);
+        scales.push(ScaleInfo {
+            channel: "size".to_string(),
+            scale: size.scale,
+            domain: Domain::Continuous {
+                min: scale.min,
+                max: scale.max,
+            },
+            range: Some(style.size_range),
+            ticks: scale
+                .ticks()
+                .into_iter()
+                .map(|(value, label)| TickInfo {
+                    value: Some(value),
+                    label,
+                    position: scale.map(value),
+                })
+                .collect(),
+        });
+    }
+
+    let mut elements = Vec::new();
+    if let Some(background) = style.background {
+        elements.push(Element::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: view.width,
+            height: view.height,
+            fill: Some(background),
+            stroke: None,
+            stroke_width: 0.0,
+        });
+    }
+    let axes = if cartesian {
+        vec![
+            build_axis_x(plot, &x_ticks, style, &mut elements),
+            build_axis_y(plot, &y_ticks, style, &mut elements),
+        ]
+    } else {
+        Vec::new()
+    };
+
+    let render_ctx = RenderCtx {
+        spec: &effective,
+        rows: &visible_rows,
+        x_scale: &x_scale,
+        y_scale: &y_scale,
+        style,
+        overrides: &color_overrides,
+        stack: stack_segments.as_ref(),
+        selection: &selection_set,
+        hover: hover_row.as_deref(),
+        dodge: dodge_layout.as_ref(),
+        plot,
+    };
+    let mut marks = Vec::new();
+    if cartesian {
+        match effective.mark {
+            Mark::Bar => render_bar(&render_ctx, &mut elements, &mut marks)?,
+            Mark::Point => render_point(&render_ctx, &mut elements, &mut marks)?,
+            Mark::Line | Mark::Area => render_path(&render_ctx, &mut elements, &mut marks)?,
+        }
+    } else {
+        match (effective.coordinate, effective.mark) {
+            (Coordinate::Theta, Mark::Bar) => {
+                render_theta_bar(&render_ctx, &mut elements, &mut marks)?
+            }
+            (Coordinate::Polar, Mark::Bar) => {
+                render_polar_bar(&render_ctx, &mut elements, &mut marks)?
+            }
+            (Coordinate::Polar, Mark::Point) => {
+                render_polar_point(&render_ctx, &mut elements, &mut marks)?
+            }
+            (Coordinate::Polar, Mark::Line | Mark::Area) => {
+                render_polar_path(&render_ctx, &mut elements, &mut marks)?
+            }
+            _ => {
+                return Err(render_error(
+                    Path::new().field("mark"),
+                    "unsupported coordinate and mark combination",
+                ));
+            }
+        }
+    }
+
+    let mut legend = Vec::new();
+    if let Some(field) = &series_field {
+        let _ = field;
+        for (index, label) in series_labels.iter().enumerate() {
+            let color = color_overrides.get(label).copied().or_else(|| {
+                if style.series_colors.is_empty() {
+                    None
+                } else {
+                    Some(style.series_colors[index % style.series_colors.len()])
+                }
+            });
+            legend.push(LegendEntry {
+                series: label.clone(),
+                color,
+                hidden: hidden_series.contains(label.as_str()),
+            });
+        }
+    }
+    let controls = Controls {
+        coordinates: spec.presentation.coordinates.clone(),
+        coordinate: effective.coordinate,
+        marks: spec.presentation.marks.clone(),
+        mark: effective.mark,
+        stack: spec.presentation.stack.clone(),
+        stack_mode,
+        legend,
+        interaction: effective.interaction.clone(),
+        selection: retained_state.selection.clone(),
+        hover: retained_state.hover.clone(),
+        brush: state.brush,
+    };
+
+    let mark_count = marks.len();
+    let empty_reason = if all_rows.is_empty() {
+        Some("no rows after transforms".to_string())
+    } else if visible_rows.is_empty() {
+        Some("no visible rows".to_string())
+    } else if mark_count == 0 {
+        Some("no marks produced".to_string())
+    } else {
+        None
+    };
+
+    Ok(Scene {
+        width: view.width,
+        height: view.height,
+        scales,
+        axes,
+        marks,
+        elements,
+        controls,
+        readout: Readout {
+            rows_in: evaluated.rows_in,
+            rows_out: all_rows.len(),
+            rows_hidden,
+            marks: mark_count,
+            empty_reason,
+        },
+        rows: visible_rows,
+        encoding: effective.encoding.clone(),
+        series_field,
+        coordinate: effective.coordinate,
+    })
+}
+
+/// Build the scene from a spec, a data table and a reader state (ADR 0004, ADR 0009).
+pub fn build_scene_with(
+    spec: &Spec,
+    data: &Data,
+    state: &ReaderState,
+    view: &View,
+    style: &Style,
+) -> Result<Scene, SceneError> {
+    build_scene_with_impl(spec, data, state, view, style)
+}
+
+/// Build the scene from a spec, its inline data and an empty reader state.
+pub fn build_scene(spec: &Spec, view: &View, style: &Style) -> Result<Scene, SceneError> {
+    build_scene_with_impl(spec, &spec.data, &ReaderState::default(), view, style)
+}

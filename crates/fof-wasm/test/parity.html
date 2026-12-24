@@ -1,0 +1,150 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>FoF wasm parity</title>
+<style>
+  body { margin: 0; background: #fff; }
+  #host, #host2 { width: 400px; height: 300px; }
+</style>
+<div id="host"></div>
+<div id="host2"></div>
+<script type="module">
+import init, * as wasm from "../pkg/fof_wasm.js";
+
+const rgba = (r, g, b, a = 255) => ({ r, g, b, a });
+const style = {
+  font_family: "sans-serif",
+  font_size: 12,
+  text_color: rgba(20, 20, 20),
+  axis_color: rgba(100, 100, 100),
+  axis_width: 1,
+  tick_length: 4,
+  label_gap: 5,
+  series_colors: [rgba(30, 80, 200), rgba(200, 80, 30), rgba(40, 160, 90)],
+  stroke_width: 2,
+  point_radius: 4,
+  size_range: [3, 9],
+  background: rgba(255, 255, 255),
+  selection_color: rgba(255, 0, 0),
+  hover_color: rgba(0, 255, 0),
+};
+const margin = { top: 20, right: 20, bottom: 40, left: 50 };
+const results = { checks: [], errors: [] };
+function check(name, ok, detail) {
+  results.checks.push({ name, ok: Boolean(ok), detail: detail ?? null });
+  if (!ok) results.errors.push(name + ": " + JSON.stringify(detail ?? null));
+}
+
+function readPixel(el, x, y) {
+  const canvas = el.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const full = canvas.width / 400;
+  const data = ctx.getImageData(Math.round(x * full), Math.round(y * full), 1, 1).data;
+  return [data[0], data[1], data[2], data[3]];
+}
+function near(pixel, expected, tolerance = 8) {
+  return expected.every((value, index) => Math.abs(pixel[index] - value) <= tolerance);
+}
+function darkTextCount(el, x0, y0, x1, y1) {
+  const canvas = el.querySelector("canvas");
+  const ctx = canvas.getContext("2d");
+  const full = canvas.width / 400;
+  const image = ctx.getImageData(
+    Math.round(x0 * full), Math.round(y0 * full),
+    Math.round((x1 - x0) * full), Math.round((y1 - y0) * full),
+  ).data;
+  let count = 0;
+  for (let i = 0; i < image.length; i += 4) {
+    if (image[i] < 120 && image[i + 1] < 120 && image[i + 2] < 120 && image[i + 3] > 200) count++;
+  }
+  return count;
+}
+
+async function run() {
+  await init();
+  const hostHooks = { events: [], send(event, value) { this.events.push({ event, value }); } };
+  const el = document.getElementById("host");
+  const bar = await (await fetch("/examples/bar.json")).json();
+  const id = wasm.mount(el, { spec: bar }, hostHooks, { style, margin });
+  check("mount bar has no error", !el.hasAttribute("data-fof-error"), el.getAttribute("data-fof-error"));
+  check("canvas exists", Boolean(el.querySelector("canvas")));
+  const canvas = el.querySelector("canvas");
+  check("canvas size 400x300", canvas.width === 400 && canvas.height === 300, [canvas.width, canvas.height]);
+  check("bar background", near(readPixel(el, 5, 5), [255, 255, 255, 255]), readPixel(el, 5, 5));
+  check("bar r1 fill", near(readPixel(el, 100, 150), [30, 80, 200, 255]), readPixel(el, 100, 150));
+  check("bar r2 fill", near(readPixel(el, 300, 150), [30, 80, 200, 255]), readPixel(el, 300, 150));
+  check("bar empty above r2", near(readPixel(el, 300, 5), [255, 255, 255, 255]), readPixel(el, 300, 5));
+  check("bar has tick text", darkTextCount(el, 100, 266, 165, 286) > 10, darkTextCount(el, 100, 266, 165, 286));
+
+  // Delta: update r2 sales to 36 (atomic row delta), the y domain grows to 0..36.
+  wasm.apply(id, { row_delta: { update: [{ id: "r2", fields: { month: "Feb", sales: 36 } }] } });
+  check("delta has no error", !el.hasAttribute("data-fof-error"), el.getAttribute("data-fof-error"));
+  check("delta r2 now fills to top", near(readPixel(el, 300, 30), [30, 80, 200, 255]), readPixel(el, 300, 30));
+  check("delta r2 above top is background", near(readPixel(el, 300, 10), [255, 255, 255, 255]), readPixel(el, 300, 10));
+
+  // Invalid delta is rejected and leaves the canvas untouched.
+  let rejected = false;
+  try {
+    wasm.apply(id, { row_delta: { update: [{ id: "nope", fields: { month: "X", sales: 1 } }] } });
+  } catch (_) {
+    rejected = true;
+  }
+  check("invalid delta rejected", rejected);
+  check("invalid delta leaves scene", near(readPixel(el, 300, 30), [30, 80, 200, 255]), readPixel(el, 300, 30));
+
+  // Full update to line-series.
+  const line = await (await fetch("/examples/line-series.json")).json();
+  wasm.update(id, { spec: line });
+  check("line has no error", !el.hasAttribute("data-fof-error"), el.getAttribute("data-fof-error"));
+  const eastPixel = readPixel(el, 215, 220);
+  const westPixel = readPixel(el, 215, 60);
+  check("line east midpoint", eastPixel[2] > 150 && eastPixel[0] < 120, eastPixel);
+  check("line west midpoint", westPixel[0] > 150 && westPixel[2] < 120, westPixel);
+
+  // Full update to aggregate (sort leaves Feb first, Jan second; 18 and 20).
+  const aggregate = await (await fetch("/examples/aggregate.json")).json();
+  wasm.update(id, { spec: aggregate });
+  check("aggregate has no error", !el.hasAttribute("data-fof-error"), el.getAttribute("data-fof-error"));
+  // Sort desc: Jan (20) first, Feb (18) second; Feb's top is at y=44 (background above it).
+  check("aggregate Jan bar", near(readPixel(el, 100, 150), [30, 80, 200, 255]), readPixel(el, 100, 150));
+  check("aggregate Feb bar", near(readPixel(el, 300, 150), [30, 80, 200, 255]), readPixel(el, 300, 150));
+  check("aggregate Jan top", near(readPixel(el, 100, 30), [30, 80, 200, 255]), readPixel(el, 100, 30));
+  check("aggregate Feb top", near(readPixel(el, 300, 30), [255, 255, 255, 255]), readPixel(el, 300, 30));
+  wasm.unmount(id);
+  el.style.display = "none";
+
+  // Interactive scene for CDP pointer checks.
+  const interactive = {
+    spec: {
+      coordinate: "cartesian",
+      data: { rows: [
+        { id: "r1", fields: { month: "Jan", sales: 12 } },
+        { id: "r2", fields: { month: "Feb", sales: 18 } },
+      ] },
+      interaction: { hover: true, select: "multi", brush: "y" },
+      mark: "bar",
+      encoding: {
+        x: { field: "month", scale: "band" },
+        y: { field: "sales", scale: "linear" },
+      },
+    },
+  };
+  const el2 = document.getElementById("host2");
+  const hooks2 = { events: [], send(event, value) { this.events.push({ event, value }); } };
+  const id2 = wasm.mount(el2, interactive, hooks2, { style, margin });
+  const rect = el2.getBoundingClientRect();
+  window.__fofCid = id2;
+  window.__fofHost = hooks2;
+  window.__fofRect = { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+  window.__fofResize = (w, h) => wasm.resize(id2, w, h);
+  window.__fofPixel = (x, y) => readPixel(el2, x, y);
+  window.__fofError2 = () => el2.getAttribute("data-fof-error");
+  window.__fofReady = true;
+}
+
+run().catch((error) => {
+  results.errors.push(String(error && error.stack ? error.stack : error));
+  window.__fofReady = true;
+}).finally(() => {
+  window.__fofParity = results;
+});
+</script>

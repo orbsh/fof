@@ -1,0 +1,33 @@
+[package]
+name = "fof"
+version = "0.1.0"
+edition = "2024"
+description = "FoF — Form of Figures: a declarative visualization grammar for LLM-first figures."
+
+[dependencies]
+acc.workspace = true
+acc_derive = { workspace = true, optional = true }
+serde.workspace = true
+schemars = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+ab_glyph = { workspace = true, optional = true }
+tiny-skia = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true
+tiny-skia.workspace = true
+
+[features]
+# JSON Schema export of the typed spec (`schemars`). Off by default so the core crate
+# carries no JSON dependency.
+schema = ["dep:schemars", "dep:serde_json"]
+# PNG raster backend (tiny-skia) and glyph rasterization (ab_glyph). Off by default so the core
+# crate stays free of rendering kernels.
+png = ["dep:tiny-skia", "dep:ab_glyph"]
+# acc binary carrier: framed acc bytes via the AccWire derive (closed spec/state, open rows).
+acc-carrier = ["dep:acc_derive"]
+# JSON text carrier: spec/state/data/delta as compact JSON text.
+json = ["dep:serde_json"]
+
+[lints]
+workspace = true

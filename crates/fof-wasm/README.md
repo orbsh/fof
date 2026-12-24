@@ -1,0 +1,54 @@
+# fof-wasm — browser carrier
+
+FoF's browser carrier: a `wasm-bindgen` Addon module and a canvas 2D backend. The core crate
+stays host-free; this crate parses the plain JS values that cross the Addon boundary, builds the
+scene with `fof`, paints the scene's paint list on a 2D canvas and routes pointer events through
+`fof::events` (ADR 0011).
+
+## API (Addon contract)
+
+```text
+mount(el, data, host, options) -> ctx
+update(ctx, data)
+apply(ctx, delta)
+resize(ctx, w, h)
+unmount(ctx)
+```
+
+- `data`: `{ spec, data?, state? }` — FoF spec JSON, optional data table (defaults to the spec's
+  inline rows), optional reader state.
+- `options`: `{ style, margin }` — canonical FoF `Style`/`Margin` JSON. The fluxen-side JS adaptor
+  translates page tokens into this shape.
+- `delta`: any subset of `{ spec?, data?, row_delta?, state? }`. `row_delta` is FoF's id-keyed
+  `append`/`update`/`remove` delta and is applied atomically. A delta is applied to a clone and
+  built before commit: an invalid delta leaves the previous document and canvas intact and throws
+  a JS error.
+- `update`: full replacement of `{ spec, data?, state? }`; style and margin stay mount-time.
+- `resize`: CSS pixels; the canvas backing store uses `devicePixelRatio`, the scene is rebuilt at
+  the new view size.
+- Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
+  → click or (drag ≥ 4 px with a declared brush) brush; modifier keys (shift/ctrl/meta) set the
+  multi-select `extend` flag. Events go up as `host.send(event, payload)` with `event` one of
+  `hover`, `leave`, `select`, `brush` and the payload carrying row identity, series, field values,
+  selection and pointer context.
+
+## Build
+
+```sh
+cd ~/world/fof
+cargo build -p fof-wasm --release --target wasm32-unknown-unknown --offline
+wasm-bindgen --target web --out-dir crates/fof-wasm/pkg \
+  target/wasm32-unknown-unknown/release/fof_wasm.wasm
+```
+
+`wasm-bindgen` CLI and the crate must agree on the version (`0.2.130` here).
+
+## Browser parity check
+
+`test/parity.html` is served from the repository root (e.g. `python3 -m http.server 8123` from
+`~/world/fof`) and loaded in a headless Chromium with remote debugging. It mounts the bar example,
+checks pixels and text, applies a row delta and an invalid delta, updates to the line-series and
+aggregate examples with pixel probes, unmounts, then mounts an interactive bar scene on `#host2`
+for CDP pointer checks (hover, single/multi select, range brush) and a resize check. The expected
+pixel values are the scene geometry contract shared with SVG/PNG; text pixels are only checked
+for presence because canvas uses the browser font while the PNG backend takes caller font bytes.

@@ -1,0 +1,61 @@
+# FoF — Form of Figures
+
+> **Languages:** English (primary) · [中文](README.zh-CN.md)
+
+FoF is a standalone Rust data-visualization library: data plus a declarative, typed spec in, a figure out. It is designed LLM-first, around a wide, orthogonal, complete external interface. The name is an X-o-X homage to Wilkinson's *Grammar of Graphics* (GoG): GoG is the grammar that assembles graphics, FoF is the form a figure takes.
+
+## Why build a new library instead of using an existing one
+
+Existing chart libraries are optimized for a human writing code against a friendly API. Their external interface is roughly "spec in, pixels out, plus a callback": scales, ticks, mark geometry, hit testing, hover and selection state, the render target and time stay private. A preset chart type (`bar`, `line`, `pie`) hides the composition of marks, channels, scales and coordinates, and the spec evolves around what the library's options expose rather than around what a caller can address and inspect.
+
+That interface shape produces predictable failures, measured in fluxen's chart module (`g2chart`, fluxen ADR 0051 and ADR 0053): an options-patch API with no replace-state (a deleted key persists), a legend rebuilt in HTML because the library's legend is a canvas scene, series inferred from the count of values in a colour channel, grouping transforms scoped to layers, and a module keeping a second state model. Those are not bugs of one library; they follow from "spec in, pixels out".
+
+AI changes the economics. The cost of glue collapses, and what becomes scarce is a model whose every axis can be read and written from outside — one model, many carriers, everything observable and injectable. An agent, a test or an editor must be able to ask "what was drawn" without pixels, drive reader state without simulated clicks, and swap the render target without rewriting the spec. A library whose computed model is private cannot give that; a host either gives up addressability or grows a second state model.
+
+Reusing an existing engine was not blocked by missing breadth: the closed surface actually used in fluxen (four marks, three coordinates) left most of G2's breadth unused. What was missing was addressability, a typed spec with a schema and loud validation, and state as data. Own the model, borrow the low-level pixel and text kernels, and the result is smaller and more complete than wrapping an engine whose model is foreign.
+
+FoF is therefore not a preset chart library, not a 3D/force-graph/GIS renderer, and not a rework of fluxen's `g2chart` module (that module stays untouched and usable; integration comes later through a thin wasm Addon module).
+
+## Grammar of Graphics, and where FoF departs
+
+Wilkinson's *Grammar of Graphics* treats a graphic not as a chart type but as a composition of orthogonal parts: a data table, variables mapped to visual channels (x, y, colour, size, shape), scales mapping data domains to screen ranges, geometric marks, transforms computed on the data, coordinates, and facets. Its advantage for machines — and for LLMs in particular — is that the author states only the semantic mapping (which field goes to which channel) while the engine derives domains, ticks and screen geometry from the data. Vega-Lite and AntV G2 share the same idea, which is where models have seen it.
+
+GoG is the inspiration, not law. FoF departs in four places:
+
+1. **State is a value.** The renderer input is a complete state (spec, data, reader state), never a patch or merge tree. An update replaces the state; the engine diffs internally, so a deleted key cannot persist.
+2. **Series are explicit.** A series grouping/identity is declared, never inferred from how many values a colour channel happens to carry. Legend entries, colours, selection and event identity hang on that first-class object.
+3. **Presentation axes and interactivity are data in the spec.** Which coordinates, marks and stacking arrangements the reader may switch, and whether marks are selectable or brushable, are declared; the engine ships no such defaults. The control surface is exported as data too, so a host can draw it in HTML with its own style tokens or inside the canvas.
+4. **No hidden data-dependent defaults.** Anything the engine derives is either fixed by a rule in the contract or reported in the readout — no auto-legend, no auto-tooltip, no "helpful" behaviour the spec did not ask for.
+
+The vocabulary follows the same stance: marks are the common-sense words (`bar`, `line`, `area`, `point`, later `rect`, `rule`, `text`), not GoG literals (`interval`…); channels are `x`, `y`, `color`, `size`, `shape`; scales start with `linear`, `band`, `point`; coordinates start with `cartesian`; transforms are a closed small set (`filter`, `sort`, `aggregate`, plus layout-class `stack`, `dodge`, `smooth`). Facets and small multiples are layout composition of several figures, not a grammar feature at first.
+
+## The external interface: eight seams, three pure functions
+
+FoF exposes eight seams, each a pure data contract: spec in; data in (rows by id, deltas rather than full resends); state in/out (selection, hover, hidden series, overrides, coordinate, stack mode, brush range); events out carrying data identity and pointer context; scene/introspection out (scales, domains, ticks, every mark's geometry, data↔pixel mapping, hit-test queries, draw readout); paint out (scene → paint list → canvas 2D, SVG or PNG, fonts and text measurement supplied by the host); style/theme in (tokens and fonts, no colour literals in the core); time in (transitions driven by data and an injectable clock).
+
+The model is three pure functions, all callable from outside:
+
+    scene  = f(spec, data, reader_state)
+    pixels = g(scene, backend)
+    events = h(scene, pointer, reader_state)
+
+Orthogonality: data, encoding, scale, mark, coordinate, transform, layout, presentation axes and interaction each change independently; every combination either works or is rejected with a reason, never silently ignored. Completeness: every input that can change the picture lives inside these seams; no state hides in closures.
+
+## Carriers and kernels
+
+The core works on typed Rust values and stays `serde_json`-free. JSON text is a first-class carrier — the LLM-facing form, examples, golden tests and schema — behind FoF's own optional `json` feature. The acc binary carrier is optional (`acc-carrier`) and maps to the two kinds of data: the closed spec uses a schema-driven typed layer (`AccWire`), open row records use the self-describing value layer. The JSON Schema is generated from the same type declaration.
+
+FoF owns the model — scale and tick algorithms, layout, mark geometry, hit testing, the state machine, the scene graph, the schema. It borrows low-level kernels: `kurbo`/`peniko` for paths and colour, `tiny-skia` for CPU rasterization, `ab_glyph` for glyph rasterization (and `cosmic-text` later if complex shaping is needed), `image`/`png` for PNG output. Fonts and text measurement enter through the paint seam so headless and server rendering work.
+
+## Current state
+
+The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the decisions are split out under [docs/decisions/](docs/decisions/).
+
+- M1 landed: the typed spec (inline `data.rows`; marks `bar`/`line`/`area`/`point`; cartesian; `linear`/`band`/`point` scales; the closed transform set; explicit series), validation diagnostics with paths, and JSON Schema export behind the `schema` feature (ADR 0007).
+- M2 landed: transform evaluation (`filter`, `sort`, `aggregate`), scales and ticks, axes and labels, mark geometry, the scene graph with scale/axis/mark readouts, the SVG backend and the PNG backend (`tiny-skia` + `ab_glyph`, feature `png`; `to_png(scene, font_bytes)`) (ADR 0008). `shape` and continuous colour scales are still refused loudly; `stack` is handled as layout state in M3.
+- M3 landed: atomic row deltas by id (`DataDelta` append/update/remove), `Presentation` declarations on the spec (coordinates, marks, stack modes the reader may switch), `ReaderState` (coordinate, mark, stack, hidden series, per-series colour overrides) and the canonical `build_scene_with(spec, data, state, view, style)`; the scene exports a `controls` readout (available switches, current choices, legend entries); vertical/horizontal bar stacking (ADR 0009).
+- M4 landed: `interaction` declarations on the spec (select single/multi, hover, linear brush axis), `ReaderState` selection/hover/brush with the prune-to-data rule, scene hit testing (`hit_test`/`hit_test_all`) and linear data↔pixel mapping, `events(scene, pointer, state)` producing row-identity events for hover/leave/click/brush, selected/hovered mark flags and optional highlight style tokens (ADR 0010).
+- M5 landed: `crates/fof-wasm` as the wasm carrier and canvas 2D backend (`mount`/`apply`/`update`/`resize`/`unmount`, DPR-aware canvas painting of the paint list, pointer wiring through `events`, `host.send` uplink) and the thin fluxen Addon module (`assets/modules/fof`, example `34.fof.addon.yaml`); parity checked in headless Chromium over the bar, line-series and aggregate examples (ADR 0011).
+- M6 landed: acc binary carrier (`acc-carrier`, `AccWire` frames with open rows in the acc value layer) and JSON text carrier (`json`); `theta`/`polar` coordinates (pie/rose bars, radial point/line/area, wedge geometry and hit testing); smooth moving average, dodging, stacked area and negative bar stacks; small-multiples composition with `to_svg`/`to_png` (ADR 0012). Polar grid/axis chrome and the acc direct text bridge remain open; cross-chart linkage is open; the fluxen container build step for the wasm artifacts waits for FoF to be published.
+
+Examples live in [examples/](examples/); the crate is `crates/fof`.

@@ -1,0 +1,440 @@
+//! Interaction: hit testing, pointer events, selection/hover/brush transitions (ADR 0010).
+//!
+//! `events = h(scene, pointer, reader_state)`: the pointer is in view pixels, the result is the
+//! next reader state plus the events to export. Hit testing is a scene query; events carry row
+//! identity, series and field values.
+
+use crate::data::{DataRow, Datum};
+use crate::scene::{Domain, Geometry, MarkGeometry, Scene};
+use crate::spec::{LayoutAxis, ScaleType, SelectMode};
+use crate::state::{Brush, ReaderState};
+use std::collections::BTreeMap;
+
+/// Tolerance used by [`events`] when a pointer has no explicit radius.
+pub const HIT_TOLERANCE: f64 = 4.0;
+
+/// One mark hit at a point.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hit {
+    /// Index into [`Scene::marks`].
+    pub mark: usize,
+    /// Row id the hit resolves to (for line/area: the nearest row vertex of the series mark).
+    pub row: String,
+    /// Series label of the mark, if a series field is declared.
+    pub series: Option<String>,
+}
+
+/// A row identity carried by an event.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EventRow {
+    pub id: String,
+    pub series: Option<String>,
+    pub fields: BTreeMap<String, Datum>,
+}
+
+/// Pointer input in view pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PointerEvent {
+    Move {
+        x: f64,
+        y: f64,
+    },
+    Leave,
+    /// A click; `extend` toggles membership in multi-select mode.
+    Click {
+        x: f64,
+        y: f64,
+        extend: bool,
+    },
+    /// A completed drag from `start` to `end` in pixels.
+    Brush {
+        start: (f64, f64),
+        end: (f64, f64),
+    },
+}
+
+/// An interaction event carrying data identity and pointer context.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Event {
+    Hover {
+        row: Option<EventRow>,
+        x: f64,
+        y: f64,
+    },
+    Leave,
+    Select {
+        row: Option<EventRow>,
+        selection: Vec<String>,
+        x: f64,
+        y: f64,
+    },
+    Brush {
+        axis: LayoutAxis,
+        min: f64,
+        max: f64,
+        rows: Vec<EventRow>,
+        start: (f64, f64),
+        end: (f64, f64),
+    },
+}
+
+fn point_in_polygon(x: f64, y: f64, points: &[(f64, f64)]) -> bool {
+    if points.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut j = points.len() - 1;
+    for i in 0..points.len() {
+        let (xi, yi) = points[i];
+        let (xj, yj) = points[j];
+        let crosses = (yi > y) != (yj > y);
+        if crosses && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+fn segment_distance(px: f64, py: f64, a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let (ax, ay) = a;
+    let (bx, by) = b;
+    let dx = bx - ax;
+    let dy = by - ay;
+    let length_sq = dx * dx + dy * dy;
+    if length_sq == 0.0 {
+        return ((px - ax).hypot(py - ay), 0.0);
+    }
+    let t = (((px - ax) * dx + (py - ay) * dy) / length_sq).clamp(0.0, 1.0);
+    let cx = ax + t * dx;
+    let cy = ay + t * dy;
+    ((px - cx).hypot(py - cy), t)
+}
+
+fn nearest_vertex(px: f64, py: f64, points: &[(f64, f64)], count: usize) -> Option<usize> {
+    let limit = count.min(points.len());
+    let mut best: Option<(f64, usize)> = None;
+    for (index, &(x, y)) in points.iter().take(limit).enumerate() {
+        let distance = (px - x).hypot(py - y);
+        if best.is_none_or(|(best_distance, _)| distance < best_distance) {
+            best = Some((distance, index));
+        }
+    }
+    best.map(|(_, index)| index)
+}
+
+fn hit_mark(mark: &MarkGeometry, x: f64, y: f64, tolerance: f64) -> Option<String> {
+    if mark.rows.is_empty() {
+        return None;
+    }
+    match &mark.geometry {
+        Geometry::Rect {
+            x: rx,
+            y: ry,
+            width,
+            height,
+        } => {
+            if x >= rx - tolerance
+                && x <= rx + width + tolerance
+                && y >= ry - tolerance
+                && y <= ry + height + tolerance
+            {
+                Some(mark.rows[0].clone())
+            } else {
+                None
+            }
+        }
+        Geometry::Circle { cx, cy, r } => {
+            let radius = r + tolerance;
+            if radius >= 0.0 && (x - cx).hypot(y - cy) <= radius {
+                Some(mark.rows[0].clone())
+            } else {
+                None
+            }
+        }
+        Geometry::Polyline { points } => {
+            if points.is_empty() {
+                return None;
+            }
+            let mut best: Option<(f64, usize)> = None;
+            if points.len() == 1 {
+                let distance = (x - points[0].0).hypot(y - points[0].1);
+                best = Some((distance, 0));
+            } else {
+                for index in 0..points.len() - 1 {
+                    let (distance, t) = segment_distance(x, y, points[index], points[index + 1]);
+                    if best.is_none_or(|(best_distance, _)| distance < best_distance) {
+                        let vertex = if t < 0.5 { index } else { index + 1 };
+                        best = Some((distance, vertex));
+                    }
+                }
+            }
+            let (distance, vertex) = best?;
+            if distance > tolerance {
+                return None;
+            }
+            let row_index = if mark.rows.len() == points.len() {
+                vertex
+            } else {
+                0
+            };
+            mark.rows.get(row_index).cloned()
+        }
+        Geometry::Polygon { points } => {
+            if points.len() < 3 {
+                return None;
+            }
+            let inside = point_in_polygon(x, y, points);
+            let mut near = inside;
+            if !near {
+                for index in 0..points.len() {
+                    let next = (index + 1) % points.len();
+                    let (distance, _) = segment_distance(x, y, points[index], points[next]);
+                    if distance <= tolerance {
+                        near = true;
+                        break;
+                    }
+                }
+            }
+            if !near {
+                return None;
+            }
+            let row_index = nearest_vertex(x, y, points, mark.rows.len()).unwrap_or(0);
+            let row_index = if mark.rows.len() <= points.len() {
+                row_index
+            } else {
+                0
+            };
+            mark.rows.get(row_index).cloned()
+        }
+        Geometry::Wedge {
+            cx,
+            cy,
+            r_inner,
+            r_outer,
+            angle_start,
+            angle_end,
+        } => {
+            let dx = x - cx;
+            let dy = y - cy;
+            let radius = dx.hypot(dy);
+            if radius < (r_inner - tolerance).max(0.0) || radius > r_outer + tolerance {
+                return None;
+            }
+            let span = angle_end - angle_start;
+            if span <= 0.0 {
+                return None;
+            }
+            let angle = dy.atan2(dx);
+            let delta = (angle - angle_start).rem_euclid(std::f64::consts::TAU);
+            let angular_tolerance = if radius > 1e-9 {
+                (tolerance / radius).min(std::f64::consts::PI)
+            } else {
+                std::f64::consts::TAU
+            };
+            if span + angular_tolerance >= std::f64::consts::TAU
+                || delta <= span + angular_tolerance
+                || delta >= std::f64::consts::TAU - angular_tolerance
+            {
+                Some(mark.rows[0].clone())
+            } else {
+                None
+            }
+        }
+    }
+}
+
+impl Scene {
+    /// The evaluated row with this id, if it is visible in the scene.
+    pub fn row(&self, id: &str) -> Option<&DataRow> {
+        self.rows.iter().find(|row| row.id == id)
+    }
+
+    /// All marks hit at a view-space point, in draw order (later marks are on top).
+    pub fn hit_test_all(&self, x: f64, y: f64, tolerance: f64) -> Vec<Hit> {
+        let tolerance = tolerance.max(0.0);
+        let mut hits = Vec::new();
+        for (index, mark) in self.marks.iter().enumerate() {
+            if let Some(row) = hit_mark(mark, x, y, tolerance) {
+                hits.push(Hit {
+                    mark: index,
+                    row,
+                    series: mark.series.clone(),
+                });
+            }
+        }
+        hits
+    }
+
+    /// The topmost mark hit at a view-space point, with an explicit hit tolerance.
+    pub fn hit_test(&self, x: f64, y: f64, tolerance: f64) -> Option<Hit> {
+        self.hit_test_all(x, y, tolerance).pop()
+    }
+
+    fn linear_scale(&self, channel: &str) -> Option<(f64, f64, f64, f64)> {
+        if self.coordinate != crate::spec::Coordinate::Cartesian {
+            return None;
+        }
+        let scale = self.scales.iter().find(|scale| scale.channel == channel)?;
+        if scale.scale != ScaleType::Linear {
+            return None;
+        }
+        let Domain::Continuous { min, max } = scale.domain else {
+            return None;
+        };
+        let (start, end) = scale.range?;
+        if start == end {
+            return None;
+        }
+        Some((min, max, start, end))
+    }
+
+    /// Pixel position on a linear position channel for a data value.
+    pub fn pixel_at_value(&self, channel: &str, value: f64) -> Option<f64> {
+        let (min, max, start, end) = self.linear_scale(channel)?;
+        Some(start + (value - min) / (max - min) * (end - start))
+    }
+
+    /// Data value on a linear position channel at a pixel, clamped to the scale's range.
+    pub fn value_at_pixel(&self, channel: &str, pixel: f64) -> Option<f64> {
+        let (min, max, start, end) = self.linear_scale(channel)?;
+        let t = ((pixel - start) / (end - start)).clamp(0.0, 1.0);
+        Some(min + t * (max - min))
+    }
+}
+
+fn event_row(scene: &Scene, row: &DataRow) -> EventRow {
+    let series = scene
+        .series_field
+        .as_ref()
+        .and_then(|field| row.fields.get(field))
+        .map(Datum::label);
+    EventRow {
+        id: row.id.clone(),
+        series,
+        fields: row.fields.clone(),
+    }
+}
+
+/// Apply a pointer event: returns the next reader state and the events to export. Unoffered
+/// interactions leave the state untouched and emit nothing.
+pub fn events(
+    scene: &Scene,
+    pointer: &PointerEvent,
+    state: &ReaderState,
+) -> (ReaderState, Vec<Event>) {
+    let mut next = state.clone();
+    let mut out = Vec::new();
+    let interaction = &scene.controls.interaction;
+    match pointer {
+        PointerEvent::Move { x, y } => {
+            if !interaction.hover {
+                return (next, out);
+            }
+            let row = scene
+                .hit_test(*x, *y, HIT_TOLERANCE)
+                .and_then(|hit| scene.row(&hit.row))
+                .map(|row| event_row(scene, row));
+            next.hover = row.as_ref().map(|row| row.id.clone());
+            out.push(Event::Hover { row, x: *x, y: *y });
+        }
+        PointerEvent::Leave => {
+            if !interaction.hover {
+                return (next, out);
+            }
+            next.hover = None;
+            out.push(Event::Leave);
+        }
+        PointerEvent::Click { x, y, extend } => {
+            let Some(mode) = interaction.select else {
+                return (next, out);
+            };
+            let row = scene
+                .hit_test(*x, *y, HIT_TOLERANCE)
+                .and_then(|hit| scene.row(&hit.row))
+                .map(|row| event_row(scene, row));
+            let selection = match mode {
+                SelectMode::Single => row
+                    .as_ref()
+                    .map(|row| vec![row.id.clone()])
+                    .unwrap_or_default(),
+                SelectMode::Multi => {
+                    let mut current = next.selection.clone();
+                    match &row {
+                        Some(row) => {
+                            if *extend {
+                                if let Some(position) = current.iter().position(|id| id == &row.id)
+                                {
+                                    current.remove(position);
+                                } else {
+                                    current.push(row.id.clone());
+                                }
+                            } else {
+                                current = vec![row.id.clone()];
+                            }
+                        }
+                        None => {
+                            if !*extend {
+                                current.clear();
+                            }
+                        }
+                    }
+                    current
+                }
+            };
+            next.selection = selection.clone();
+            out.push(Event::Select {
+                row,
+                selection,
+                x: *x,
+                y: *y,
+            });
+        }
+        PointerEvent::Brush { start, end } => {
+            let Some(axis) = interaction.brush else {
+                return (next, out);
+            };
+            let channel = match axis {
+                LayoutAxis::X => "x",
+                LayoutAxis::Y => "y",
+            };
+            let (p0, p1) = match axis {
+                LayoutAxis::X => (start.0, end.0),
+                LayoutAxis::Y => (start.1, end.1),
+            };
+            let (Some(v0), Some(v1)) = (
+                scene.value_at_pixel(channel, p0),
+                scene.value_at_pixel(channel, p1),
+            ) else {
+                return (next, out);
+            };
+            let (min, max) = if v0 <= v1 { (v0, v1) } else { (v1, v0) };
+            let field = match axis {
+                LayoutAxis::X => &scene.encoding.x.field,
+                LayoutAxis::Y => &scene.encoding.y.field,
+            };
+            let mut rows = Vec::new();
+            let mut selection = Vec::new();
+            for row in &scene.rows {
+                if let Some(Datum::Number(value)) = row.fields.get(field)
+                    && *value >= min
+                    && *value <= max
+                {
+                    selection.push(row.id.clone());
+                    rows.push(event_row(scene, row));
+                }
+            }
+            next.brush = Some(Brush { axis, min, max });
+            next.selection = selection.clone();
+            out.push(Event::Brush {
+                axis,
+                min,
+                max,
+                rows,
+                start: *start,
+                end: *end,
+            });
+        }
+    }
+    (next, out)
+}

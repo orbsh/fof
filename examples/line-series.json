@@ -1,0 +1,18 @@
+{
+  "coordinate": "cartesian",
+  "data": {
+    "rows": [
+      {"id": "a1", "fields": {"month": "Jan", "sales": 10, "region": "east"}},
+      {"id": "a2", "fields": {"month": "Jan", "sales": 14, "region": "west"}},
+      {"id": "a3", "fields": {"month": "Feb", "sales": 12, "region": "east"}},
+      {"id": "a4", "fields": {"month": "Feb", "sales": 16, "region": "west"}}
+    ]
+  },
+  "series": {"field": "region"},
+  "mark": "line",
+  "encoding": {
+    "x": {"field": "month", "scale": "point"},
+    "y": {"field": "sales", "scale": "linear"},
+    "color": {"field": "region", "scale": "band"}
+  }
+}

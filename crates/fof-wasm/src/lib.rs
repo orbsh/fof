@@ -1,0 +1,629 @@
+//! FoF browser carrier: wasm-bindgen Addon module and canvas 2D backend (ADR 0011).
+//!
+//! The core crate stays host-free: this crate parses the plain JS values that cross the fluxen
+//! Addon boundary (ADR 0081), builds the scene with `fof`, paints the scene's paint list on a
+//! browser `CanvasRenderingContext2d`, and routes pointer events through `fof::events`.
+//!
+//! Addon contract:
+//! `mount(el, data, host, options) -> ctx`, `apply(ctx, delta)`, `update(ctx, data)`,
+//! `resize(ctx, w, h)`, `unmount(ctx)`.
+//!
+//! `data` (mount/update payload): `{ spec, data?, state? }`; `options` (mount-time):
+//! `{ style, margin }`; `delta` (apply): any of `{ spec?, data?, row_delta?, state? }`.
+//! A `spec` delta without `data`/`row_delta` resets the table to the new spec's inline rows.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+
+use fof::{
+    Data, DataDelta, Datum, Event, EventRow, LayoutAxis, Margin, PointerEvent, ReaderState, Scene,
+    SceneError, Spec, Style, build_scene_with, events,
+};
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use wasm_bindgen::JsCast;
+use wasm_bindgen::closure::Closure;
+use wasm_bindgen::prelude::*;
+use web_sys::{
+    CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement, PointerEvent as WebPointerEvent,
+};
+
+thread_local! {
+    static CONTEXTS: RefCell<HashMap<u32, Context>> = RefCell::new(HashMap::new());
+    static NEXT_ID: Cell<u32> = const { Cell::new(1) };
+}
+
+#[derive(Clone)]
+struct Document {
+    spec: Spec,
+    data: Data,
+    state: ReaderState,
+    style: Style,
+    margin: Margin,
+    width: f64,
+    height: f64,
+}
+
+struct Context {
+    host: HtmlElement,
+    canvas: HtmlCanvasElement,
+    ctx: CanvasRenderingContext2d,
+    hooks: JsValue,
+    doc: Document,
+    scene: Scene,
+    drag_start: Option<(f64, f64)>,
+    _listeners: Vec<Closure<dyn FnMut(WebPointerEvent)>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MountPayload {
+    spec: Spec,
+    #[serde(default)]
+    data: Option<Data>,
+    #[serde(default)]
+    state: ReaderState,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModuleOptions {
+    style: Style,
+    margin: Margin,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct Delta {
+    #[serde(default)]
+    spec: Option<Spec>,
+    #[serde(default)]
+    data: Option<Data>,
+    #[serde(default)]
+    row_delta: Option<DataDelta>,
+    #[serde(default)]
+    state: Option<ReaderState>,
+}
+
+fn err(message: impl Into<String>) -> JsValue {
+    JsValue::from_str(&message.into())
+}
+
+fn js_to_json(value: &JsValue, what: &str) -> Result<serde_json::Value, String> {
+    let text = js_sys::JSON::stringify(value).map_err(|_| format!("{what}: not a JSON value"))?;
+    let text = text
+        .as_string()
+        .ok_or_else(|| format!("{what}: not a JSON value"))?;
+    serde_json::from_str(&text).map_err(|error| format!("{what}: {error}"))
+}
+
+fn from_js<T: DeserializeOwned>(value: &JsValue, what: &str) -> Result<T, String> {
+    let json = js_to_json(value, what)?;
+    serde_json::from_value(json).map_err(|error| format!("{what}: {error}"))
+}
+
+fn json_to_js(value: &serde_json::Value) -> JsValue {
+    serde_json::to_string(value)
+        .ok()
+        .and_then(|text| js_sys::JSON::parse(&text).ok())
+        .unwrap_or(JsValue::NULL)
+}
+
+fn view_of(doc: &Document) -> fof::View {
+    fof::View {
+        width: doc.width,
+        height: doc.height,
+        margin: doc.margin,
+    }
+}
+
+fn build(doc: &Document) -> Result<Scene, String> {
+    build_scene_with(&doc.spec, &doc.data, &doc.state, &view_of(doc), &doc.style).map_err(|error| {
+        match error {
+            SceneError::Invalid(errors) => format!("invalid spec: {errors}"),
+            SceneError::Render { path, message } => format!("{path}: {message}"),
+        }
+    })
+}
+
+fn device_scale() -> f64 {
+    web_sys::window()
+        .map(|window| window.device_pixel_ratio())
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+        .unwrap_or(1.0)
+}
+
+fn size_canvas(canvas: &HtmlCanvasElement, width: f64, height: f64) {
+    let scale = device_scale();
+    let pixel_width = (width * scale).round().max(1.0) as u32;
+    let pixel_height = (height * scale).round().max(1.0) as u32;
+    canvas.set_width(pixel_width);
+    canvas.set_height(pixel_height);
+}
+
+fn css_color(color: fof::Color) -> String {
+    if color.a == 255 {
+        format!("#{:02x}{:02x}{:02x}", color.r, color.g, color.b)
+    } else {
+        format!(
+            "rgba({},{},{},{})",
+            color.r,
+            color.g,
+            color.b,
+            f64::from(color.a) / 255.0
+        )
+    }
+}
+
+fn trace_path(ctx: &CanvasRenderingContext2d, points: &[(f64, f64)], close: bool) {
+    ctx.begin_path();
+    let mut iter = points.iter();
+    if let Some(&(x, y)) = iter.next() {
+        ctx.move_to(x, y);
+    }
+    for &(x, y) in iter {
+        ctx.line_to(x, y);
+    }
+    if close {
+        ctx.close_path();
+    }
+}
+
+fn paint_context(context: &Context) {
+    let ctx = &context.ctx;
+    let scene = &context.scene;
+    let style = &context.doc.style;
+    let scale = device_scale();
+    let _ = ctx.set_transform(scale, 0.0, 0.0, scale, 0.0, 0.0);
+    ctx.clear_rect(0.0, 0.0, context.doc.width, context.doc.height);
+    for element in &scene.elements {
+        match element {
+            fof::Element::Rect {
+                x,
+                y,
+                width,
+                height,
+                fill,
+                stroke,
+                stroke_width,
+            } => {
+                if let Some(fill) = fill {
+                    ctx.set_fill_style_str(&css_color(*fill));
+                    ctx.fill_rect(*x, *y, *width, *height);
+                }
+                if let Some(stroke) = stroke
+                    && *stroke_width > 0.0
+                {
+                    ctx.set_stroke_style_str(&css_color(*stroke));
+                    ctx.set_line_width(*stroke_width);
+                    ctx.stroke_rect(*x, *y, *width, *height);
+                }
+            }
+            fof::Element::Line {
+                x1,
+                y1,
+                x2,
+                y2,
+                stroke,
+                stroke_width,
+            } => {
+                ctx.begin_path();
+                ctx.move_to(*x1, *y1);
+                ctx.line_to(*x2, *y2);
+                ctx.set_stroke_style_str(&css_color(*stroke));
+                ctx.set_line_width(*stroke_width);
+                ctx.set_line_cap("round");
+                ctx.stroke();
+            }
+            fof::Element::Polyline {
+                points,
+                stroke,
+                stroke_width,
+            } => {
+                trace_path(ctx, points, false);
+                ctx.set_stroke_style_str(&css_color(*stroke));
+                ctx.set_line_width(*stroke_width);
+                ctx.set_line_cap("round");
+                ctx.set_line_join("round");
+                ctx.stroke();
+            }
+            fof::Element::Polygon { points, fill } => {
+                trace_path(ctx, points, true);
+                ctx.set_fill_style_str(&css_color(*fill));
+                ctx.fill();
+            }
+            fof::Element::Circle { cx, cy, r, fill } => {
+                ctx.begin_path();
+                let _ = ctx.arc(*cx, *cy, *r, 0.0, std::f64::consts::TAU);
+                ctx.set_fill_style_str(&css_color(*fill));
+                ctx.fill();
+            }
+            fof::Element::Text {
+                x,
+                y,
+                text,
+                anchor,
+                size,
+                fill,
+            } => {
+                ctx.set_font(&format!("{size}px {}", style.font_family));
+                ctx.set_fill_style_str(&css_color(*fill));
+                ctx.set_text_align(match anchor {
+                    fof::TextAnchor::Start => "left",
+                    fof::TextAnchor::Middle => "center",
+                    fof::TextAnchor::End => "right",
+                });
+                ctx.set_text_baseline("middle");
+                let _ = ctx.fill_text(text, *x, *y);
+            }
+        }
+    }
+}
+
+fn report_error(context: &Context, message: &str) {
+    let _ = context.host.set_attribute("data-fof-error", message);
+}
+
+fn clear_error(context: &Context) {
+    let _ = context.host.remove_attribute("data-fof-error");
+}
+
+fn datum_json(datum: &Datum) -> serde_json::Value {
+    match datum {
+        Datum::Null => serde_json::Value::Null,
+        Datum::Bool(value) => serde_json::json!(value),
+        Datum::Number(value) => serde_json::json!(value),
+        Datum::Str(value) => serde_json::json!(value),
+    }
+}
+
+fn row_json(row: &EventRow) -> serde_json::Value {
+    let mut fields = serde_json::Map::new();
+    for (key, value) in &row.fields {
+        fields.insert(key.clone(), datum_json(value));
+    }
+    serde_json::json!({
+        "id": row.id,
+        "series": row.series,
+        "fields": fields,
+    })
+}
+
+fn axis_json(axis: LayoutAxis) -> &'static str {
+    match axis {
+        LayoutAxis::X => "x",
+        LayoutAxis::Y => "y",
+    }
+}
+
+fn event_payload(event: &Event) -> (&'static str, serde_json::Value) {
+    match event {
+        Event::Hover { row, x, y } => (
+            "hover",
+            serde_json::json!({
+                "type": "hover",
+                "row": row.as_ref().map(row_json),
+                "x": x,
+                "y": y,
+            }),
+        ),
+        Event::Leave => ("leave", serde_json::json!({"type": "leave"})),
+        Event::Select {
+            row,
+            selection,
+            x,
+            y,
+        } => (
+            "select",
+            serde_json::json!({
+                "type": "select",
+                "row": row.as_ref().map(row_json),
+                "selection": selection,
+                "x": x,
+                "y": y,
+            }),
+        ),
+        Event::Brush {
+            axis,
+            min,
+            max,
+            rows,
+            start,
+            end,
+        } => (
+            "brush",
+            serde_json::json!({
+                "type": "brush",
+                "axis": axis_json(*axis),
+                "min": min,
+                "max": max,
+                "rows": rows.iter().map(row_json).collect::<Vec<_>>(),
+                "start": [start.0, start.1],
+                "end": [end.0, end.1],
+            }),
+        ),
+    }
+}
+
+fn send_event(hooks: &JsValue, event: &Event) {
+    let Some(send) = js_sys::Reflect::get(hooks, &JsValue::from_str("send"))
+        .ok()
+        .and_then(|value| value.dyn_into::<js_sys::Function>().ok())
+    else {
+        return;
+    };
+    let (name, payload) = event_payload(event);
+    let args = js_sys::Array::new();
+    args.push(&JsValue::from_str(name));
+    args.push(&json_to_js(&payload));
+    let _ = js_sys::Reflect::apply(&send, hooks, &args);
+}
+
+fn pointer_input(context: &mut Context, pointer: PointerEvent) {
+    let (next_state, event_list) = events(&context.scene, &pointer, &context.doc.state);
+    if next_state == context.doc.state && event_list.is_empty() {
+        return;
+    }
+    let previous = context.doc.state.clone();
+    context.doc.state = next_state;
+    match build(&context.doc) {
+        Ok(scene) => {
+            context.scene = scene;
+            clear_error(context);
+            paint_context(context);
+            for event in &event_list {
+                send_event(&context.hooks, event);
+            }
+        }
+        Err(message) => {
+            context.doc.state = previous;
+            report_error(context, &message);
+        }
+    }
+}
+
+fn with_context<R>(id: u32, f: impl FnOnce(&mut Context) -> R) -> Option<R> {
+    CONTEXTS.with(|contexts| contexts.borrow_mut().get_mut(&id).map(f))
+}
+
+fn next_id() -> u32 {
+    NEXT_ID.with(|next| {
+        let id = next.get();
+        next.set(id.wrapping_add(1).max(1));
+        id
+    })
+}
+
+fn apply_delta(document: &mut Document, delta: &Delta) -> Result<(), String> {
+    if let Some(spec) = &delta.spec {
+        let reset_data = delta.data.is_none() && delta.row_delta.is_none();
+        document.spec = spec.clone();
+        if reset_data {
+            document.data = spec.data.clone();
+        }
+    }
+    if let Some(data) = &delta.data {
+        document.data = data.clone();
+    }
+    if let Some(row_delta) = &delta.row_delta {
+        document
+            .data
+            .apply_delta(row_delta)
+            .map_err(|errors| format!("row_delta: {errors}"))?;
+    }
+    if let Some(state) = &delta.state {
+        document.state = state.clone();
+    }
+    Ok(())
+}
+
+/// Mount the FoF Addon module: creates a canvas inside `el`, renders the payload and wires
+/// pointer interaction. `options` carries `{ style, margin }`.
+#[wasm_bindgen]
+pub fn mount(
+    el: HtmlElement,
+    data: JsValue,
+    host: JsValue,
+    options: JsValue,
+) -> Result<u32, JsValue> {
+    let payload: MountPayload = from_js(&data, "data").map_err(err)?;
+    let options: ModuleOptions = from_js(&options, "options").map_err(err)?;
+    let document = web_sys::window()
+        .and_then(|window| window.document())
+        .ok_or_else(|| err("fof: no document"))?;
+    let canvas: HtmlCanvasElement = document
+        .create_element("canvas")
+        .map_err(|_| err("fof: cannot create canvas"))?
+        .dyn_into()
+        .map_err(|_| err("fof: created element is not a canvas"))?;
+    let style = canvas.style();
+    let _ = style.set_property("width", "100%");
+    let _ = style.set_property("height", "100%");
+    let _ = style.set_property("display", "block");
+    let _ = canvas.set_attribute("data-fof-canvas", "");
+    el.append_child(&canvas)
+        .map_err(|_| err("fof: cannot append canvas"))?;
+    let ctx: CanvasRenderingContext2d = canvas
+        .get_context("2d")
+        .map_err(|_| err("fof: cannot ask for a 2d context"))?
+        .ok_or_else(|| err("fof: 2d context unavailable"))?
+        .dyn_into()
+        .map_err(|_| err("fof: 2d context has the wrong type"))?;
+    let width = f64::from(el.client_width()).max(1.0);
+    let height = f64::from(el.client_height()).max(1.0);
+    let initial_data = payload.data.unwrap_or_else(|| payload.spec.data.clone());
+    let document_state = Document {
+        spec: payload.spec,
+        data: initial_data,
+        state: payload.state,
+        style: options.style,
+        margin: options.margin,
+        width,
+        height,
+    };
+    let scene = build(&document_state).map_err(err)?;
+    size_canvas(&canvas, width, height);
+    let id = next_id();
+
+    let move_cb = Closure::<dyn FnMut(WebPointerEvent)>::new(move |event: WebPointerEvent| {
+        let x = f64::from(event.offset_x());
+        let y = f64::from(event.offset_y());
+        with_context(id, |context| {
+            pointer_input(context, PointerEvent::Move { x, y });
+        });
+    });
+    let leave_cb = Closure::<dyn FnMut(WebPointerEvent)>::new(move |_event: WebPointerEvent| {
+        with_context(id, |context| {
+            pointer_input(context, PointerEvent::Leave);
+        });
+    });
+    let down_cb = Closure::<dyn FnMut(WebPointerEvent)>::new(move |event: WebPointerEvent| {
+        let x = f64::from(event.offset_x());
+        let y = f64::from(event.offset_y());
+        with_context(id, |context| context.drag_start = Some((x, y)));
+    });
+    let up_cb = Closure::<dyn FnMut(WebPointerEvent)>::new(move |event: WebPointerEvent| {
+        let x = f64::from(event.offset_x());
+        let y = f64::from(event.offset_y());
+        let extend = event.shift_key() || event.ctrl_key() || event.meta_key();
+        with_context(id, |context| {
+            if let Some((start_x, start_y)) = context.drag_start.take() {
+                let dragged = (x - start_x).hypot(y - start_y) >= 4.0;
+                if dragged && context.scene.controls.interaction.brush.is_some() {
+                    pointer_input(
+                        context,
+                        PointerEvent::Brush {
+                            start: (start_x, start_y),
+                            end: (x, y),
+                        },
+                    );
+                    return;
+                }
+            }
+            pointer_input(context, PointerEvent::Click { x, y, extend });
+        });
+    });
+    for (name, callback) in [
+        (
+            "pointermove",
+            move_cb.as_ref().unchecked_ref::<js_sys::Function>(),
+        ),
+        (
+            "pointerleave",
+            leave_cb.as_ref().unchecked_ref::<js_sys::Function>(),
+        ),
+        (
+            "pointerdown",
+            down_cb.as_ref().unchecked_ref::<js_sys::Function>(),
+        ),
+        (
+            "pointerup",
+            up_cb.as_ref().unchecked_ref::<js_sys::Function>(),
+        ),
+    ] {
+        canvas
+            .add_event_listener_with_callback(name, callback)
+            .map_err(|_| err("fof: cannot wire pointer events"))?;
+    }
+    let context = Context {
+        host: el,
+        canvas,
+        ctx,
+        hooks: host,
+        doc: document_state,
+        scene,
+        drag_start: None,
+        _listeners: vec![move_cb, leave_cb, down_cb, up_cb],
+    };
+    paint_context(&context);
+    CONTEXTS.with(|contexts| {
+        contexts.borrow_mut().insert(id, context);
+    });
+    Ok(id)
+}
+
+/// Apply one delta (`spec`, `data`, `row_delta`, `state` — any subset). The delta is atomic:
+/// on error the previous document and scene stay.
+#[wasm_bindgen]
+pub fn apply(id: u32, delta: JsValue) -> Result<(), JsValue> {
+    let parsed: Delta = from_js(&delta, "delta").map_err(err)?;
+    let result = with_context(id, |context| -> Result<(), String> {
+        let mut next = context.doc.clone();
+        apply_delta(&mut next, &parsed)?;
+        let scene = build(&next)?;
+        context.doc = next;
+        context.scene = scene;
+        clear_error(context);
+        size_canvas(&context.canvas, context.doc.width, context.doc.height);
+        paint_context(context);
+        Ok(())
+    });
+    match result {
+        Some(Ok(())) => Ok(()),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Full replacement of the mount payload (`spec`, `data?`, `state?`); style and margin stay.
+#[wasm_bindgen]
+pub fn update(id: u32, data: JsValue) -> Result<(), JsValue> {
+    let payload: MountPayload = from_js(&data, "data").map_err(err)?;
+    let result = with_context(id, |context| -> Result<(), String> {
+        let mut next = context.doc.clone();
+        next.spec = payload.spec.clone();
+        next.data = payload
+            .data
+            .clone()
+            .unwrap_or_else(|| payload.spec.data.clone());
+        next.state = payload.state.clone();
+        let scene = build(&next)?;
+        context.doc = next;
+        context.scene = scene;
+        clear_error(context);
+        size_canvas(&context.canvas, context.doc.width, context.doc.height);
+        paint_context(context);
+        Ok(())
+    });
+    match result {
+        Some(Ok(())) => Ok(()),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// The host's ResizeObserver calls this in CSS pixels; the canvas backing store uses the
+/// device pixel ratio and the scene is rebuilt at the new size.
+#[wasm_bindgen]
+pub fn resize(id: u32, width: f64, height: f64) {
+    let _ = with_context(id, |context| {
+        let width = if width.is_finite() && width > 0.0 {
+            width
+        } else {
+            f64::from(context.host.client_width())
+        };
+        let height = if height.is_finite() && height > 0.0 {
+            height
+        } else {
+            f64::from(context.host.client_height())
+        };
+        context.doc.width = width.max(1.0);
+        context.doc.height = height.max(1.0);
+        size_canvas(&context.canvas, context.doc.width, context.doc.height);
+        match build(&context.doc) {
+            Ok(scene) => {
+                context.scene = scene;
+                clear_error(context);
+                paint_context(context);
+            }
+            Err(message) => report_error(context, &message),
+        }
+    });
+}
+
+#[wasm_bindgen]
+pub fn unmount(id: u32) {
+    CONTEXTS.with(|contexts| {
+        contexts.borrow_mut().remove(&id);
+    });
+}
