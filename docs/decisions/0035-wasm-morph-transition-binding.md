@@ -43,4 +43,4 @@ forms. M29 exposes cross-spec scene morphs through the browser binding and the t
   `transition_at`/`transition_cancel` calls as row transitions.
 - `tests` remain native 140; workspace clippy, wasm32 clippy, wasm release build and parity run
   all pass (90 checks, `errors: []`).
-- A timeout/force-finish convenience in `playTransition` remains a possible future addition.
+- Timeout and force-finish landed in M30 (ADR 0036).

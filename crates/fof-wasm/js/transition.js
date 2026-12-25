@@ -8,6 +8,8 @@
 const defaultScheduler = {
   request: (callback) => requestAnimationFrame(callback),
   cancel: (handle) => cancelAnimationFrame(handle),
+  timeout: (callback, ms) => setTimeout(callback, ms),
+  clearTimeout: (handle) => clearTimeout(handle),
 };
 
 const active = new Map();
@@ -20,13 +22,26 @@ const active = new Map();
  * transition, and `{ morph: true, spec, data?, state?, duration_ms, easing? }` is a cross-spec
  * scene morph (`morph_transition_start`; the helper strips the marker before calling wasm).
  *
+ * `options.timeout_ms` (optional, finite and non-negative) forces the transition to its target
+ * frame after that wall-clock time even if the frame scheduler stalls; the promise still resolves
+ * `true`. The returned controller also exposes `finish()` for an immediate force-finish.
+ *
  * @param {object} wasm  the initialized fof_wasm module namespace
  * @param {number} ctx   context id returned by mount
  * @param {object} payload  see above
- * @param {{request: (cb: (now: number) => void) => number, cancel: (handle: number) => void}} [scheduler]
- * @returns {{promise: Promise<boolean>, cancel: () => void}}
+ * @param {{request: (cb: (now: number) => void) => number, cancel: (handle: number) => void, timeout?: (cb: () => void, ms: number) => number, clearTimeout?: (handle: number) => void}} [scheduler]
+ * @param {{timeout_ms?: number}} [options]
+ * @returns {{promise: Promise<boolean>, cancel: () => void, finish: () => void}}
  */
-export function playTransition(wasm, ctx, payload, scheduler = defaultScheduler) {
+export function playTransition(wasm, ctx, payload, scheduler = defaultScheduler, options = {}) {
+  const timeoutMs = options && typeof options === "object" ? options.timeout_ms : undefined;
+  if (
+    timeoutMs !== undefined &&
+    (typeof timeoutMs !== "number" || !Number.isFinite(timeoutMs) || timeoutMs < 0)
+  ) {
+    throw new RangeError("playTransition: timeout_ms must be a finite non-negative number");
+  }
+
   const previous = active.get(ctx);
   if (previous) previous.cancel();
 
@@ -44,7 +59,13 @@ export function playTransition(wasm, ctx, payload, scheduler = defaultScheduler)
       : wasm.transition_start;
   startTransition(ctx, startPayload);
 
+  const hasSchedulerTimeout =
+    scheduler &&
+    typeof scheduler.timeout === "function" &&
+    typeof scheduler.clearTimeout === "function";
+
   let handle = null;
+  let timeoutHandle = null;
   let started = false;
   let start = 0;
   let done = false;
@@ -55,10 +76,48 @@ export function playTransition(wasm, ctx, payload, scheduler = defaultScheduler)
     reject = rej;
   });
 
+  const clearTimeoutHandle = () => {
+    if (timeoutHandle === null) return;
+    if (hasSchedulerTimeout) scheduler.clearTimeout(timeoutHandle);
+    else clearTimeout(timeoutHandle);
+    timeoutHandle = null;
+  };
+
+  const cancelPending = () => {
+    if (handle === null) return;
+    scheduler.cancel(handle);
+    handle = null;
+  };
+
   const finish = (value) => {
+    if (done) return;
     done = true;
+    clearTimeoutHandle();
+    cancelPending();
     active.delete(ctx);
     resolve(value);
+  };
+
+  const fail = (error) => {
+    if (done) return;
+    done = true;
+    clearTimeoutHandle();
+    cancelPending();
+    active.delete(ctx);
+    reject(error);
+  };
+
+  const finishNow = () => {
+    if (done) return;
+    let finished;
+    try {
+      finished = wasm.transition_at(ctx, payload && payload.duration_ms);
+    } catch (error) {
+      fail(error);
+      return;
+    }
+    if (finished) finish(true);
+    else fail(new Error("playTransition: finish did not complete the transition"));
   };
 
   const controller = {
@@ -66,7 +125,8 @@ export function playTransition(wasm, ctx, payload, scheduler = defaultScheduler)
     cancel() {
       if (done) return;
       done = true;
-      if (handle !== null) scheduler.cancel(handle);
+      clearTimeoutHandle();
+      cancelPending();
       active.delete(ctx);
       try {
         wasm.transition_cancel(ctx);
@@ -75,6 +135,9 @@ export function playTransition(wasm, ctx, payload, scheduler = defaultScheduler)
         return;
       }
       resolve(false);
+    },
+    finish() {
+      finishNow();
     },
   };
 
@@ -88,9 +151,7 @@ export function playTransition(wasm, ctx, payload, scheduler = defaultScheduler)
     try {
       finished = wasm.transition_at(ctx, now - start);
     } catch (error) {
-      done = true;
-      active.delete(ctx);
-      reject(error);
+      fail(error);
       return;
     }
     if (finished) {
@@ -101,6 +162,15 @@ export function playTransition(wasm, ctx, payload, scheduler = defaultScheduler)
   };
 
   active.set(ctx, controller);
+  if (timeoutMs !== undefined) {
+    const onTimeout = () => {
+      timeoutHandle = null;
+      finishNow();
+    };
+    timeoutHandle = hasSchedulerTimeout
+      ? scheduler.timeout(onTimeout, timeoutMs)
+      : setTimeout(onTimeout, timeoutMs);
+  }
   handle = scheduler.request(step);
   return controller;
 }

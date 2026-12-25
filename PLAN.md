@@ -19,7 +19,7 @@ transition timer wrapper, `0025` persistent linkage slot text, `0026` transition
 baselines, `0027` transition from delta, `0028` time-string interpolation, `0029` acc direct
 JSON bridge, `0030` inferred transition baselines, `0031` geometry path morphing, `0032`
 cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm build step,
-`0035` wasm morph transition binding.
+`0035` wasm morph transition binding, `0036` JS timeout/force-finish.
 
 ## 0. The name
 
@@ -349,6 +349,9 @@ The core works on typed Rust values; serialization lives outside the core.
   `ActiveTransition` driving both kinds through `transition_at`/`transition_cancel`,
   `playTransition` selects morph by `morph === true` and strips the marker; parity `#host5`
   (15 checks, 90 total) — ADR 0035.
+- **M30** — JS timer wrapper timeout/force-finish: `playTransition` optional `options.timeout_ms`
+  (scheduler timeout pair or global fallback) and controller `finish()`, applying to row, delta
+  and morph payloads; parity `#host5` checks (102 total) — ADR 0036.
 
 ## 9. Open questions
 

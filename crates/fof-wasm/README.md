@@ -29,9 +29,14 @@ JS helper (`js/transition.js`):
 
 ```js
 import { playTransition } from "./js/transition.js";
-const { promise, cancel } = playTransition(wasm, ctx, payload);
+const { promise, cancel, finish } = playTransition(wasm, ctx, payload, scheduler?, options?);
 await promise; // true when finished, false when cancelled
 ```
+
+- `options.timeout_ms` (optional finite non-negative number) forces the transition to its
+  target frame after that wall-clock time even when frames stall; `finish()` force-finishes it
+  immediately. Both clear pending frames/timers and resolve `true`; the default scheduler uses
+  `setTimeout`/`clearTimeout` (or an injected scheduler can provide `timeout`/`clearTimeout`).
 
 - `data`: `{ spec, data?, state? }` — FoF spec JSON, optional data table (defaults to the spec's
   inline rows), optional reader state.
@@ -74,7 +79,9 @@ await promise; // true when finished, false when cancelled
   `{ request, cancel }` scheduler) and returns `{ promise, cancel }`; the promise resolves `true`
   on completion and `false` on cancellation. Payloads containing a `delta` key start through
   `transition_delta`; payloads with `morph: true` start through `morph_transition_start` (the
-  helper strips the marker); otherwise `transition_start`.
+  helper strips the marker); otherwise `transition_start`. The optional fifth argument accepts
+  `{ timeout_ms }` and the returned controller adds `finish()`; both force the target frame via
+  `transition_at(ctx, duration_ms)` and resolve `true` (M30, ADR 0036).
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; modifier keys (shift/ctrl/meta) set the
   multi-select `extend` flag. Events go up as `host.send(event, payload)` with `event` one of

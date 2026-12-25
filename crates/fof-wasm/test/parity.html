@@ -248,14 +248,30 @@ async function run() {
   // JS timer wrapper: fake scheduler drives elapsed timestamps deterministically.
   const makeScheduler = () => {
     let pending = null;
+    let pendingTimeout = null;
     let next = 1;
+    let nextTimeout = 1;
     return {
       scheduler: {
         request(callback) { pending = callback; return next++; },
         cancel() { pending = null; },
+        timeout(callback, ms) {
+          const id = nextTimeout++;
+          pendingTimeout = { id, callback, ms };
+          return id;
+        },
+        clearTimeout(handle) {
+          if (pendingTimeout && pendingTimeout.id === handle) pendingTimeout = null;
+        },
       },
       hasPending() { return pending !== null; },
       flush(now) { const callback = pending; pending = null; if (callback) callback(now); },
+      hasPendingTimeout() { return pendingTimeout !== null; },
+      flushTimeout() {
+        const entry = pendingTimeout;
+        pendingTimeout = null;
+        if (entry) entry.callback();
+      },
     };
   };
 
@@ -390,6 +406,49 @@ async function run() {
   check("timer morph finishes", (await playMorph.promise) === true);
   check("timer morph target bar", near(readPixel(el5, 300, 40), [30, 80, 200, 255]), readPixel(el5, 300, 40));
   check("morph emits no events", hooks5.events.length === 0, hooks5.events);
+
+  // Timeout / force-finish: timeout fires without a further frame and commits the target.
+  const h6 = makeScheduler();
+  const playTimeout = playTransition(
+    wasm, id5, { morph: true, spec: morphPoint, duration_ms: 1000 }, h6.scheduler, { timeout_ms: 300 },
+  );
+  check("timer schedules timeout", h6.hasPendingTimeout());
+  h6.flush(0);
+  check("timeout start keeps committed bar", near(readPixel(el5, 300, 40), [30, 80, 200, 255]), readPixel(el5, 300, 40));
+  h6.flushTimeout();
+  check("timeout resolves true", (await playTimeout.promise) === true);
+  check("timeout commits point", near(readPixel(el5, 300, 40), [255, 255, 255, 255]), readPixel(el5, 300, 40));
+  check("timeout clears frame and timer", !h6.hasPending() && !h6.hasPendingTimeout());
+
+  // Manual finish jumps to the target frame and clears the scheduled timeout.
+  const h7 = makeScheduler();
+  const playFinish = playTransition(
+    wasm, id5, { morph: true, spec: morphBar, duration_ms: 1000 }, h7.scheduler, { timeout_ms: 500 },
+  );
+  h7.flush(0);
+  playFinish.finish();
+  check("manual finish resolves true", (await playFinish.promise) === true);
+  check("manual finish commits bar", near(readPixel(el5, 300, 40), [30, 80, 200, 255]), readPixel(el5, 300, 40));
+  check("manual finish clears timeout", !h7.hasPendingTimeout());
+
+  // Cancel clears the timeout and restores the committed bar.
+  const h8 = makeScheduler();
+  const playCancelTimeout = playTransition(
+    wasm, id5, { morph: true, spec: morphPoint, duration_ms: 1000 }, h8.scheduler, { timeout_ms: 500 },
+  );
+  h8.flush(0);
+  playCancelTimeout.cancel();
+  check("cancel clears timeout", !h8.hasPendingTimeout());
+  check("cancel with timeout resolves false", (await playCancelTimeout.promise) === false);
+  check("cancel with timeout keeps committed bar", near(readPixel(el5, 300, 40), [30, 80, 200, 255]), readPixel(el5, 300, 40));
+
+  let badTimeout = false;
+  try {
+    playTransition(wasm, id5, { spec: morphBar, duration_ms: 0 }, h8.scheduler, { timeout_ms: -1 });
+  } catch (error) {
+    badTimeout = error instanceof RangeError;
+  }
+  check("invalid timeout_ms rejected", badTimeout);
   wasm.unmount(id5);
 
   const rect = el2.getBoundingClientRect();
