@@ -103,5 +103,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M50 landed: static legend painting (`Scene::legend_elements`, `to_svg_with_legend`, `to_png_with_legend`, wasm `svg_legend`/`png_legend`; parity 156 checks) (ADR 0056).
 - M51 landed: `limit` data transform (`Transform::Limit { count }` keeps first rows after sort/filter; validation code `invalid_limit_count`; parity 158 checks) (ADR 0057).
 - M52 landed: `rank` data transform (`Transform::Rank { field, order, group_by, as }` per-group ordinal ranks; validation codes; parity 160 checks) (ADR 0058).
+- M53 landed: scaled PNG export (`Element::scaled`, `to_png_scaled`, `to_png_with_legend_scaled`, wasm `png_scaled`/`png_legend_scaled`; parity 163 checks) (ADR 0059).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

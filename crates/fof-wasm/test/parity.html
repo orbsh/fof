@@ -733,6 +733,29 @@ async function run() {
   let badLegendPngExport = false;
   try { wasm.png_legend(999999, decodeBase64(PNG_TEST_FONT_B64), 0, 0, true); } catch (error) { badLegendPngExport = String(error).includes("unknown context"); }
   check("legend exports reject unknown context", badLegendExport && badLegendPngExport);
+  const scaledPng = wasm.png_scaled(legendId, decodeBase64(PNG_TEST_FONT_B64), 2);
+  const scaledWidth = (scaledPng[16] << 24) | (scaledPng[17] << 16) | (scaledPng[18] << 8) | scaledPng[19];
+  const scaledHeight = (scaledPng[20] << 24) | (scaledPng[21] << 16) | (scaledPng[22] << 8) | scaledPng[23];
+  check(
+    "png scaled export doubles dimensions",
+    scaledPng instanceof Uint8Array && scaledPng[0] === 0x89 && scaledPng[1] === 0x50
+      && scaledWidth === 800 && scaledHeight === 600 && scaledPng.length > legendPlainPng.length,
+    { bytes: scaledPng.length, plain: legendPlainPng.length, width: scaledWidth, height: scaledHeight },
+  );
+  const scaledLegendPng = wasm.png_legend_scaled(legendId, decodeBase64(PNG_TEST_FONT_B64), 10, 10, true, 2);
+  const scaledLegendWidth = (scaledLegendPng[16] << 24) | (scaledLegendPng[17] << 16) | (scaledLegendPng[18] << 8) | scaledLegendPng[19];
+  const scaledLegendHeight = (scaledLegendPng[20] << 24) | (scaledLegendPng[21] << 16) | (scaledLegendPng[22] << 8) | scaledLegendPng[23];
+  check(
+    "png legend scaled export includes legend",
+    scaledLegendPng instanceof Uint8Array && scaledLegendWidth === 800 && scaledLegendHeight === 600
+      && scaledLegendPng.length > scaledPng.length,
+    { bytes: scaledLegendPng.length, plain: scaledPng.length, width: scaledLegendWidth, height: scaledLegendHeight },
+  );
+  let badScale = false;
+  try { wasm.png_scaled(legendId, decodeBase64(PNG_TEST_FONT_B64), 0); } catch (error) { badScale = String(error).includes("export scale"); }
+  let badScaledContext = false;
+  try { wasm.png_legend_scaled(999999, decodeBase64(PNG_TEST_FONT_B64), 0, 0, true, 2); } catch (error) { badScaledContext = String(error).includes("unknown context"); }
+  check("scaled png rejects invalid scale and unknown context", badScale && badScaledContext);
   const legendClick2 = wasm.legend_click(legendId, legendCenter.x, legendCenter.y, 10, 10, true, 2);
   const legendSnap2 = wasm.scene_json(legendId);
   check(

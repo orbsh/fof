@@ -335,6 +335,57 @@ pub fn to_png(scene: &Scene, font_data: &[u8]) -> Result<Vec<u8>, PngError> {
     elements_to_png(scene.width, scene.height, &scene.elements, font_data)
 }
 
+/// Rasterize a scene to PNG bytes scaled by `scale` (view pixels multiplied; ADR 0059).
+/// `scale` must be finite and positive, and the scaled dimensions must be representable.
+pub fn to_png_scaled(scene: &Scene, font_data: &[u8], scale: f64) -> Result<Vec<u8>, PngError> {
+    let scale = sanitize_scale(scale)?;
+    let elements: Vec<Element> = scene
+        .elements
+        .iter()
+        .map(|element| element.scaled(scale))
+        .collect();
+    elements_to_png(
+        scene.width * scale,
+        scene.height * scale,
+        &elements,
+        font_data,
+    )
+}
+
+/// Rasterize a scene to PNG bytes with its series legend appended at `origin`, scaled by `scale`
+/// (see [`Scene::legend_elements`], ADR 0056/0059).
+pub fn to_png_with_legend_scaled(
+    scene: &Scene,
+    style: &Style,
+    font_data: &[u8],
+    origin: (f64, f64),
+    orientation: LegendOrientation,
+    scale: f64,
+) -> Result<Vec<u8>, PngError> {
+    let scale = sanitize_scale(scale)?;
+    let mut elements = scene.elements.clone();
+    elements.extend(scene.legend_elements(style, origin, orientation));
+    let elements: Vec<Element> = elements
+        .iter()
+        .map(|element| element.scaled(scale))
+        .collect();
+    elements_to_png(
+        scene.width * scale,
+        scene.height * scale,
+        &elements,
+        font_data,
+    )
+}
+
+fn sanitize_scale(scale: f64) -> Result<f64, PngError> {
+    if !scale.is_finite() || scale <= 0.0 {
+        return Err(PngError::InvalidSize(format!(
+            "export scale {scale} must be a positive finite number"
+        )));
+    }
+    Ok(scale)
+}
+
 /// Rasterize a scene to PNG bytes with its series legend appended at `origin` (see
 /// [`Scene::legend_elements`], ADR 0056).
 pub fn to_png_with_legend(

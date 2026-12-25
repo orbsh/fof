@@ -1200,6 +1200,50 @@ pub fn png(id: u32, font_data: &[u8]) -> Result<js_sys::Uint8Array, JsValue> {
     }
 }
 
+/// Rasterize the current scene to PNG bytes scaled by `scale` (view pixels multiplied).
+/// Mirrors core `to_png_scaled` (ADR 0059); invalid scale, invalid font or unknown context
+/// rejects.
+#[wasm_bindgen]
+pub fn png_scaled(id: u32, font_data: &[u8], scale: f64) -> Result<js_sys::Uint8Array, JsValue> {
+    match with_context(id, |context| {
+        fof::to_png_scaled(&context.scene, font_data, scale).map_err(|error| error.to_string())
+    }) {
+        Some(Ok(bytes)) => Ok(js_sys::Uint8Array::from(bytes.as_slice())),
+        Some(Err(message)) => Err(err(format!("fof: {message}"))),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Rasterize the current scene to PNG bytes with its series legend appended at
+/// `(origin_x, origin_y)` and scaled by `scale`. Mirrors core `to_png_with_legend_scaled`
+/// (ADR 0059); invalid scale, invalid font or unknown context rejects.
+#[wasm_bindgen]
+pub fn png_legend_scaled(
+    id: u32,
+    font_data: &[u8],
+    origin_x: f64,
+    origin_y: f64,
+    horizontal: bool,
+    scale: f64,
+) -> Result<js_sys::Uint8Array, JsValue> {
+    let orientation = orientation_from_horizontal(horizontal);
+    match with_context(id, |context| {
+        fof::to_png_with_legend_scaled(
+            &context.scene,
+            &context.doc.style,
+            font_data,
+            (origin_x, origin_y),
+            orientation,
+            scale,
+        )
+        .map_err(|error| error.to_string())
+    }) {
+        Some(Ok(bytes)) => Ok(js_sys::Uint8Array::from(bytes.as_slice())),
+        Some(Err(message)) => Err(err(format!("fof: {message}"))),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Rasterize the current scene to PNG bytes with its series legend appended at
 /// `(origin_x, origin_y)` using caller-supplied font bytes. Mirrors core `to_png_with_legend`
 /// (ADR 0056); invalid font or unknown context rejects.

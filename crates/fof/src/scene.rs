@@ -164,6 +164,85 @@ pub enum Element {
 }
 
 impl Element {
+    /// Return a copy of this paint element with every coordinate, length, stroke width and text
+    /// size multiplied by `factor` (ADR 0059). Colours and text content are unchanged.
+    pub fn scaled(&self, factor: f64) -> Element {
+        match self {
+            Element::Rect {
+                x,
+                y,
+                width,
+                height,
+                fill,
+                stroke,
+                stroke_width,
+            } => Element::Rect {
+                x: x * factor,
+                y: y * factor,
+                width: width * factor,
+                height: height * factor,
+                fill: *fill,
+                stroke: *stroke,
+                stroke_width: stroke_width * factor,
+            },
+            Element::Line {
+                x1,
+                y1,
+                x2,
+                y2,
+                stroke,
+                stroke_width,
+            } => Element::Line {
+                x1: x1 * factor,
+                y1: y1 * factor,
+                x2: x2 * factor,
+                y2: y2 * factor,
+                stroke: *stroke,
+                stroke_width: stroke_width * factor,
+            },
+            Element::Polyline {
+                points,
+                stroke,
+                stroke_width,
+            } => Element::Polyline {
+                points: points
+                    .iter()
+                    .map(|(x, y)| (x * factor, y * factor))
+                    .collect(),
+                stroke: *stroke,
+                stroke_width: stroke_width * factor,
+            },
+            Element::Polygon { points, fill } => Element::Polygon {
+                points: points
+                    .iter()
+                    .map(|(x, y)| (x * factor, y * factor))
+                    .collect(),
+                fill: *fill,
+            },
+            Element::Circle { cx, cy, r, fill } => Element::Circle {
+                cx: cx * factor,
+                cy: cy * factor,
+                r: r * factor,
+                fill: *fill,
+            },
+            Element::Text {
+                x,
+                y,
+                text,
+                anchor,
+                size,
+                fill,
+            } => Element::Text {
+                x: x * factor,
+                y: y * factor,
+                text: text.clone(),
+                anchor: *anchor,
+                size: size * factor,
+                fill: *fill,
+            },
+        }
+    }
+
     fn as_geometry(&self) -> Geometry {
         match self {
             Element::Rect {
