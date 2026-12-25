@@ -42,4 +42,5 @@ time-parseable strings interpolate in their own right.
   refusal of non-time/non-numeric mismatches and entering-row behaviour (118 native tests total);
   the wasm parity suite is unchanged (75 checks) because no wasm surface changed.
 - Automatic baseline inference from geometry, geometry path morphing across different mark
-  structures, the acc direct text bridge and the fluxen wasm build step remain open.
+  structures and the fluxen wasm build step remain open; the acc direct JSON bridge landed in M23
+  (ADR 0029).

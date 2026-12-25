@@ -16,7 +16,8 @@ sequential palette token and polar label collision handling, `0018` row-driven t
 `0019` cross-chart linkage local slot, `0020` transition entering/exiting rows, `0021` wasm
 linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tuples, `0024` JS
 transition timer wrapper, `0025` persistent linkage slot text, `0026` transition field
-baselines, `0027` transition from delta, `0028` time-string interpolation.
+baselines, `0027` transition from delta, `0028` time-string interpolation, `0029` acc direct
+JSON bridge.
 
 ## 0. The name
 
@@ -318,6 +319,11 @@ The core works on typed Rust values; serialization lives outside the core.
   in UTC milliseconds and emit canonical `...T..:..:..Z` mid-frames, endpoints exact, offsets
   normalised, other non-numeric mismatches still refused — ADR 0028. Still open: automatic
   baseline inference, geometry path morphing, acc direct text bridge, fluxen wasm build step.
+- **M23** — acc direct JSON text bridge: `acc_typed_from_descriptor`, `acc_typed_spec`,
+  `acc_typed_state_spec` under `acc-carrier`; struct/scalar/list/map/optional mapping, enums
+  and tuples as `Variant`, depth/field-count fallbacks; `tests/m23.rs` round trips through
+  acc's direct JSON converters — ADR 0029. Still open: automatic baseline inference, geometry
+  path morphing, fluxen wasm build step.
 
 ## 9. Open questions
 

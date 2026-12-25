@@ -77,12 +77,131 @@ mod acc_carrier {
     pub fn decode_color(bytes: &[u8]) -> Result<Color, CarrierError> {
         decode(bytes)
     }
+
+    fn strip_generic<'a>(ty: &'a str, name: &str) -> Option<&'a str> {
+        let rest = ty.strip_prefix(name)?.trim_start();
+        let rest = rest.strip_prefix('<')?.strip_suffix('>')?;
+        Some(rest.trim())
+    }
+
+    fn split_top_level(ty: &str) -> Vec<&str> {
+        let mut parts = Vec::new();
+        let mut depth = 0usize;
+        let mut start = 0usize;
+        for (index, ch) in ty.char_indices() {
+            match ch {
+                '<' | '(' | '[' => depth += 1,
+                '>' | ')' | ']' => depth = depth.saturating_sub(1),
+                ',' if depth == 0 => {
+                    parts.push(ty[start..index].trim());
+                    start = index + 1;
+                }
+                _ => {}
+            }
+        }
+        if start <= ty.len() {
+            parts.push(ty[start..].trim());
+        }
+        parts
+    }
+
+    fn convert_ty(
+        ty: &str,
+        child: Option<fn() -> &'static acc::TypeDesc>,
+        depth: usize,
+    ) -> acc::Spec {
+        if depth > 64 {
+            return acc::Spec::Variant;
+        }
+        let ty = ty.trim();
+        if let Some(inner) = strip_generic(ty, "Option") {
+            return convert_ty(inner, child, depth + 1);
+        }
+        if let Some(inner) = strip_generic(ty, "Box") {
+            return convert_ty(inner, child, depth + 1);
+        }
+        if let Some(inner) = strip_generic(ty, "Vec") {
+            return acc::Spec::List(Box::new(convert_ty(inner, child, depth + 1)));
+        }
+        if let Some(inner) = strip_generic(ty, "BTreeMap").or_else(|| strip_generic(ty, "HashMap"))
+        {
+            let parts = split_top_level(inner);
+            if parts.len() == 2 && matches!(parts[0], "String" | "str") {
+                return acc::Spec::Map(Box::new(convert_ty(parts[1], child, depth + 1)));
+            }
+            return acc::Spec::Variant;
+        }
+        if ty.starts_with('[') && ty.ends_with(']') {
+            let inner = &ty[1..ty.len() - 1];
+            if let Some((element, _length)) = inner.rsplit_once(';') {
+                return acc::Spec::List(Box::new(convert_ty(element, child, depth + 1)));
+            }
+        }
+        if ty.starts_with('(') || ty.starts_with('&') {
+            return acc::Spec::Variant;
+        }
+        match ty {
+            "String" | "str" => acc::Spec::Str,
+            "bool" => acc::Spec::Bool,
+            "u8" => acc::Spec::U8,
+            "u16" => acc::Spec::U16,
+            "u32" => acc::Spec::U32,
+            "u64" | "usize" => acc::Spec::U64,
+            "i8" => acc::Spec::I8,
+            "i16" => acc::Spec::I16,
+            "i32" => acc::Spec::I32,
+            "i64" | "isize" => acc::Spec::I64,
+            "f32" => acc::Spec::F32,
+            "f64" => acc::Spec::F64,
+            "Value" | "Number" => acc::Spec::Variant,
+            _ => match child {
+                Some(child) => convert_desc(child(), depth + 1),
+                None => acc::Spec::Variant,
+            },
+        }
+    }
+
+    fn convert_desc(desc: &acc::TypeDesc, depth: usize) -> acc::Spec {
+        if desc.is_enum || desc.fields.is_empty() {
+            return acc::Spec::Variant;
+        }
+        let mut fields = Vec::with_capacity(desc.fields.len());
+        for field in desc.fields {
+            fields.push(acc::Field {
+                name: field.name.to_string(),
+                ty: convert_ty(field.ty, field.child, depth + 1),
+                optional: field.optional,
+            });
+        }
+        if fields.len() > 64 {
+            return acc::Spec::Variant;
+        }
+        acc::Spec::structure(fields)
+    }
+
+    /// Bridge a Fluxen descriptor (`acc::TypeDesc`) to `acc::typed::Spec` for use with acc's
+    /// direct JSON text converters. Enums, tuples and open value fields map to `variant` because
+    /// `acc::typed::Spec` has no enum/tuple schema kinds; recursive types are cut at depth 64.
+    pub fn acc_typed_from_descriptor(desc: &acc::TypeDesc) -> acc::Spec {
+        convert_desc(desc, 0)
+    }
+
+    /// `acc::typed::Spec` for FoF's closed `Spec` grammar, derived from its `AccWire` descriptor.
+    pub fn acc_typed_spec() -> acc::Spec {
+        acc_typed_from_descriptor(<Spec as acc::Schema>::desc())
+    }
+
+    /// `acc::typed::Spec` for FoF's closed `ReaderState` grammar.
+    pub fn acc_typed_state_spec() -> acc::Spec {
+        acc_typed_from_descriptor(<ReaderState as acc::Schema>::desc())
+    }
 }
 
 #[cfg(feature = "acc-carrier")]
 pub use acc_carrier::{
-    decode_color, decode_data, decode_delta, decode_spec, decode_state, encode_color, encode_data,
-    encode_delta, encode_spec, encode_state,
+    acc_typed_from_descriptor, acc_typed_spec, acc_typed_state_spec, decode_color, decode_data,
+    decode_delta, decode_spec, decode_state, encode_color, encode_data, encode_delta, encode_spec,
+    encode_state,
 };
 
 #[cfg(feature = "json")]

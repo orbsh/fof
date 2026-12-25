@@ -23,9 +23,10 @@ as composition of figures rather than a grammar feature.
   feature; the core crate and the acc carrier stay `serde_json`-free. Row fields are `acc::Value`
   and serialize through acc's optional serde bridge.
 - acc's direct JSON text converter (`encode_json_with_spec` / `decode_json_with_spec`) consumes
-  `acc::typed::Spec`; FoF's closed grammar is described by the `AccWire` descriptor, and a
-  descriptor→typed-spec bridge is not implemented in acc yet. JSON text therefore currently
-  serializes the typed values directly; the acc binary frame remains the canonical wire.
+  `acc::typed::Spec`; the bridge from FoF's `AccWire` descriptor landed in M23 (ADR 0029:
+  `acc_typed_from_descriptor` / `acc_typed_spec` / `acc_typed_state_spec`; enums, tuples and
+  open values map to `variant`). JSON text still serializes the typed values directly with
+  `serde_json`; the acc binary frame remains the canonical wire.
 
 ### Non-cartesian coordinates
 
