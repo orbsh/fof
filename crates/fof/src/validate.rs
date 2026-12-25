@@ -113,6 +113,7 @@ pub enum Code {
     EmptyWindowOutput,
     DuplicateWindowOutput,
     WindowRequiresNumeric,
+    DuplicateWindowGroupField,
     EmptyCumsumOutput,
     DuplicateCumsumOutput,
     CumsumRequiresNumeric,
@@ -202,6 +203,7 @@ impl Code {
             Code::EmptyWindowOutput => "empty_window_output",
             Code::DuplicateWindowOutput => "duplicate_window_output",
             Code::WindowRequiresNumeric => "window_requires_numeric",
+            Code::DuplicateWindowGroupField => "duplicate_window_group_field",
             Code::EmptyCumsumOutput => "empty_cumsum_output",
             Code::DuplicateCumsumOutput => "duplicate_cumsum_output",
             Code::CumsumRequiresNumeric => "cumsum_requires_numeric",
@@ -919,7 +921,21 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                 op,
                 output,
                 align: _,
+                group_by,
             } => {
+                let mut seen_group: std::collections::BTreeSet<&str> =
+                    std::collections::BTreeSet::new();
+                for (group_index, group_field) in group_by.iter().enumerate() {
+                    let path = base.clone().field("group_by").index(group_index);
+                    require_field(ck, &schema, group_field, path.clone());
+                    if !seen_group.insert(group_field.as_str()) {
+                        ck.error(
+                            path,
+                            Code::DuplicateWindowGroupField,
+                            format!("group_by field {group_field:?} appears more than once"),
+                        );
+                    }
+                }
                 let input = require_field(ck, &schema, field, base.clone().field("field"));
                 if !matches!(op, AggregateKind::CountDistinct)
                     && let Some(profile) = input

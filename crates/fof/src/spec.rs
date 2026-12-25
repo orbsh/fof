@@ -188,6 +188,9 @@ pub enum Transform {
         /// Window placement relative to the current row (default `trailing`, ADR 0069).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         align: Option<WindowAlign>,
+        /// Extra partition fields combined with the declared `series` field (ADR 0089).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
     },
     /// Running sum within each series in row order (ADR 0049).
     Cumsum {

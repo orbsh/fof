@@ -133,5 +133,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M80 landed: `product` aggregate/window op (`AggregateKind::Product`, multiplicative reduction; parity 222 checks) (ADR 0086).
 - M81 landed: `cummax`/`cummin` running extrema transforms (`Transform::Cummax`/`Cummin`, per-series; parity 224 checks) (ADR 0087).
 - M82 landed: `cumprod` running product transform (`Transform::Cumprod`, per-series; parity 226 checks) (ADR 0088).
+- M83 landed: window `group_by` partitions (optional group_by fields combined with series; parity 228 checks) (ADR 0089).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

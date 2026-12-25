@@ -510,6 +510,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                 op,
                 output,
                 align,
+                group_by,
             } => {
                 if !size.is_finite() || *size < 1.0 || size.fract() != 0.0 {
                     return Err(render_error(
@@ -517,16 +518,21 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         "window size must be a positive integer",
                     ));
                 }
-                let mut groups: Vec<(Option<String>, Vec<usize>)> = Vec::new();
+                let mut groups: Vec<(Vec<String>, Vec<usize>)> = Vec::new();
                 for (index, row) in rows.iter().enumerate() {
-                    let key = match spec.series.as_ref() {
-                        Some(series) => {
-                            let datum =
-                                datum_for(row, &series.field, &base.clone().field("series"))?;
-                            Some(datum.label())
-                        }
-                        None => None,
-                    };
+                    let mut key: Vec<String> = Vec::new();
+                    if let Some(series) = spec.series.as_ref() {
+                        let datum = datum_for(row, &series.field, &base.clone().field("series"))?;
+                        key.push(datum.label());
+                    }
+                    for (group_index, group_field) in group_by.iter().enumerate() {
+                        let datum = datum_for(
+                            row,
+                            group_field,
+                            &base.clone().field("group_by").index(group_index),
+                        )?;
+                        key.push(datum.label());
+                    }
                     if let Some((_, indices)) =
                         groups.iter_mut().find(|(existing, _)| existing == &key)
                     {
