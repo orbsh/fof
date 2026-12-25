@@ -115,6 +115,7 @@ pub enum Code {
     WindowRequiresNumeric,
     DuplicateWindowGroupField,
     DuplicateCumulativeGroupField,
+    DuplicateGroupByField,
     EmptyCumsumOutput,
     DuplicateCumsumOutput,
     CumsumRequiresNumeric,
@@ -206,6 +207,7 @@ impl Code {
             Code::WindowRequiresNumeric => "window_requires_numeric",
             Code::DuplicateWindowGroupField => "duplicate_window_group_field",
             Code::DuplicateCumulativeGroupField => "duplicate_cumulative_group_field",
+            Code::DuplicateGroupByField => "duplicate_group_by_field",
             Code::EmptyCumsumOutput => "empty_cumsum_output",
             Code::DuplicateCumsumOutput => "duplicate_cumsum_output",
             Code::CumsumRequiresNumeric => "cumsum_requires_numeric",
@@ -1150,7 +1152,12 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                     schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
-            Transform::Diff { field, output } => {
+            Transform::Diff {
+                field,
+                output,
+                group_by,
+            } => {
+                validate_group_fields(ck, &schema, group_by, &base, Code::DuplicateGroupByField);
                 let input = require_field(ck, &schema, field, base.clone().field("field"));
                 if let Some(profile) = input
                     && !profile.numeric_all()
@@ -1375,7 +1382,9 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                 field,
                 output,
                 offset,
+                group_by,
             } => {
+                validate_group_fields(ck, &schema, group_by, &base, Code::DuplicateGroupByField);
                 let input = require_field(ck, &schema, field, base.clone().field("field"));
                 if let Some(profile) = input
                     && !profile.numeric_all()

@@ -882,25 +882,12 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
-            Transform::Diff { field, output } => {
-                let mut groups: Vec<(Option<String>, Vec<usize>)> = Vec::new();
-                for (index, row) in rows.iter().enumerate() {
-                    let key = match spec.series.as_ref() {
-                        Some(series) => {
-                            let datum =
-                                datum_for(row, &series.field, &base.clone().field("series"))?;
-                            Some(datum.label())
-                        }
-                        None => None,
-                    };
-                    if let Some((_, indices)) =
-                        groups.iter_mut().find(|(existing, _)| existing == &key)
-                    {
-                        indices.push(index);
-                    } else {
-                        groups.push((key, vec![index]));
-                    }
-                }
+            Transform::Diff {
+                field,
+                output,
+                group_by,
+            } => {
+                let groups = partition_indices(spec, &rows, &base, group_by)?;
                 let mut updates: Vec<(usize, f64)> = Vec::new();
                 for (_, indices) in &groups {
                     let mut previous: Option<f64> = None;
@@ -1052,6 +1039,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                 field,
                 offset,
                 output,
+                group_by,
             } => {
                 if !offset.is_finite() || *offset < 1.0 || offset.fract() != 0.0 {
                     return Err(render_error(
@@ -1060,24 +1048,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                     ));
                 }
                 let offset = *offset as usize;
-                let mut groups: Vec<(Option<String>, Vec<usize>)> = Vec::new();
-                for (index, row) in rows.iter().enumerate() {
-                    let key = match spec.series.as_ref() {
-                        Some(series) => {
-                            let datum =
-                                datum_for(row, &series.field, &base.clone().field("series"))?;
-                            Some(datum.label())
-                        }
-                        None => None,
-                    };
-                    if let Some((_, indices)) =
-                        groups.iter_mut().find(|(existing, _)| existing == &key)
-                    {
-                        indices.push(index);
-                    } else {
-                        groups.push((key, vec![index]));
-                    }
-                }
+                let groups = partition_indices(spec, &rows, &base, group_by)?;
                 let mut updates: Vec<(usize, f64)> = Vec::new();
                 for (_, indices) in &groups {
                     let mut values: Vec<f64> = Vec::with_capacity(indices.len());

@@ -136,5 +136,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M83 landed: window `group_by` partitions (optional group_by fields combined with series; parity 228 checks) (ADR 0089).
 - M84 landed: cumulative `group_by` partitions (cumsum/cumprod/cummax/cummin share partition and validation helpers; parity 230 checks) (ADR 0090).
 - M85 landed: accessible table Markdown export (`AccessibleTable::to_markdown`/`Scene::to_markdown` and wasm `markdown(ctx)`; parity 232 checks) (ADR 0091).
+- M86 landed: diff/lag explicit `group_by` partitions (optional group_by combined with series; parity 234 checks) (ADR 0092).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

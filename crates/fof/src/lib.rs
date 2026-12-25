@@ -52,7 +52,7 @@
 //! M80: product aggregate and window op (ADR 0086). M81: running extrema transforms (ADR 0087).
 //! M82: running product transform (ADR 0088). M83: window group_by partitions (ADR 0089).
 //! M84: cumulative group_by partitions (ADR 0090). M85: accessible table Markdown export
-//! (ADR 0091).
+//! (ADR 0091). M86: diff/lag group_by partitions (ADR 0092).
 
 #![cfg_attr(
     test,

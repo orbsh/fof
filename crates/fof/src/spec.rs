@@ -247,6 +247,9 @@ pub enum Transform {
         /// Output field name.
         #[serde(rename = "as")]
         output: String,
+        /// Extra partition fields combined with the declared `series` field (ADR 0092).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
     },
     /// Keep `count` rows in current order, optionally starting after `offset` rows (ADR 0057,
     /// offset M72 / ADR 0078).
@@ -283,6 +286,9 @@ pub enum Transform {
         /// Output field name.
         #[serde(rename = "as")]
         output: String,
+        /// Extra partition fields combined with the declared `series` field (ADR 0092).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
     },
     /// Rename a field in place, preserving row ids and values (ADR 0068).
     Rename {

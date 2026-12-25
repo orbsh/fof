@@ -2133,6 +2133,57 @@ async function run() {
   );
   wasm.unmount(markdownEscapedId);
 
+  const sequenceRows = [
+    { id: "a", fields: { month: "Jan", region: "east", sales: 10 } },
+    { id: "b", fields: { month: "Jan", region: "west", sales: 100 } },
+    { id: "c", fields: { month: "Feb", region: "east", sales: 20 } },
+    { id: "d", fields: { month: "Feb", region: "west", sales: 200 } },
+    { id: "e", fields: { month: "Mar", region: "east", sales: 30 } },
+    { id: "f", fields: { month: "Mar", region: "west", sales: 300 } },
+  ];
+  const diffGroupSpec = {
+    coordinate: "cartesian",
+    data: { rows: sequenceRows },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "delta", scale: "linear" },
+    },
+    transforms: [{ type: "diff", field: "sales", as: "delta", group_by: ["region"] }],
+  };
+  const diffGroupId = wasm.mount(el6, { spec: diffGroupSpec }, hooks6, { style, margin });
+  const diffGroupSnap = wasm.scene_json(diffGroupId);
+  check(
+    "diff group_by snapshot",
+    diffGroupSnap.rows.map((row) => row.fields.delta).join(",")
+      === "0,0,10,100,10,100",
+    diffGroupSnap.rows,
+  );
+  wasm.unmount(diffGroupId);
+  const lagGroupSpec = {
+    ...diffGroupSpec,
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "previous", scale: "linear" },
+    },
+    transforms: [{
+      type: "lag",
+      field: "sales",
+      offset: 1,
+      as: "previous",
+      group_by: ["region"],
+    }],
+  };
+  const lagGroupId = wasm.mount(el6, { spec: lagGroupSpec }, hooks6, { style, margin });
+  const lagGroupSnap = wasm.scene_json(lagGroupId);
+  check(
+    "lag group_by snapshot",
+    lagGroupSnap.rows.map((row) => row.fields.previous).join(",")
+      === "0,0,10,100,20,200",
+    lagGroupSnap.rows,
+  );
+  wasm.unmount(lagGroupId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
