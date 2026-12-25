@@ -581,6 +581,45 @@ async function run() {
   );
   wasm.unmount(diffId);
 
+  const limitSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "B", sales: 30 } },
+      { id: "c", fields: { month: "C", sales: 20 } },
+      { id: "d", fields: { month: "D", sales: 40 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [
+      { type: "sort", keys: [{ field: "sales", order: "desc" }] },
+      { type: "limit", count: 2 },
+    ],
+  };
+  const limitId = wasm.mount(el6, { spec: limitSpec }, hooks6, { style, margin });
+  const limitSnap = wasm.scene_json(limitId);
+  check(
+    "limit transform snapshot",
+    limitSnap.rows.length === 2
+      && limitSnap.rows.map((row) => row.id).join(",") === "d,b"
+      && limitSnap.rows.map((row) => row.fields.sales).join(",") === "40,30"
+      && limitSnap.marks.length === 2 && limitSnap.readout.rows_in === 4,
+    { rows: limitSnap.rows, readout: limitSnap.readout },
+  );
+  const limitTable = wasm.accessible_table(limitId);
+  check(
+    "limit transform accessible table",
+    limitTable.columns.join(",") === "id,month,sales"
+      && limitTable.rows.length === 2
+      && limitTable.rows[0].join("|") === "d|D|40"
+      && limitTable.rows[1].join("|") === "b|B|30",
+    limitTable,
+  );
+  wasm.unmount(limitId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

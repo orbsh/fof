@@ -34,7 +34,8 @@
 //! (ADR 0048). M43: cumsum data transform (ADR 0049). M44: wasm schema export (ADR 0050). M45:
 //! wasm PNG export (ADR 0051). M46: wasm validation export (ADR 0052). M47: normalize data
 //! transform (ADR 0053). M48: diff data transform (ADR 0054). M49: accessible table interaction
-//! state (ADR 0055). M50: static legend painting (ADR 0056).
+//! state (ADR 0055). M50: static legend painting (ADR 0056). M51: limit data transform (ADR
+//! 0057).
 
 #![cfg_attr(
     test,

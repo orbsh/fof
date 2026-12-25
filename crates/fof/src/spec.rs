@@ -209,6 +209,10 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Keep the first `count` rows in current order (ADR 0057).
+    Limit {
+        count: usize,
+    },
 }
 
 /// A row predicate for `filter`.

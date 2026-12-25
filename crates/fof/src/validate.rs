@@ -122,6 +122,7 @@ pub enum Code {
     EmptyDiffOutput,
     DuplicateDiffOutput,
     DiffRequiresNumeric,
+    InvalidLimitCount,
 }
 
 impl Code {
@@ -177,6 +178,7 @@ impl Code {
             Code::EmptyDiffOutput => "empty_diff_output",
             Code::DuplicateDiffOutput => "duplicate_diff_output",
             Code::DiffRequiresNumeric => "diff_requires_numeric",
+            Code::InvalidLimitCount => "invalid_limit_count",
         }
     }
 }
@@ -940,6 +942,15 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                     );
                 } else {
                     schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
+            Transform::Limit { count } => {
+                if *count == 0 {
+                    ck.error(
+                        base.clone().field("count"),
+                        Code::InvalidLimitCount,
+                        "limit count must be at least 1",
+                    );
                 }
             }
         }

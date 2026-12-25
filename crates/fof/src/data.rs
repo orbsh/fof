@@ -633,6 +633,15 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
+            Transform::Limit { count } => {
+                if *count == 0 {
+                    return Err(render_error(
+                        base.clone().field("count"),
+                        "limit count must be at least 1",
+                    ));
+                }
+                rows.truncate(*count);
+            }
             Transform::Smooth { field } => {
                 let values: Vec<f64> = rows
                     .iter()

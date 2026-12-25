@@ -101,5 +101,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M48 landed: `diff` data transform (`Transform::Diff { field, as }` per-series previous-row difference; validation codes; parity 150 checks) (ADR 0054).
 - M49 landed: accessible table interaction state (`selected_row_ids`, `hovered_row_id`, `focused_row_id`, `hidden_series`; parity 153 checks) (ADR 0055).
 - M50 landed: static legend painting (`Scene::legend_elements`, `to_svg_with_legend`, `to_png_with_legend`, wasm `svg_legend`/`png_legend`; parity 156 checks) (ADR 0056).
+- M51 landed: `limit` data transform (`Transform::Limit { count }` keeps first rows after sort/filter; validation code `invalid_limit_count`; parity 158 checks) (ADR 0057).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.
