@@ -12,7 +12,8 @@
 //! interaction controls. M5 adds the browser carrier in `fof-wasm` (wasm + canvas 2D Addon
 //! module). M6: acc binary and JSON text carriers, theta/polar coordinates, smooth/dodge/stack
 //! polish, and small-multiples composition (ADR 0012). M7: log scales, continuous colour,
-//! shape channel, and per-series mark overrides (ADR 0013).
+//! shape channel, and per-series mark overrides (ADR 0013). M8: cartesian grid, polar axis/grid
+//! chrome and theta donut hole (ADR 0014).
 
 #![cfg_attr(
     test,
@@ -45,8 +46,8 @@ pub use scale::{
 };
 pub use scene::{
     AxisInfo, AxisTick, Color, Controls, Domain, Element, Geometry, LegendEntry, Margin,
-    MarkGeometry, Readout, ScaleInfo, Scene, SceneError, Shape, ShapeEntry, Style, TextAnchor,
-    TickInfo, View, build_scene, build_scene_with,
+    MarkGeometry, PolarAxes, PolarTick, Readout, ScaleInfo, Scene, SceneError, Shape, ShapeEntry,
+    Style, TextAnchor, TickInfo, View, build_scene, build_scene_with,
 };
 pub use spec::{
     AggregateKind, AggregateOp, Channel, CompareOp, Coordinate, Data, DataDelta, Encoding,

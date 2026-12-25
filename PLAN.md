@@ -10,7 +10,8 @@ implementation split, `0007` typed spec grammar, `0008` scales, scene graph and 
 deltas, reader state and canonical build, `0010` hit testing, interaction events and reader
 interaction state, `0011` wasm carrier, canvas 2D backend and fluxen Addon module, `0012` carriers,
 non-cartesian coordinates, layout polish and small multiples, `0013` log scales, continuous
-colour, shape channel and per-series mark overrides.
+colour, shape channel and per-series mark overrides, `0014` cartesian grid, polar axes and theta
+donut hole.
 
 ## 0. The name
 
@@ -236,6 +237,12 @@ The core works on typed Rust values; serialization lives outside the core.
   `Scene.shapes`, more than four refused), mixed per-series mark overrides with per-mark scale
   checks (stacking/non-cartesian combinations refused) — ADR 0013. Still open: time scales, the
   `rect`/`rule`/`text` mark vocabulary, explicit sequential colour palette token.
+- **M8** — axes and grid chrome: cartesian grid, polar axes/grid/labels, theta donut hole.
+  Done (2026-12-24): `Style.grid_color`/`grid_width` grid lines on cartesian ticks,
+  `Style.donut_hole` theta ring compression, polar outer ring + angular/radial ticks and labels
+  (with styled spokes/rings), exported `Scene.polar_axes` readout — ADR 0014. Still open: time
+  scales, `rect`/`rule`/`text` marks, explicit sequential palette token, polar label collision
+  handling, acc direct text bridge, cross-chart linkage, animation.
 
 ## 9. Open questions
 

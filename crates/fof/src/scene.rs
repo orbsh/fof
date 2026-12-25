@@ -62,11 +62,24 @@ pub struct Style {
     pub point_radius: f64,
     /// Point radius range when a `size` channel is declared.
     pub size_range: (f64, f64),
+    /// Optional grid line colour; `None` draws no grid.
+    #[serde(default)]
+    pub grid_color: Option<Color>,
+    /// Grid line width; required positive when `grid_color` is set.
+    #[serde(default = "default_grid_width")]
+    pub grid_width: f64,
+    /// Inner hole fraction (0..1) for theta bar rings; 0 means no hole.
+    #[serde(default)]
+    pub donut_hole: f64,
     pub background: Option<Color>,
     /// Colour used to repaint selected marks; `None` leaves them with their series colour.
     pub selection_color: Option<Color>,
     /// Colour used to repaint hovered marks (selection wins); `None` leaves them unchanged.
     pub hover_color: Option<Color>,
+}
+
+fn default_grid_width() -> f64 {
+    1.0
 }
 
 /// Outer margins of the plot rectangle. The caller supplies them (M2 does not measure label
@@ -177,6 +190,25 @@ pub struct AxisTick {
     pub tick: ((f64, f64), (f64, f64)),
     pub label_at: (f64, f64),
     pub anchor: TextAnchor,
+}
+
+/// One polar tick readout: label, numeric value (if linear), normalised position (0..1) and the
+/// anchor point on the ring or ray.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PolarTick {
+    pub label: String,
+    pub value: Option<f64>,
+    pub position: f64,
+    pub at: (f64, f64),
+}
+
+/// Polar axis readout: centre, radius and the angular/radial tick lists.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PolarAxes {
+    pub center: (f64, f64),
+    pub radius: f64,
+    pub angular: Vec<PolarTick>,
+    pub radial: Vec<PolarTick>,
 }
 
 /// One axis's geometry.
@@ -296,6 +328,8 @@ pub struct Scene {
     /// The shape mapping derived for a `shape` channel (empty when no shape channel is declared).
     pub shapes: Vec<ShapeEntry>,
     pub axes: Vec<AxisInfo>,
+    /// Polar axis/grid readout for theta and polar coordinates; `None` in cartesian.
+    pub polar_axes: Option<PolarAxes>,
     pub marks: Vec<MarkGeometry>,
     pub elements: Vec<Element>,
     pub controls: Controls,
@@ -984,6 +1018,172 @@ fn highlight(style: &Style, fill: Color, selected: bool, hovered: bool) -> Color
     } else {
         fill
     }
+}
+
+fn push_cartesian_grid(
+    plot: Plot,
+    x_ticks: &[TickInfo],
+    y_ticks: &[TickInfo],
+    style: &Style,
+    elements: &mut Vec<Element>,
+) {
+    let Some(color) = style.grid_color else {
+        return;
+    };
+    for tick in x_ticks {
+        if tick.position >= plot.left && tick.position <= plot.right {
+            elements.push(Element::Line {
+                x1: tick.position,
+                y1: plot.top,
+                x2: tick.position,
+                y2: plot.bottom,
+                stroke: color,
+                stroke_width: style.grid_width,
+            });
+        }
+    }
+    for tick in y_ticks {
+        if tick.position >= plot.top && tick.position <= plot.bottom {
+            elements.push(Element::Line {
+                x1: plot.left,
+                y1: tick.position,
+                x2: plot.right,
+                y2: tick.position,
+                stroke: color,
+                stroke_width: style.grid_width,
+            });
+        }
+    }
+}
+
+fn ring_points(cx: f64, cy: f64, radius: f64) -> Vec<(f64, f64)> {
+    let segments = 72;
+    let mut points = Vec::with_capacity(segments + 1);
+    for index in 0..=segments {
+        let angle = index as f64 / segments as f64 * std::f64::consts::TAU;
+        points.push((cx + angle.cos() * radius, cy + angle.sin() * radius));
+    }
+    points
+}
+
+fn build_polar_axes(
+    coordinate: Coordinate,
+    plot: Plot,
+    x_ticks: &[TickInfo],
+    y_ticks: &[TickInfo],
+    style: &Style,
+    elements: &mut Vec<Element>,
+) -> Option<PolarAxes> {
+    if coordinate == Coordinate::Cartesian {
+        return None;
+    }
+    let (cx, cy, radius) = polar_frame(plot);
+    if radius <= 0.0 {
+        return None;
+    }
+    let (angular_ticks, radial_ticks): (&[TickInfo], &[TickInfo]) = match coordinate {
+        Coordinate::Theta => (y_ticks, x_ticks),
+        Coordinate::Polar => (x_ticks, y_ticks),
+        Coordinate::Cartesian => return None,
+    };
+    elements.push(Element::Polyline {
+        points: ring_points(cx, cy, radius),
+        stroke: style.axis_color,
+        stroke_width: style.axis_width,
+    });
+    if let Some(color) = style.grid_color {
+        for tick in radial_ticks {
+            let fraction = tick.position.clamp(0.0, 1.0);
+            if fraction > 0.0 {
+                elements.push(Element::Polyline {
+                    points: ring_points(cx, cy, fraction * radius),
+                    stroke: color,
+                    stroke_width: style.grid_width,
+                });
+            }
+        }
+        for tick in angular_ticks {
+            let angle = polar_angle(tick.position.clamp(0.0, 1.0));
+            elements.push(Element::Line {
+                x1: cx,
+                y1: cy,
+                x2: cx + angle.cos() * radius,
+                y2: cy + angle.sin() * radius,
+                stroke: color,
+                stroke_width: style.grid_width,
+            });
+        }
+    }
+    let mut angular = Vec::new();
+    for tick in angular_ticks {
+        let angle = polar_angle(tick.position.clamp(0.0, 1.0));
+        let dir = (angle.cos(), angle.sin());
+        let at = (cx + dir.0 * radius, cy + dir.1 * radius);
+        let tick_end = (
+            cx + dir.0 * (radius + style.tick_length),
+            cy + dir.1 * (radius + style.tick_length),
+        );
+        let label_at = (
+            cx + dir.0 * (radius + style.tick_length + style.label_gap),
+            cy + dir.1 * (radius + style.tick_length + style.label_gap),
+        );
+        elements.push(Element::Line {
+            x1: at.0,
+            y1: at.1,
+            x2: tick_end.0,
+            y2: tick_end.1,
+            stroke: style.axis_color,
+            stroke_width: style.axis_width,
+        });
+        elements.push(Element::Text {
+            x: label_at.0,
+            y: label_at.1,
+            text: tick.label.clone(),
+            anchor: TextAnchor::Middle,
+            size: style.font_size,
+            fill: style.text_color,
+        });
+        angular.push(PolarTick {
+            label: tick.label.clone(),
+            value: tick.value,
+            position: tick.position,
+            at,
+        });
+    }
+    let mut radial = Vec::new();
+    for tick in radial_ticks {
+        let fraction = tick.position.clamp(0.0, 1.0);
+        let point = (cx + fraction * radius, cy);
+        let label_at = (point.0 + style.tick_length / 2.0 + style.label_gap, point.1);
+        elements.push(Element::Line {
+            x1: point.0,
+            y1: point.1 - style.tick_length / 2.0,
+            x2: point.0,
+            y2: point.1 + style.tick_length / 2.0,
+            stroke: style.axis_color,
+            stroke_width: style.axis_width,
+        });
+        elements.push(Element::Text {
+            x: label_at.0,
+            y: label_at.1,
+            text: tick.label.clone(),
+            anchor: TextAnchor::Start,
+            size: style.font_size,
+            fill: style.text_color,
+        });
+        radial.push(PolarTick {
+            label: tick.label.clone(),
+            value: tick.value,
+            position: tick.position,
+            at: point,
+        });
+    }
+    Some(PolarAxes {
+        center: (cx, cy),
+        radius,
+        angular,
+        radial,
+    })
 }
 
 struct RenderCtx<'a> {
@@ -1679,8 +1879,9 @@ fn render_theta_bar(
             &spec.encoding.x.field,
             &encoding_path("x").field("field"),
         )?;
-        let r_inner = a.min(b) * radius;
-        let r_outer = a.max(b) * radius;
+        let hole = style.donut_hole.clamp(0.0, 1.0);
+        let r_inner = (hole + a.min(b) * (1.0 - hole)) * radius;
+        let r_outer = (hole + a.max(b) * (1.0 - hole)) * radius;
         let (base, top) = match stack.and_then(|segments| segments.get(&row.id).copied()) {
             Some(segment) => segment,
             None => {
@@ -2531,6 +2732,18 @@ fn build_scene_with_impl(
         ));
     }
 
+    if style.grid_color.is_some() && (!style.grid_width.is_finite() || style.grid_width <= 0.0) {
+        return Err(render_error(
+            style_error("grid_width"),
+            "grid width must be finite and positive when a grid colour is set",
+        ));
+    }
+    if !style.donut_hole.is_finite() || !(0.0..=1.0).contains(&style.donut_hole) {
+        return Err(render_error(
+            style_error("donut_hole"),
+            "donut hole must be between 0 and 1",
+        ));
+    }
     if effective.encoding.shape.is_some()
         && (effective.mark != Mark::Point
             || mark_overrides.values().any(|mark| *mark != Mark::Point))
@@ -2764,16 +2977,8 @@ fn build_scene_with_impl(
         (x_scale, y_scale, None)
     };
 
-    let x_ticks = if cartesian {
-        x_scale.tick_infos()
-    } else {
-        Vec::new()
-    };
-    let y_ticks = if cartesian {
-        y_scale.tick_infos()
-    } else {
-        Vec::new()
-    };
+    let x_ticks = x_scale.tick_infos();
+    let y_ticks = y_scale.tick_infos();
 
     let color_scale = ColorScale::build(&effective, &all_rows, style)?;
     let mut shapes: BTreeMap<String, Shape> = BTreeMap::new();
@@ -2938,6 +3143,9 @@ fn build_scene_with_impl(
             stroke_width: 0.0,
         });
     }
+    if cartesian {
+        push_cartesian_grid(plot, &x_ticks, &y_ticks, style, &mut elements);
+    }
     let axes = if cartesian {
         vec![
             build_axis_x(plot, &x_ticks, style, &mut elements),
@@ -2945,6 +3153,18 @@ fn build_scene_with_impl(
         ]
     } else {
         Vec::new()
+    };
+    let polar_axes = if cartesian {
+        None
+    } else {
+        build_polar_axes(
+            effective.coordinate,
+            plot,
+            &x_ticks,
+            &y_ticks,
+            style,
+            &mut elements,
+        )
     };
 
     let mut marks = Vec::new();
@@ -3062,6 +3282,7 @@ fn build_scene_with_impl(
         series_field,
         coordinate: effective.coordinate,
         shapes: shape_entries,
+        polar_axes,
     })
 }
 
