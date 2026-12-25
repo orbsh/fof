@@ -2267,6 +2267,49 @@ async function run() {
   );
   wasm.unmount(likeMiddleId);
 
+  const smoothGroupSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", region: "east", sales: 10 } },
+      { id: "b", fields: { month: "Jan", region: "west", sales: 100 } },
+      { id: "c", fields: { month: "Feb", region: "east", sales: 20 } },
+      { id: "d", fields: { month: "Feb", region: "west", sales: 200 } },
+      { id: "e", fields: { month: "Mar", region: "east", sales: 30 } },
+      { id: "f", fields: { month: "Mar", region: "west", sales: 300 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "smooth", field: "sales", group_by: ["region"] }],
+  };
+  const smoothGroupId = wasm.mount(el6, { spec: smoothGroupSpec }, hooks6, { style, margin });
+  const smoothGroupSnap = wasm.scene_json(smoothGroupId);
+  check(
+    "smooth group_by snapshot",
+    smoothGroupSnap.rows.map((row) => row.fields.sales).join(",")
+      === "15,150,20,200,25,250",
+    smoothGroupSnap.rows,
+  );
+  wasm.unmount(smoothGroupId);
+  const badSmoothGroup = wasm.validate({
+    ...smoothGroupSpec,
+    transforms: [{
+      type: "smooth",
+      field: "sales",
+      group_by: ["region", "region"],
+    }],
+  });
+  check(
+    "smooth group_by validation duplicate diagnostic",
+    badSmoothGroup.ok === false
+      && badSmoothGroup.diagnostics.some(
+        (item) => item.code === "duplicate_group_by_field",
+      ),
+    badSmoothGroup,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

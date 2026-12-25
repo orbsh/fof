@@ -1330,7 +1330,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                     .take(*count)
                     .collect::<Vec<_>>();
             }
-            Transform::Smooth { field } => {
+            Transform::Smooth { field, group_by } => {
                 let values: Vec<f64> = rows
                     .iter()
                     .map(|row| match row.get(field) {
@@ -1341,25 +1341,8 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         )),
                     })
                     .collect::<Result<_, _>>()?;
-                // Smooth within each series in row order; with no series, across all rows.
-                let mut groups: Vec<(Option<String>, Vec<usize>)> = Vec::new();
-                for (index, row) in rows.iter().enumerate() {
-                    let key = match spec.series.as_ref() {
-                        Some(series) => {
-                            let datum =
-                                datum_for(row, &series.field, &base.clone().field("series"))?;
-                            Some(datum.label())
-                        }
-                        None => None,
-                    };
-                    if let Some((_, indices)) =
-                        groups.iter_mut().find(|(existing, _)| existing == &key)
-                    {
-                        indices.push(index);
-                    } else {
-                        groups.push((key, vec![index]));
-                    }
-                }
+                // Smooth within each series/group partition in row order.
+                let groups = partition_indices(spec, &rows, &base, group_by)?;
                 let mut smoothed = vec![0.0; rows.len()];
                 for (_, indices) in groups {
                     for (position, &index) in indices.iter().enumerate() {

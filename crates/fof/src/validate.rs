@@ -843,7 +843,8 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                     _ => {}
                 }
             }
-            Transform::Smooth { field } => {
+            Transform::Smooth { field, group_by } => {
+                validate_group_fields(ck, &schema, group_by, &base, Code::DuplicateGroupByField);
                 require_field(ck, &schema, field, base.clone().field("field"));
             }
             Transform::Bin {

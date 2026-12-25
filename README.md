@@ -139,5 +139,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M86 landed: diff/lag explicit `group_by` partitions (optional group_by combined with series; parity 234 checks) (ADR 0092).
 - M87 landed: `in` filter predicate (`Predicate::In`, scalar membership list; parity 236 checks) (ADR 0093).
 - M88 landed: `like` filter predicate (`Predicate::Like`, anchored `*`/`?` wildcard strings; parity 238 checks) (ADR 0094).
+- M89 landed: `smooth` explicit `group_by` partitions (optional group_by combined with series; parity 240 checks) (ADR 0095).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

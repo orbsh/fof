@@ -162,6 +162,9 @@ pub enum Transform {
     },
     Smooth {
         field: String,
+        /// Extra partition fields combined with the declared `series` field (ADR 0095).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
     },
     /// Quantise a numeric field into lower bin edges written to `as` (ADR 0043).
     Bin {
