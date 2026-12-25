@@ -137,5 +137,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M84 已落地：累积变换 `group_by` 分区（cumsum/cumprod/cummax/cummin 共用分区与校验辅助；parity 230 项）（ADR 0090）。
 - M85 已落地：可访问表 Markdown 导出（`AccessibleTable::to_markdown`/`Scene::to_markdown` 与 wasm `markdown(ctx)`；parity 232 项）（ADR 0091）。
 - M86 已落地：`diff`/`lag` 显式 `group_by` 分区（可选分组字段与 series 组合；parity 234 项）（ADR 0092）。
+- M87 已落地：`in` 过滤谓词（`Predicate::In`，标量成员列表；parity 236 项）（ADR 0093）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

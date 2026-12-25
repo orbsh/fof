@@ -93,6 +93,7 @@ pub enum Code {
     AggregateFieldRequired,
     AggregateRequiresNumeric,
     EmptyPredicateClauses,
+    EmptyPredicateValues,
     LiteralNotScalar,
     TransformAxisScale,
     UnknownRowId,
@@ -185,6 +186,7 @@ impl Code {
             Code::AggregateFieldRequired => "aggregate_field_required",
             Code::AggregateRequiresNumeric => "aggregate_requires_numeric",
             Code::EmptyPredicateClauses => "empty_predicate_clauses",
+            Code::EmptyPredicateValues => "empty_predicate_values",
             Code::LiteralNotScalar => "literal_not_scalar",
             Code::TransformAxisScale => "transform_axis_scale",
             Code::UnknownRowId => "unknown_row_id",
@@ -597,6 +599,39 @@ fn validate_predicate(ck: &mut Checker, schema: &Schema, predicate: &Predicate, 
         }
         Predicate::Not { clause } => {
             validate_predicate(ck, schema, clause, path.clone().field("clause"));
+        }
+        Predicate::In { field, values } => {
+            require_field(ck, schema, field, path.clone().field("field"));
+            if values.is_empty() {
+                ck.error(
+                    path.clone().field("values"),
+                    Code::EmptyPredicateValues,
+                    "in predicate needs at least one value",
+                );
+            }
+            for (index, value) in values.iter().enumerate() {
+                let value_path = path.clone().field("values").index(index);
+                let literal_ok = match value {
+                    Value::Bool(_) | Value::Str(_) | Value::Int(_) | Value::Uint(_) => true,
+                    Value::Float(f) => f.is_finite(),
+                    Value::Null | Value::Bytes(_) | Value::List(_) | Value::Map(_) => false,
+                };
+                if !literal_ok {
+                    if let Value::Float(_) = value {
+                        ck.error(
+                            value_path,
+                            Code::NonFiniteNumber,
+                            "filter literal is a non-finite number",
+                        );
+                    } else {
+                        ck.error(
+                            value_path,
+                            Code::LiteralNotScalar,
+                            "filter literal must be a non-null scalar",
+                        );
+                    }
+                }
+            }
         }
         Predicate::IsNull { field } | Predicate::NotNull { field } => {
             if field.is_empty() {

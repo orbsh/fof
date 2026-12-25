@@ -356,6 +356,12 @@ pub enum Predicate {
     NotNull {
         field: String,
     },
+    /// Match rows whose field equals any listed scalar value (ADR 0093).
+    In {
+        field: String,
+        #[cfg_attr(feature = "schema", schemars(with = "Vec<serde_json::Value>"))]
+        values: Vec<Value>,
+    },
 }
 
 /// Comparison operators for `filter`.

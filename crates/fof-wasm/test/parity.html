@@ -2184,6 +2184,46 @@ async function run() {
   );
   wasm.unmount(lagGroupId);
 
+  const inPredicateSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", region: "east", value: 1 } },
+      { id: "b", fields: { month: "Feb", region: "west", value: 1 } },
+      { id: "c", fields: { month: "Mar", region: "north", value: 1 } },
+      { id: "d", fields: { month: "Apr", region: "east", value: 1 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "value", scale: "linear" },
+    },
+    transforms: [{
+      type: "filter",
+      predicate: { op: "in", field: "region", values: ["east", "north"] },
+    }],
+  };
+  const inPredicateId = wasm.mount(el6, { spec: inPredicateSpec }, hooks6, { style, margin });
+  const inPredicateSnap = wasm.scene_json(inPredicateId);
+  check(
+    "in predicate filter snapshot",
+    inPredicateSnap.rows.map((row) => row.id).join(",") === "a,c,d",
+    inPredicateSnap.rows,
+  );
+  wasm.unmount(inPredicateId);
+  const badIn = wasm.validate({
+    ...inPredicateSpec,
+    transforms: [{
+      type: "filter",
+      predicate: { op: "in", field: "region", values: [] },
+    }],
+  });
+  check(
+    "in predicate validation empty values diagnostic",
+    badIn.ok === false
+      && badIn.diagnostics.some((item) => item.code === "empty_predicate_values"),
+    badIn,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

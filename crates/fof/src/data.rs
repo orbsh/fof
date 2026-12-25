@@ -174,6 +174,11 @@ fn eval_predicate(predicate: &Predicate, row: &DataRow) -> bool {
         Predicate::Not { clause } => !eval_predicate(clause, row),
         Predicate::IsNull { field } => matches!(row.get(field), None | Some(Datum::Null)),
         Predicate::NotNull { field } => !matches!(row.get(field), None | Some(Datum::Null)),
+        Predicate::In { field, values } => row.get(field).is_some_and(|left| {
+            values
+                .iter()
+                .any(|value| left.cmp_total(&Datum::from_value(value)) == Ordering::Equal)
+        }),
     }
 }
 
