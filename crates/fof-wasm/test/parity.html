@@ -1186,6 +1186,70 @@ async function run() {
   );
   wasm.unmount(leadTrailId);
 
+  const modeAggSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { group: "A", region: "east", sales: 5 } },
+      { id: "b", fields: { group: "A", region: "west", sales: 7 } },
+      { id: "c", fields: { group: "A", region: "east", sales: 5 } },
+      { id: "d", fields: { group: "B", region: "north", sales: 4 } },
+      { id: "e", fields: { group: "B", region: "south", sales: 3 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "group", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+      color: { field: "region_mode", scale: "band" },
+    },
+    transforms: [{
+      type: "aggregate",
+      group_by: ["group"],
+      ops: [
+        { op: "mode", field: "region", as: "region_mode" },
+        { op: "max", field: "sales", as: "sales" },
+      ],
+    }],
+  };
+  const modeAggId = wasm.mount(el6, { spec: modeAggSpec }, hooks6, { style, margin });
+  const modeAggSnap = wasm.scene_json(modeAggId);
+  check(
+    "aggregate mode snapshot",
+    modeAggSnap.rows.length === 2
+      && modeAggSnap.rows.map((row) => row.fields.region_mode).join(",") === "east,north",
+    modeAggSnap.rows,
+  );
+  wasm.unmount(modeAggId);
+
+  const modeWindowSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "B", sales: 30 } },
+      { id: "c", fields: { month: "C", sales: 30 } },
+      { id: "d", fields: { month: "D", sales: 20 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "mode", scale: "linear" },
+    },
+    transforms: [{
+      type: "window",
+      field: "sales",
+      size: 3,
+      op: "mode",
+      as: "mode",
+    }],
+  };
+  const modeWindowId = wasm.mount(el6, { spec: modeWindowSpec }, hooks6, { style, margin });
+  const modeWindowSnap = wasm.scene_json(modeWindowId);
+  check(
+    "window mode snapshot",
+    modeWindowSnap.rows.map((row) => row.fields.mode).join(",") === "10,10,30,30",
+    modeWindowSnap.rows,
+  );
+  wasm.unmount(modeWindowId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

@@ -283,6 +283,28 @@ fn aggregate_rows(
                     }
                     Datum::Number(seen.len() as f64)
                 }
+                AggregateKind::Mode => {
+                    let field = op.field.as_deref().unwrap_or("");
+                    let mut best: Option<(String, usize, Datum)> = None;
+                    for row in members {
+                        let datum = datum_for(row, field, &op_path.clone().field("field"))?;
+                        let label = datum.label();
+                        let count = members
+                            .iter()
+                            .filter_map(|member| {
+                                datum_for(member, field, &op_path.clone().field("field")).ok()
+                            })
+                            .filter(|candidate| candidate.label() == label)
+                            .count();
+                        if best
+                            .as_ref()
+                            .is_none_or(|(_, best_count, _)| count > *best_count)
+                        {
+                            best = Some((label, count, datum.clone()));
+                        }
+                    }
+                    best.map(|(_, _, datum)| datum).unwrap_or(Datum::Null)
+                }
                 AggregateKind::First | AggregateKind::Last => {
                     let field = op.field.as_deref().unwrap_or("");
                     let member = if matches!(op.op, AggregateKind::First) {
@@ -571,6 +593,17 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                                 }
                             }
                             AggregateKind::CountDistinct => 0.0,
+                            AggregateKind::Mode => {
+                                let mut best: Option<(usize, f64)> = None;
+                                for value in &values {
+                                    let count =
+                                        values.iter().filter(|other| *other == value).count();
+                                    if best.is_none_or(|(best_count, _)| count > best_count) {
+                                        best = Some((count, *value));
+                                    }
+                                }
+                                best.map(|(_, value)| value).unwrap_or(0.0)
+                            }
                             AggregateKind::Min => min,
                             AggregateKind::Max => max,
                         };

@@ -29,7 +29,7 @@ transform, `0055` accessible table interaction state, `0056` static legend paint
 limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median aggregate,
 `0061` lag transform, `0062` first/last aggregate ops, `0063` variance/std_dev ops, `0064`
 count_distinct op, `0065` wasm mark hit testing, `0066` continuous-scale pixel mapping, `0067` discrete-scale category mapping, `0068` rename
-transform, `0069` window alignment.
+transform, `0069` window alignment, `0070` mode aggregate op.
 
 ## 0. The name
 
@@ -436,6 +436,8 @@ The core works on typed Rust values; serialization lives outside the core.
   validation codes — ADR 0068.
 - **M63** — window alignment: optional `align` (`trailing` default, `leading`, `centered`) on
   `Transform::Window` with parity checks — ADR 0069.
+- **M64** — mode aggregate and window op: most frequent datum/value with earliest-first tie
+  resolution and parity checks — ADR 0070.
 
 ## 9. Open questions
 

@@ -663,7 +663,8 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         AggregateKind::Min
                         | AggregateKind::Max
                         | AggregateKind::First
-                        | AggregateKind::Last => {
+                        | AggregateKind::Last
+                        | AggregateKind::Mode => {
                             input.map(|profile| profile.numeric_all()).unwrap_or(false)
                         }
                     };

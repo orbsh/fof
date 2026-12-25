@@ -41,7 +41,7 @@
 //! 0063). M58: count_distinct aggregate and window op (ADR 0064). M59: wasm mark hit testing
 //! exports (ADR 0065). M60: continuous-scale pixel/value mapping and wasm exports (ADR 0066).
 //! M61: discrete-scale category mapping and wasm exports (ADR 0067). M62: rename data transform
-//! (ADR 0068). M63: window alignment (ADR 0069).
+//! (ADR 0068). M63: window alignment (ADR 0069). M64: mode aggregate and window op (ADR 0070).
 
 #![cfg_attr(
     test,

@@ -114,5 +114,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M61 已落地：离散比例尺分类像素映射（band/point `pixel_at_label`/`label_at_pixel` 核心方法与 wasm 导出；parity 182 项）（ADR 0067）。
 - M62 已落地：`rename` 数据变换（`Transform::Rename { from, to }`，schema 传播与校验错误码；parity 184 项）（ADR 0068）。
 - M63 已落地：`window` 对齐方式（`Transform::Window` 可选 `align`：trailing 默认 / leading / centered；parity 186 项）（ADR 0069）。
+- M64 已落地：`mode` 聚合与窗口算子（`AggregateKind::Mode`，取出现次数最多的原始值，并列取最先出现；parity 188 项）（ADR 0070）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。
