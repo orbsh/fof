@@ -32,8 +32,11 @@ pixel_at_label(ctx, channel, label) -> number | null
 label_at_pixel(ctx, channel, pixel) -> string | null
 axis_hit(ctx, x, y, tolerance) -> { channel, part, label, value, position } | null
 legend_layout(ctx, x, y, horizontal) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
+legend_layout_wrapped(ctx, x, y, max_width) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
 legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, series, hidden } | null
-legend_click(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { type, series, hidden, hidden_series } | null
+legend_hit_wrapped(ctx, x, y, origin_x, origin_y, max_width, tolerance) -> { index, series, hidden } | null
+legend_click(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> legend_toggle | null
+legend_click_wrapped(ctx, x, y, origin_x, origin_y, max_width, tolerance) -> legend_toggle | null
 key(ctx, key, extend) -> ()
 svg(ctx) -> string
 svg_legend(ctx, origin_x, origin_y, horizontal) -> string
@@ -127,7 +130,9 @@ await promise; // true when finished, false when cancelled
   lays out `Controls.legend` with fixed metrics and `legend_hit(...)` returns the entry hit
   (`{ index, series, hidden }`) or `null`; `legend_click(...)` toggles that series in
   `hidden_series`, repaints, emits `legend_toggle` and returns the same payload or `null`
-  (M40, ADR 0046).
+  (M40, ADR 0046). `legend_layout_wrapped(ctx, x, y, max_width)`, `legend_hit_wrapped(...)`
+  and `legend_click_wrapped(...)` wrap the horizontal legend at `max_width` pixels with the same
+  boxes/hit/toggle rules (M68, ADR 0074).
 - Keyboard: `key(ctx, key, extend)` accepts DOM `KeyboardEvent.key` names (`ArrowRight`,
   `ArrowLeft`, `ArrowDown`, `ArrowUp`, `Home`, `End`, `Enter`, `Space`/`" "`, `Escape`), moves
   keyboard focus through visible rows, activates selection on Enter/Space, clears focus on

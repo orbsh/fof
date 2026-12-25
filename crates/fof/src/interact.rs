@@ -447,6 +447,31 @@ pub fn toggle_legend(
     else {
         return (state.clone(), None);
     };
+    toggle_legend_hit(hit, state)
+}
+
+/// Like [`toggle_legend`] but hits the wrapped horizontal layout at `max_width`.
+pub fn toggle_legend_wrapped(
+    scene: &Scene,
+    style: &Style,
+    origin: (f64, f64),
+    max_width: f64,
+    tolerance: f64,
+    point: (f64, f64),
+    state: &ReaderState,
+) -> (ReaderState, Option<Event>) {
+    let Some(hit) =
+        scene.hit_test_legend_wrapped(point.0, point.1, style, origin, max_width, tolerance)
+    else {
+        return (state.clone(), None);
+    };
+    toggle_legend_hit(hit, state)
+}
+
+fn toggle_legend_hit(
+    hit: crate::chrome::LegendHit,
+    state: &ReaderState,
+) -> (ReaderState, Option<Event>) {
     let hidden = !hit.hidden;
     let mut next = state.clone();
     next.hidden_series.retain(|name| name != &hit.series);

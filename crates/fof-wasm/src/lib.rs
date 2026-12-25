@@ -20,7 +20,7 @@ use fof::{
     LinkSlot, Margin, MorphTransition, PointerEvent, ReaderState, Scene, SceneError, Spec, Style,
     TooltipSide, Transition, TransitionBaselines, TransitionTiming, build_scene_with, events,
     key_event, link_slot_from_json, link_slot_from_selection, link_slot_to_json,
-    linked_rows as fof_linked_rows, state_with_link, toggle_legend,
+    linked_rows as fof_linked_rows, state_with_link, toggle_legend, toggle_legend_wrapped,
     tooltip_layout as fof_tooltip_layout,
 };
 use serde::Deserialize;
@@ -611,6 +611,34 @@ fn legend_click_input(
         (x, y),
         &context.doc.state,
     );
+    apply_legend_toggle(context, next_state, event)
+}
+
+fn legend_click_wrapped_input(
+    context: &mut Context,
+    x: f64,
+    y: f64,
+    origin: (f64, f64),
+    max_width: f64,
+    tolerance: f64,
+) -> Option<Event> {
+    let (next_state, event) = toggle_legend_wrapped(
+        &context.scene,
+        &context.doc.style,
+        origin,
+        max_width,
+        tolerance,
+        (x, y),
+        &context.doc.state,
+    );
+    apply_legend_toggle(context, next_state, event)
+}
+
+fn apply_legend_toggle(
+    context: &mut Context,
+    next_state: ReaderState,
+    event: Option<Event>,
+) -> Option<Event> {
     let event = event?;
     if next_state == context.doc.state {
         return Some(event);
@@ -1485,6 +1513,32 @@ pub fn axis_hit(id: u32, x: f64, y: f64, tolerance: f64) -> Result<JsValue, JsVa
     }
 }
 
+fn legend_items_json(items: Vec<fof::LegendItemLayout>) -> serde_json::Value {
+    let items = items
+        .into_iter()
+        .map(|item| {
+            serde_json::json!({
+                "series": item.series,
+                "color": item.color.map(|color| serde_json::json!({
+                    "r": color.r,
+                    "g": color.g,
+                    "b": color.b,
+                    "a": color.a,
+                })),
+                "hidden": item.hidden,
+                "x": item.x,
+                "y": item.y,
+                "width": item.width,
+                "height": item.height,
+                "swatch_x": item.swatch_x,
+                "swatch_y": item.swatch_y,
+                "swatch_size": item.swatch_size,
+            })
+        })
+        .collect::<Vec<_>>();
+    serde_json::Value::Array(items)
+}
+
 /// Lay out the series legend entries from `(x, y)` top-left, horizontally when `horizontal` is
 /// true. Returns an array of `{ series, color, hidden, x, y, width, height, swatch_x, swatch_y,
 /// swatch_size }`.
@@ -1498,29 +1552,87 @@ pub fn legend_layout(id: u32, x: f64, y: f64, horizontal: bool) -> Result<JsValu
         };
         let items = context
             .scene
-            .legend_layout(&context.doc.style, (x, y), orientation)
-            .into_iter()
-            .map(|item| {
-                serde_json::json!({
-                    "series": item.series,
-                    "color": item.color.map(|color| serde_json::json!({
-                        "r": color.r,
-                        "g": color.g,
-                        "b": color.b,
-                        "a": color.a,
-                    })),
-                    "hidden": item.hidden,
-                    "x": item.x,
-                    "y": item.y,
-                    "width": item.width,
-                    "height": item.height,
-                    "swatch_x": item.swatch_x,
-                    "swatch_y": item.swatch_y,
-                    "swatch_size": item.swatch_size,
-                })
-            })
-            .collect::<Vec<_>>();
-        Ok(serde_json::Value::Array(items))
+            .legend_layout(&context.doc.style, (x, y), orientation);
+        Ok(legend_items_json(items))
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Lay out the horizontal legend with row wrapping at `max_width` pixels from `x`.
+/// Returns the same item shape as `legend_layout`.
+#[wasm_bindgen]
+pub fn legend_layout_wrapped(id: u32, x: f64, y: f64, max_width: f64) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        let items = context
+            .scene
+            .legend_layout_wrapped(&context.doc.style, (x, y), max_width);
+        Ok(legend_items_json(items))
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Toggle a series' hidden state by clicking the wrapped horizontal legend at
+/// `(origin_x, origin_y)` with width `max_width`.
+#[wasm_bindgen]
+pub fn legend_click_wrapped(
+    id: u32,
+    x: f64,
+    y: f64,
+    origin_x: f64,
+    origin_y: f64,
+    max_width: f64,
+    tolerance: f64,
+) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| {
+        legend_click_wrapped_input(context, x, y, (origin_x, origin_y), max_width, tolerance)
+    });
+    match result {
+        Some(Some(event)) => {
+            let (_, payload) = event_payload(&event);
+            Ok(json_to_js(&payload))
+        }
+        Some(None) => Ok(JsValue::NULL),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Hit test the wrapped horizontal legend at `(origin_x, origin_y)` with width `max_width`.
+#[wasm_bindgen]
+pub fn legend_hit_wrapped(
+    id: u32,
+    x: f64,
+    y: f64,
+    origin_x: f64,
+    origin_y: f64,
+    max_width: f64,
+    tolerance: f64,
+) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        Ok(
+            match context.scene.hit_test_legend_wrapped(
+                x,
+                y,
+                &context.doc.style,
+                (origin_x, origin_y),
+                max_width,
+                tolerance,
+            ) {
+                Some(hit) => serde_json::json!({
+                    "index": hit.index,
+                    "series": hit.series,
+                    "hidden": hit.hidden,
+                }),
+                None => serde_json::Value::Null,
+            },
+        )
     });
     match result {
         Some(Ok(value)) => Ok(json_to_js(&value)),

@@ -30,7 +30,7 @@ limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median 
 `0061` lag transform, `0062` first/last aggregate ops, `0063` variance/std_dev ops, `0064`
 count_distinct op, `0065` wasm mark hit testing, `0066` continuous-scale pixel mapping, `0067` discrete-scale category mapping, `0068` rename
 transform, `0069` window alignment, `0070` mode aggregate op, `0071` select transform, `0072` wasm state
-export, `0073` drop transform.
+export, `0073` drop transform, `0074` wrapped legend layout.
 
 ## 0. The name
 
@@ -445,6 +445,8 @@ The core works on typed Rust values; serialization lives outside the core.
   JSON for persistence/inspection with parity checks — ADR 0072.
 - **M67** — drop data transform: remove listed fields, schema pruning and validation codes —
   ADR 0073.
+- **M68** — wrapped horizontal legend layout: core layout/elements/hit/toggle plus wasm
+  exports for `max_width` wrapping with parity checks — ADR 0074.
 
 ## 9. Open questions
 

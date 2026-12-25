@@ -202,6 +202,61 @@ impl Scene {
         items
     }
 
+    /// Lay out the series legend horizontally with row wrapping at `max_width` pixels from
+    /// `origin.0`: entries that would cross the right edge start a new row one entry-height
+    /// plus one entry-gap below. Non-positive or non-finite `max_width` lays out a single row.
+    pub fn legend_layout_wrapped(
+        &self,
+        style: &Style,
+        origin: (f64, f64),
+        max_width: f64,
+    ) -> Vec<LegendItemLayout> {
+        let size = font_size(style);
+        let gap = size * 0.5;
+        let item_gap = size;
+        let limit = if max_width.is_finite() && max_width > 0.0 {
+            max_width
+        } else {
+            f64::INFINITY
+        };
+        let mut cursor_x = origin.0;
+        let mut cursor_y = origin.1;
+        let mut items = Vec::with_capacity(self.controls.legend.len());
+        for entry in &self.controls.legend {
+            let width = size + gap + estimated_text_width(&entry.series, size);
+            if cursor_x > origin.0 && cursor_x + width > origin.0 + limit {
+                cursor_x = origin.0;
+                cursor_y += size + item_gap;
+            }
+            items.push(LegendItemLayout {
+                series: entry.series.clone(),
+                color: entry.color,
+                hidden: entry.hidden,
+                x: cursor_x,
+                y: cursor_y,
+                width,
+                height: size,
+                swatch_x: cursor_x,
+                swatch_y: cursor_y,
+                swatch_size: size,
+            });
+            cursor_x += width + item_gap;
+        }
+        items
+    }
+
+    /// Paint elements for the wrapped horizontal legend (same boxes as
+    /// [`Scene::legend_layout_wrapped`]).
+    pub fn legend_elements_wrapped(
+        &self,
+        style: &Style,
+        origin: (f64, f64),
+        max_width: f64,
+    ) -> Vec<Element> {
+        let items = self.legend_layout_wrapped(style, origin, max_width);
+        self.legend_elements_for_items(style, items)
+    }
+
     /// Paint elements for the laid-out series legend (ADR 0056), using the same origin,
     /// orientation and boxes as [`Scene::legend_layout`]. Visible entries draw a filled swatch in
     /// the entry colour (or `style.text_color` when absent) and a `style.text_color` label;
@@ -214,10 +269,19 @@ impl Scene {
         origin: (f64, f64),
         orientation: LegendOrientation,
     ) -> Vec<Element> {
+        let items = self.legend_layout(style, origin, orientation);
+        self.legend_elements_for_items(style, items)
+    }
+
+    fn legend_elements_for_items(
+        &self,
+        style: &Style,
+        items: Vec<LegendItemLayout>,
+    ) -> Vec<Element> {
         let size = font_size(style);
         let gap = size * 0.5;
         let mut elements = Vec::new();
-        for item in self.legend_layout(style, origin, orientation) {
+        for item in items {
             let (fill, stroke, text_fill) = if item.hidden {
                 (None, Some(style.axis_color), style.axis_color)
             } else {
@@ -259,22 +323,46 @@ impl Scene {
         orientation: LegendOrientation,
         tolerance: f64,
     ) -> Option<LegendHit> {
-        let tolerance = sanitize_tolerance(tolerance);
-        self.legend_layout(style, origin, orientation)
-            .into_iter()
-            .enumerate()
-            .find(|(_, item)| {
-                x >= item.x - tolerance
-                    && x <= item.x + item.width + tolerance
-                    && y >= item.y - tolerance
-                    && y <= item.y + item.height + tolerance
-            })
-            .map(|(index, item)| LegendHit {
-                index,
-                series: item.series,
-                hidden: item.hidden,
-            })
+        let items = self.legend_layout(style, origin, orientation);
+        hit_test_legend_items(items, x, y, tolerance)
     }
+
+    /// Hit test the wrapped horizontal legend layout (see [`Scene::legend_layout_wrapped`]).
+    pub fn hit_test_legend_wrapped(
+        &self,
+        x: f64,
+        y: f64,
+        style: &Style,
+        origin: (f64, f64),
+        max_width: f64,
+        tolerance: f64,
+    ) -> Option<LegendHit> {
+        let items = self.legend_layout_wrapped(style, origin, max_width);
+        hit_test_legend_items(items, x, y, tolerance)
+    }
+}
+
+fn hit_test_legend_items(
+    items: Vec<LegendItemLayout>,
+    x: f64,
+    y: f64,
+    tolerance: f64,
+) -> Option<LegendHit> {
+    let tolerance = sanitize_tolerance(tolerance);
+    items
+        .into_iter()
+        .enumerate()
+        .find(|(_, item)| {
+            x >= item.x - tolerance
+                && x <= item.x + item.width + tolerance
+                && y >= item.y - tolerance
+                && y <= item.y + item.height + tolerance
+        })
+        .map(|(index, item)| LegendHit {
+            index,
+            series: item.series,
+            hidden: item.hidden,
+        })
 }
 
 fn hit_axis_label(tick: &AxisTick, x: f64, y: f64, size: f64, tolerance: f64) -> bool {

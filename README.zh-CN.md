@@ -118,5 +118,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M65 已落地：`select` 数据变换（`Transform::Select { fields }`，保留指定字段并投影 schema 与校验错误码；parity 190 项）（ADR 0071）。
 - M66 已落地：wasm 有效状态导出（`state_json(ctx)` 返回当前 `ReaderState` JSON，默认字段省略；parity 193 项）（ADR 0072）。
 - M67 已落地：`drop` 数据变换（`Transform::Drop { fields }`，删除指定字段并裁剪 schema 与校验错误码；parity 195 项）（ADR 0073）。
+- M68 已落地：水平图例换行布局（`legend_layout_wrapped`/`legend_elements_wrapped`/`hit_test_legend_wrapped`/`toggle_legend_wrapped` 及 wasm `legend_*_wrapped` 导出；parity 198 项）（ADR 0074）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

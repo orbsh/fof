@@ -1369,6 +1369,72 @@ async function run() {
   );
   wasm.unmount(dropId);
 
+  const wrappedLegendSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a1", fields: { month: "Jan", sales: 10, region: "A" } },
+      { id: "b1", fields: { month: "Jan", sales: 20, region: "B" } },
+      { id: "c1", fields: { month: "Jan", sales: 15, region: "C" } },
+      { id: "d1", fields: { month: "Jan", sales: 25, region: "D" } },
+      { id: "a2", fields: { month: "Feb", sales: 12, region: "A" } },
+      { id: "b2", fields: { month: "Feb", sales: 22, region: "B" } },
+      { id: "c2", fields: { month: "Feb", sales: 18, region: "C" } },
+      { id: "d2", fields: { month: "Feb", sales: 28, region: "D" } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "sales", scale: "linear" },
+    },
+    series: { field: "region" },
+  };
+  const wrappedLegendId = wasm.mount(
+    el6,
+    { spec: wrappedLegendSpec },
+    hooks6,
+    { style, margin },
+  );
+  const wrappedItems = wasm.legend_layout_wrapped(wrappedLegendId, 0, 0, 60);
+  check(
+    "wrapped legend layout rows",
+    wrappedItems.length === 4 && wrappedItems[1].y > wrappedItems[0].y
+      && wrappedItems[2].y > wrappedItems[1].y
+      && wrappedItems[1].x === 0,
+    wrappedItems,
+  );
+  const wrappedHit = wasm.legend_hit_wrapped(
+    wrappedLegendId,
+    wrappedItems[2].x + 2,
+    wrappedItems[2].y + 2,
+    0,
+    0,
+    60,
+    0,
+  );
+  check(
+    "wrapped legend hit",
+    wrappedHit && wrappedHit.index === 2 && wrappedHit.series === "C",
+    wrappedHit,
+  );
+  const wrappedClick = wasm.legend_click_wrapped(
+    wrappedLegendId,
+    wrappedItems[2].x + 2,
+    wrappedItems[2].y + 2,
+    0,
+    0,
+    60,
+    0,
+  );
+  const wrappedState = wasm.state_json(wrappedLegendId);
+  check(
+    "wrapped legend click toggles",
+    wrappedClick && wrappedClick.hidden === true
+      && wrappedClick.series === "C"
+      && wrappedState.hidden_series.join(",") === "C",
+    { wrappedClick, wrappedState },
+  );
+  wasm.unmount(wrappedLegendId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

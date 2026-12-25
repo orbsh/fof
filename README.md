@@ -118,5 +118,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M65 landed: `select` data transform (`Transform::Select { fields }`, schema projection, validation codes; parity 190 checks) (ADR 0071).
 - M66 landed: wasm effective state export (`state_json(ctx)` returns current `ReaderState` JSON with defaults omitted; parity 193 checks) (ADR 0072).
 - M67 landed: `drop` data transform (`Transform::Drop { fields }`, field removal, schema pruning, validation codes; parity 195 checks) (ADR 0073).
+- M68 landed: wrapped horizontal legend layout (`legend_layout_wrapped`/`legend_elements_wrapped`/`hit_test_legend_wrapped`/`toggle_legend_wrapped` plus wasm `legend_*_wrapped` exports; parity 198 checks) (ADR 0074).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.
