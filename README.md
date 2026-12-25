@@ -88,5 +88,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M35 landed: scene snapshot JSON export (`Serialize` for scene/introspection types and plain scalar rows; `scene_to_json` behind `json`; wasm `scene_json(ctx)`; parity 118 checks) (ADR 0041).
 - M36 landed: accessible data table readout (`AccessibleTable` / `Scene::accessible_table` columns/rows/row_ids/summary; wasm `accessible_table(ctx)`; parity 120 checks) (ADR 0042).
 - M37 landed: `bin` data transform (`Transform::Bin { field, step, as }` lower bin edges into output field; validation codes; parity 122 checks) (ADR 0043).
+- M38 landed: `fold` data transform (`Transform::Fold { fields, key, value }` wide-to-long rows with `row:field` ids and combined value profile; validation codes; parity 124 checks) (ADR 0044).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

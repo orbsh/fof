@@ -171,6 +171,12 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Wide-to-long fold: one output row per selected field per input row (ADR 0044).
+    Fold {
+        fields: Vec<String>,
+        key: String,
+        value: String,
+    },
 }
 
 /// A row predicate for `filter`.

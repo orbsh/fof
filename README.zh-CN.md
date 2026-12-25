@@ -88,5 +88,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M35 已落地：场景快照 JSON 导出（场景/内省类型 `Serialize` 与纯标量行字段；`json` feature 下 `scene_to_json`；wasm `scene_json(ctx)`；parity 118 项）（ADR 0041）。
 - M36 已落地：无障碍数据表读取（`AccessibleTable` / `Scene::accessible_table` 的 columns/rows/row_ids/summary；wasm `accessible_table(ctx)`；parity 120 项）（ADR 0042）。
 - M37 已落地：`bin` 数据变换（`Transform::Bin { field, step, as }` 数值下界分箱写入输出字段；校验错误码；parity 122 项）（ADR 0043）。
+- M38 已落地：`fold` 数据变换（`Transform::Fold { fields, key, value }` 宽表转长表，行 id 为 `row:field`，合并值字段 profile；校验错误码；parity 124 项）（ADR 0044）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

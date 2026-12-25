@@ -21,7 +21,8 @@ JSON bridge, `0030` inferred transition baselines, `0031` geometry path morphing
 cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm build step,
 `0035` wasm morph transition binding, `0036` JS timeout/force-finish, `0037` brush drag preview,
 `0038` tooltip declaration/layout, `0039` axis and legend hit testing, `0040` keyboard
-navigation, `0041` scene snapshot JSON, `0042` accessible table readout, `0043` bin transform.
+navigation, `0041` scene snapshot JSON, `0042` accessible table readout, `0043` bin transform,
+`0044` fold transform.
 
 ## 0. The name
 
@@ -375,6 +376,8 @@ The core works on typed Rust values; serialization lives outside the core.
   `accessible_table(ctx)` export and parity checks — ADR 0042.
 - **M37** — `bin` data transform: quantise a numeric field to lower bin edges into `as`, with
   validation codes and parity histogram checks — ADR 0043.
+- **M38** — `fold` data transform: wide-to-long rows with key/value fields, profile propagation,
+  validation codes and parity checks — ADR 0044.
 
 ## 9. Open questions
 

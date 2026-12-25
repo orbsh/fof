@@ -105,6 +105,10 @@ pub enum Code {
     EmptyBinOutput,
     DuplicateBinOutput,
     BinRequiresNumeric,
+    EmptyFoldFields,
+    DuplicateFoldField,
+    EmptyFoldOutput,
+    FoldOutputCollision,
 }
 
 impl Code {
@@ -143,6 +147,10 @@ impl Code {
             Code::EmptyBinOutput => "empty_bin_output",
             Code::DuplicateBinOutput => "duplicate_bin_output",
             Code::BinRequiresNumeric => "bin_requires_numeric",
+            Code::EmptyFoldFields => "empty_fold_fields",
+            Code::DuplicateFoldField => "duplicate_fold_field",
+            Code::EmptyFoldOutput => "empty_fold_output",
+            Code::FoldOutputCollision => "fold_output_collision",
         }
     }
 }
@@ -680,6 +688,100 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                     );
                 } else {
                     schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
+            Transform::Fold { fields, key, value } => {
+                let mut seen: std::collections::BTreeSet<String> =
+                    std::collections::BTreeSet::new();
+                let mut profiles = Vec::new();
+                if fields.is_empty() {
+                    ck.error(
+                        base.clone().field("fields"),
+                        Code::EmptyFoldFields,
+                        "fold needs at least one field",
+                    );
+                }
+                for (field_index, field) in fields.iter().enumerate() {
+                    let path = base.clone().field("fields").index(field_index);
+                    if !seen.insert(field.clone()) {
+                        ck.error(
+                            path,
+                            Code::DuplicateFoldField,
+                            format!("fold field {field:?} appears more than once"),
+                        );
+                        continue;
+                    }
+                    if let Some(profile) = require_field(ck, &schema, field, path) {
+                        profiles.push(profile);
+                    }
+                }
+                if key.is_empty() {
+                    ck.error(
+                        base.clone().field("key"),
+                        Code::EmptyFoldOutput,
+                        "fold key name is empty",
+                    );
+                }
+                if value.is_empty() {
+                    ck.error(
+                        base.clone().field("value"),
+                        Code::EmptyFoldOutput,
+                        "fold value name is empty",
+                    );
+                }
+                let remaining: std::collections::BTreeSet<&String> =
+                    schema.keys().filter(|name| !seen.contains(*name)).collect();
+                let mut collision_free = true;
+                if !key.is_empty() && !value.is_empty() && key == value {
+                    collision_free = false;
+                    ck.error(
+                        base.clone().field("value"),
+                        Code::FoldOutputCollision,
+                        "fold key and value must have different names",
+                    );
+                } else {
+                    if !key.is_empty() && remaining.contains(key) {
+                        collision_free = false;
+                        ck.error(
+                            base.clone().field("key"),
+                            Code::FoldOutputCollision,
+                            format!("fold key {key:?} collides with a surviving field"),
+                        );
+                    }
+                    if !value.is_empty() && remaining.contains(value) {
+                        collision_free = false;
+                        ck.error(
+                            base.clone().field("value"),
+                            Code::FoldOutputCollision,
+                            format!("fold value {value:?} collides with a surviving field"),
+                        );
+                    }
+                }
+                if collision_free {
+                    let total_out = total.saturating_mul(fields.len());
+                    let mut combined = Profile::numeric(0);
+                    combined.present = 0;
+                    combined.total = 0;
+                    for profile in profiles {
+                        combined.present += profile.present;
+                        combined.nulls += profile.nulls;
+                        combined.non_numeric += profile.non_numeric;
+                        combined.non_positive += profile.non_positive;
+                        combined.invalid_time += profile.invalid_time;
+                        combined.total += profile.total;
+                    }
+                    let mut out: Schema = schema
+                        .iter()
+                        .filter(|(name, _)| !seen.contains(*name))
+                        .map(|(name, profile)| (name.clone(), *profile))
+                        .collect();
+                    if !key.is_empty() {
+                        out.insert(key.clone(), Profile::any(total_out));
+                    }
+                    if !value.is_empty() {
+                        out.insert(value.clone(), combined);
+                    }
+                    schema = out;
                 }
             }
         }

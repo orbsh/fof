@@ -339,6 +339,37 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                     row.fields.insert(output.clone(), Datum::Number(lower));
                 }
             }
+            Transform::Fold { fields, key, value } => {
+                if fields.is_empty() {
+                    return Err(render_error(
+                        base.clone().field("fields"),
+                        "fold needs at least one field",
+                    ));
+                }
+                let mut out = Vec::with_capacity(rows.len() * fields.len());
+                for row in rows {
+                    let mut surviving = row.fields.clone();
+                    for field in fields {
+                        surviving.remove(field);
+                    }
+                    for field in fields {
+                        let datum = row.fields.get(field).cloned().ok_or_else(|| {
+                            render_error(
+                                base.clone().field("fields"),
+                                format!("fold field {field:?} is missing"),
+                            )
+                        })?;
+                        let mut fields_map = surviving.clone();
+                        fields_map.insert(key.clone(), Datum::Str(field.clone()));
+                        fields_map.insert(value.clone(), datum);
+                        out.push(DataRow {
+                            id: format!("{}:{}", row.id, field),
+                            fields: fields_map,
+                        });
+                    }
+                }
+                rows = out;
+            }
             Transform::Smooth { field } => {
                 let values: Vec<f64> = rows
                     .iter()

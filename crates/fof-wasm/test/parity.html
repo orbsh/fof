@@ -315,6 +315,38 @@ async function run() {
   );
   wasm.unmount(id6);
 
+  const foldSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { region: "east", jan: 10, feb: 12 } },
+      { id: "b", fields: { region: "west", jan: 14, feb: 16 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "fold", fields: ["jan", "feb"], key: "month", value: "sales" }],
+  };
+  const foldId = wasm.mount(el6, { spec: foldSpec }, hooks6, { style, margin });
+  const foldSnap = wasm.scene_json(foldId);
+  check(
+    "fold transform snapshot",
+    foldSnap.rows.length === 4 && foldSnap.rows.map((row) => row.id).join(",") === "a:jan,a:feb,b:jan,b:feb"
+      && foldSnap.rows[0].fields.month === "jan" && foldSnap.rows[0].fields.sales === 10
+      && foldSnap.rows[3].fields.sales === 16 && foldSnap.marks.length === 4,
+    foldSnap.rows,
+  );
+  const foldTable = wasm.accessible_table(foldId);
+  check(
+    "fold transform accessible table",
+    foldTable.columns.join(",") === "id,month,region,sales"
+      && foldTable.rows[0].join("|") === "a:jan|jan|east|10"
+      && foldTable.rows[3].join("|") === "b:feb|feb|west|16",
+    foldTable,
+  );
+  wasm.unmount(foldId);
+
   // Transition binding: fixed 0..40 domain (row c) so the bar top moves through the transition.
   const transFrom = {
     coordinate: "cartesian",
