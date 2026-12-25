@@ -241,6 +241,13 @@ fn hit_mark(mark: &MarkGeometry, x: f64, y: f64, tolerance: f64) -> Option<Strin
                 None
             }
         }
+        Geometry::Text { x: tx, y: ty } => {
+            if (x - tx).hypot(y - ty) <= tolerance {
+                Some(mark.rows[0].clone())
+            } else {
+                None
+            }
+        }
     }
 }
 

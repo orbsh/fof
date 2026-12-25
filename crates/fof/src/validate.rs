@@ -630,6 +630,7 @@ fn channel_allows(channel: &str, scale: ScaleType) -> bool {
         "color" => matches!(scale, ScaleType::Linear | ScaleType::Log | ScaleType::Band),
         "size" => matches!(scale, ScaleType::Linear),
         "shape" => matches!(scale, ScaleType::Band),
+        "text" => matches!(scale, ScaleType::Band),
         _ => false,
     }
 }

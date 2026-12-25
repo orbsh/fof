@@ -11,10 +11,10 @@ orthogonal.
 
 ## Decision
 
-- **Marks** are the common-sense set: `bar`, `line`, `area`, `point`, with `rect`, `rule` and
-  `text` later. A bar is a rect under a band scale; the mark vocabulary does not repeat scale or
-  coordinate concepts.
-- **Channels** are `x`, `y`, `color`, `size`, `shape`, and later channels added one by one.
+- **Marks** are the common-sense set: `bar`, `line`, `area`, `point`, `rect`, `rule`, `text`. A
+  bar is a rect under a band scale; the mark vocabulary does not repeat scale or coordinate
+  concepts.
+- **Channels** are `x`, `y`, `color`, `size`, `shape`, `text`.
 - **Scale types**: `linear`, `log`, `band` and `point`; `time` comes later.
 - **Coordinates**: `cartesian` first; `theta` and `polar` added in M6 (ADR 0012).
 - **Transforms** are a closed small set: `filter`, `sort`, `aggregate`, plus the layout-class

@@ -11,7 +11,7 @@ deltas, reader state and canonical build, `0010` hit testing, interaction events
 interaction state, `0011` wasm carrier, canvas 2D backend and fluxen Addon module, `0012` carriers,
 non-cartesian coordinates, layout polish and small multiples, `0013` log scales, continuous
 colour, shape channel and per-series mark overrides, `0014` cartesian grid, polar axes and theta
-donut hole.
+donut hole, `0015` rect/rule/text marks and the text channel.
 
 ## 0. The name
 
@@ -243,6 +243,12 @@ The core works on typed Rust values; serialization lives outside the core.
   (with styled spokes/rings), exported `Scene.polar_axes` readout — ADR 0014. Still open: time
   scales, `rect`/`rule`/`text` marks, explicit sequential palette token, polar label collision
   handling, acc direct text bridge, cross-chart linkage, animation.
+- **M9** — mark vocabulary completion: `rect`, `rule`, `text` and the `text` channel.
+  Done (2026-12-24): band-cell `rect` heatmap mark, full-plot threshold `rule` mark (horizontal
+  or vertical from the value axis), `text` mark with `Encoding.text` band channel and
+  `Geometry::Text`, shared dispatch/overrides/dodge rules — ADR 0015. Still open: time scales,
+  explicit sequential palette token, polar label collision handling, acc direct text bridge,
+  cross-chart linkage, animation.
 
 ## 9. Open questions
 

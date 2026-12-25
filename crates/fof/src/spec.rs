@@ -60,6 +60,9 @@ pub enum Mark {
     Line,
     Area,
     Point,
+    Rect,
+    Rule,
+    Text,
 }
 
 /// The inline data table.
@@ -107,6 +110,9 @@ pub struct Encoding {
     pub size: Option<Channel>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shape: Option<Channel>,
+    /// Label field for the `text` mark.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<Channel>,
 }
 
 /// A channel binding: a field and the scale type that maps it to the channel.
@@ -253,13 +259,14 @@ pub enum LayoutAxis {
 
 impl Encoding {
     /// The declared channels with their spelling in the spec path.
-    pub fn channels(&self) -> [(&'static str, Option<&Channel>); 5] {
+    pub fn channels(&self) -> [(&'static str, Option<&Channel>); 6] {
         [
             ("x", Some(&self.x)),
             ("y", Some(&self.y)),
             ("color", self.color.as_ref()),
             ("size", self.size.as_ref()),
             ("shape", self.shape.as_ref()),
+            ("text", self.text.as_ref()),
         ]
     }
 }

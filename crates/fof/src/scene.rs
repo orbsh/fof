@@ -277,6 +277,11 @@ pub enum Geometry {
         angle_start: f64,
         angle_end: f64,
     },
+    /// A text label anchor (the text mark).
+    Text {
+        x: f64,
+        y: f64,
+    },
 }
 
 /// Point shapes assigned by a discrete `shape` channel in first-appearance order.
@@ -1762,6 +1767,231 @@ fn render_path(
     Ok(())
 }
 
+fn render_rect(
+    ctx: &RenderCtx<'_>,
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+) -> Result<(), SceneError> {
+    let spec = ctx.spec;
+    let rows = ctx.rows;
+    let x_scale = ctx.x_scale;
+    let y_scale = ctx.y_scale;
+    let style = ctx.style;
+    let overrides = ctx.overrides;
+    let selection = ctx.selection;
+    let hover = ctx.hover;
+    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
+    let fill_ctx = FillCtx {
+        color_scale: ctx.color_scale,
+        color_field: color_field.as_deref(),
+        style,
+        overrides,
+    };
+    for row in rows {
+        let series = series_label(spec.series.as_ref(), row)?;
+        let x_datum = field_required(
+            row,
+            &spec.encoding.x.field,
+            &encoding_path("x").field("field"),
+        )?;
+        let (x_a, x_b) = x_scale.band_edges(
+            x_datum,
+            &spec.encoding.x.field,
+            &encoding_path("x").field("field"),
+        )?;
+        let y_datum = field_required(
+            row,
+            &spec.encoding.y.field,
+            &encoding_path("y").field("field"),
+        )?;
+        let (y_a, y_b) = y_scale.band_edges(
+            y_datum,
+            &spec.encoding.y.field,
+            &encoding_path("y").field("field"),
+        )?;
+        let x = x_a.min(x_b);
+        let width = (x_b - x_a).abs();
+        let y = y_a.min(y_b);
+        let height = (y_b - y_a).abs();
+        let selected = selection.contains(&row.id);
+        let hovered = hover == Some(row.id.as_str());
+        let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
+        elements.push(Element::Rect {
+            x,
+            y,
+            width,
+            height,
+            fill: Some(fill),
+            stroke: None,
+            stroke_width: 0.0,
+        });
+        marks.push(MarkGeometry {
+            mark: Mark::Rect,
+            rows: vec![row.id.clone()],
+            series,
+            geometry: Geometry::Rect {
+                x,
+                y,
+                width,
+                height,
+            },
+            selected,
+            hovered,
+        });
+    }
+    Ok(())
+}
+
+fn render_rule(
+    ctx: &RenderCtx<'_>,
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+) -> Result<(), SceneError> {
+    let spec = ctx.spec;
+    let rows = ctx.rows;
+    let x_scale = ctx.x_scale;
+    let y_scale = ctx.y_scale;
+    let style = ctx.style;
+    let overrides = ctx.overrides;
+    let selection = ctx.selection;
+    let hover = ctx.hover;
+    let horizontal = matches!(y_scale, BuiltScale::Linear(_) | BuiltScale::Log(_))
+        && matches!(x_scale, BuiltScale::Band(_) | BuiltScale::Point(_));
+    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
+    let fill_ctx = FillCtx {
+        color_scale: ctx.color_scale,
+        color_field: color_field.as_deref(),
+        style,
+        overrides,
+    };
+    for row in rows {
+        let series = series_label(spec.series.as_ref(), row)?;
+        let points = if horizontal {
+            let y_datum = field_required(
+                row,
+                &spec.encoding.y.field,
+                &encoding_path("y").field("field"),
+            )?;
+            let y = y_scale.position(
+                y_datum,
+                &spec.encoding.y.field,
+                &encoding_path("y").field("field"),
+            )?;
+            vec![(ctx.plot.left, y), (ctx.plot.right, y)]
+        } else {
+            let x_datum = field_required(
+                row,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?;
+            let x = x_scale.position(
+                x_datum,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?;
+            vec![(x, ctx.plot.top), (x, ctx.plot.bottom)]
+        };
+        let selected = selection.contains(&row.id);
+        let hovered = hover == Some(row.id.as_str());
+        let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
+        elements.push(Element::Polyline {
+            points: points.clone(),
+            stroke: fill,
+            stroke_width: style.stroke_width,
+        });
+        marks.push(MarkGeometry {
+            mark: Mark::Rule,
+            rows: vec![row.id.clone()],
+            series,
+            geometry: Geometry::Polyline { points },
+            selected,
+            hovered,
+        });
+    }
+    Ok(())
+}
+
+fn render_text(
+    ctx: &RenderCtx<'_>,
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+) -> Result<(), SceneError> {
+    let spec = ctx.spec;
+    let rows = ctx.rows;
+    let x_scale = ctx.x_scale;
+    let y_scale = ctx.y_scale;
+    let style = ctx.style;
+    let overrides = ctx.overrides;
+    let selection = ctx.selection;
+    let hover = ctx.hover;
+    let Some(text_channel) = &spec.encoding.text else {
+        return Err(render_error(
+            encoding_path("text"),
+            "text mark requires a text channel",
+        ));
+    };
+    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
+    let fill_ctx = FillCtx {
+        color_scale: ctx.color_scale,
+        color_field: color_field.as_deref(),
+        style,
+        overrides,
+    };
+    for row in rows {
+        let series = series_label(spec.series.as_ref(), row)?;
+        let mut x = x_scale.position(
+            field_required(
+                row,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?,
+            &spec.encoding.x.field,
+            &encoding_path("x").field("field"),
+        )?;
+        let mut y = y_scale.position(
+            field_required(
+                row,
+                &spec.encoding.y.field,
+                &encoding_path("y").field("field"),
+            )?,
+            &spec.encoding.y.field,
+            &encoding_path("y").field("field"),
+        )?;
+        if let Some((axis, slot, count)) = dodge_entry(ctx.dodge, &row.id) {
+            match axis {
+                LayoutAxis::X => x += dodge_offset(x_scale, slot, count),
+                LayoutAxis::Y => y += dodge_offset(y_scale, slot, count),
+            }
+        }
+        let label = field_required(
+            row,
+            &text_channel.field,
+            &encoding_path("text").field("field"),
+        )?
+        .label();
+        let selected = selection.contains(&row.id);
+        let hovered = hover == Some(row.id.as_str());
+        let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
+        elements.push(Element::Text {
+            x,
+            y,
+            text: label,
+            anchor: TextAnchor::Middle,
+            size: style.font_size,
+            fill,
+        });
+        marks.push(MarkGeometry {
+            mark: Mark::Text,
+            rows: vec![row.id.clone()],
+            series,
+            geometry: Geometry::Text { x, y },
+            selected,
+            hovered,
+        });
+    }
+    Ok(())
+}
+
 fn polar_frame(plot: Plot) -> (f64, f64, f64) {
     let cx = (plot.left + plot.right) / 2.0;
     let cy = (plot.top + plot.bottom) / 2.0;
@@ -2491,6 +2721,30 @@ fn check_mark_compat(mark: Mark, spec: &Spec, path: Path) -> Result<(), SceneErr
             }
             check_series_color(spec)
         }
+        Mark::Rect => {
+            if spec.encoding.x.scale != ScaleType::Band || spec.encoding.y.scale != ScaleType::Band
+            {
+                return Err(render_error(
+                    path,
+                    "rect requires band scales on both x and y",
+                ));
+            }
+            Ok(())
+        }
+        Mark::Rule => {
+            let horizontal = matches!(spec.encoding.y.scale, ScaleType::Linear | ScaleType::Log)
+                && matches!(spec.encoding.x.scale, ScaleType::Band | ScaleType::Point);
+            let vertical = matches!(spec.encoding.x.scale, ScaleType::Linear | ScaleType::Log)
+                && matches!(spec.encoding.y.scale, ScaleType::Band | ScaleType::Point);
+            if !horizontal && !vertical {
+                return Err(render_error(
+                    path,
+                    "rule requires one band or point axis and one linear or log value axis",
+                ));
+            }
+            Ok(())
+        }
+        Mark::Text => Ok(()),
         Mark::Point => Ok(()),
     }
 }
@@ -2688,6 +2942,16 @@ fn build_scene_with_impl(
                 "dodge is only supported in cartesian coordinates in this revision",
             ));
         }
+        if matches!(effective.mark, Mark::Rect | Mark::Rule)
+            || mark_overrides
+                .values()
+                .any(|mark| matches!(mark, Mark::Rect | Mark::Rule))
+        {
+            return Err(render_error(
+                dodge_path,
+                "dodge is not supported for rect or rule marks",
+            ));
+        }
         if stack_mode != StackMode::Off {
             return Err(render_error(
                 dodge_path.clone(),
@@ -2859,7 +3123,27 @@ fn build_scene_with_impl(
                 }
             }
         }
+        Mark::Rect => {
+            check_mark_compat(Mark::Rect, &effective, Path::new().field("mark"))?;
+        }
+        Mark::Rule => {
+            check_mark_compat(Mark::Rule, &effective, Path::new().field("mark"))?;
+        }
+        Mark::Text => {}
         Mark::Point => {}
+    }
+
+    if effective.encoding.text.is_some() && effective.mark != Mark::Text {
+        return Err(render_error(
+            encoding_path("text"),
+            "text channel is supported on text marks",
+        ));
+    }
+    if effective.mark == Mark::Text && effective.encoding.text.is_none() {
+        return Err(render_error(
+            Path::new().field("mark"),
+            "text mark requires a text channel",
+        ));
     }
 
     let cartesian = effective.coordinate == Coordinate::Cartesian;
@@ -3095,6 +3379,15 @@ fn build_scene_with_impl(
             ticks: Vec::new(),
         });
     }
+    if let Some(text) = &effective.encoding.text {
+        scales.push(ScaleInfo {
+            channel: "text".to_string(),
+            scale: text.scale,
+            domain: Domain::Discrete(color_domain(&text.field, &all_rows)),
+            range: None,
+            ticks: Vec::new(),
+        });
+    }
     if let Some(size) = &effective.encoding.size {
         let mut min = f64::INFINITY;
         let mut max = f64::NEG_INFINITY;
@@ -3194,6 +3487,9 @@ fn build_scene_with_impl(
                 Mark::Bar => render_bar(&render_ctx, &mut elements, &mut marks)?,
                 Mark::Point => render_point(&render_ctx, &mut elements, &mut marks)?,
                 Mark::Line | Mark::Area => render_path(&render_ctx, &mut elements, &mut marks)?,
+                Mark::Rect => render_rect(&render_ctx, &mut elements, &mut marks)?,
+                Mark::Rule => render_rule(&render_ctx, &mut elements, &mut marks)?,
+                Mark::Text => render_text(&render_ctx, &mut elements, &mut marks)?,
             }
         } else {
             match (effective.coordinate, *group_mark) {

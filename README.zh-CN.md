@@ -58,6 +58,7 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M5 已落地：`crates/fof-wasm` wasm 载体与 canvas 2D 后端（`mount`/`apply`/`update`/`resize`/`unmount`、按 DPR 缩放绘制 paint list、经 `events` 接指针事件、`host.send` 上行），以及薄的 fluxen Addon 模块（`assets/modules/fof`，示例 `34.fof.addon.yaml`）；在无头 Chromium 中按 bar、line-series、aggregate 三个示例做过像素/增量/指针一致性检查（ADR 0011）。
 - M6 已落地：acc 二进制载体（`acc-carrier`，`AccWire` 帧 + 开放行记录走 acc 值层）与 JSON 文本载体（`json`）；`theta`/`polar` 坐标（饼图/玫瑰柱、径向点/线/面积、wedge 几何与 hit testing）；smooth 移动平均、dodge、面积堆叠与负值柱堆叠；small multiples 组合与 `to_svg`/`to_png`（ADR 0012）。
 - M7 已落地：`log` scale（x/y/连续颜色，正值校验，十的幂刻度）、基于 `Style.series_colors` 的连续线形/对数颜色渐变、point 的 `shape` 通道（circle/square/triangle/diamond 映射，导出 `Scene.shapes`）、逐 series 混合 mark 覆盖与按 mark 的 scale 校验（ADR 0013）。
-- M8 已落地：笛卡尔网格（`Style.grid_color`/`grid_width`）、极坐标轴与网格装饰（外环、角向/径向刻度与标签、可选辐条/网格环、`Scene.polar_axes` 读数）、theta 的 `Style.donut_hole` 环形内径（ADR 0014）。仍开放：time scale、`rect`/`rule`/`text` mark 词汇、显式顺序色板 token、极坐标标签碰撞处理；acc 直转桥仍开放；跨图联动是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
+- M8 已落地：笛卡尔网格（`Style.grid_color`/`grid_width`）、极坐标轴与网格装饰（外环、角向/径向刻度与标签、可选辐条/网格环、`Scene.polar_axes` 读数）、theta 的 `Style.donut_hole` 环形内径（ADR 0014）。
+- M9 已落地：`rect` 双 band 单元热力图 mark、`rule` 全图阈值线 mark、`text` mark 与 `text` 通道（`Geometry::Text`）（ADR 0015）。仍开放：time scale、显式顺序色板 token、极坐标标签碰撞处理；acc 直转桥仍开放；跨图联动是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

@@ -197,6 +197,10 @@ fn translate_geometry(geometry: &Geometry, dx: f64, dy: f64) -> Geometry {
             angle_start: *angle_start,
             angle_end: *angle_end,
         },
+        Geometry::Text { x, y } => Geometry::Text {
+            x: x + dx,
+            y: y + dy,
+        },
     }
 }
 

@@ -13,7 +13,7 @@
 //! module). M6: acc binary and JSON text carriers, theta/polar coordinates, smooth/dodge/stack
 //! polish, and small-multiples composition (ADR 0012). M7: log scales, continuous colour,
 //! shape channel, and per-series mark overrides (ADR 0013). M8: cartesian grid, polar axis/grid
-//! chrome and theta donut hole (ADR 0014).
+//! chrome and theta donut hole (ADR 0014). M9: rect/rule/text marks and the text channel (ADR 0015).
 
 #![cfg_attr(
     test,
