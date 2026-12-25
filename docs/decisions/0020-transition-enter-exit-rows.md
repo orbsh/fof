@@ -39,5 +39,5 @@ or remove rows could not animate. M14 extends the row interpolation contract to 
   also start/end at zero, so hosts may prefer to interpolate via a separate display field;
   non-numeric interpolation, per-field enter/exit baselines, geometry path morphing across
   different mark structures, and a `DataDelta` convenience wrapper remain open.
-- Remaining open items overall: acc direct text bridge, wasm JS linkage binding, fluxen wasm
-  build step.
+- Remaining open items overall: acc direct text bridge, wasm JS linkage binding (landed M15) and
+  transition binding (landed M16), fluxen wasm build step.

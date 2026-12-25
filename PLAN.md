@@ -14,7 +14,7 @@ colour, shape channel and per-series mark overrides, `0014` cartesian grid, pola
 donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales, `0017`
 sequential palette token and polar label collision handling, `0018` row-driven transitions,
 `0019` cross-chart linkage local slot, `0020` transition entering/exiting rows, `0021` wasm
-linkage binding.
+linkage binding, `0022` wasm transition binding.
 
 ## 0. The name
 
@@ -282,6 +282,11 @@ The core works on typed Rust values; serialization lives outside the core.
   parsing, atomic rebuild, no events, parity page extended with a third host — ADR 0021. Still
   open: acc direct text bridge, fluxen wasm build step, multi-field/remote linkage, JS bindings
   for transitions.
+- **M16** — wasm transition binding: `transition_start(id, payload)`, `transition_at(id, elapsed_ms)
+  -> bool`, `transition_cancel(id)`; source is the committed document, host owns the clock,
+  completion commits the target document and clears the active transition, other mutations cancel
+  it, no events; parity page fourth host — ADR 0022. Still open: acc direct text bridge, fluxen
+  wasm build step, multi-field/remote linkage, JS timer wrapper.
 
 ## 9. Open questions
 

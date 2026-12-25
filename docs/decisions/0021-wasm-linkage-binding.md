@@ -37,6 +37,6 @@ by linkage.
 - A host can keep one `LinkSlot` JS object in memory, derive it with `link_slot` after source
   events, and push it to peer contexts with `apply_link`; no server round-trip or duplicate scalar
   conversion is needed.
-- Multi-field linkage, persistent/remote slots, JS bindings for transitions and the acc direct
-  text bridge remain open; the fluxen container build step for wasm artifacts still waits for FoF
-  publication.
+- Multi-field linkage, persistent/remote slots and the acc direct text bridge remain open; the
+  fluxen container build step for wasm artifacts still waits for FoF publication. The transition
+  binding landed in M16 (ADR 0022).

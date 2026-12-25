@@ -16,9 +16,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use fof::{
-    Data, DataDelta, Datum, Event, EventRow, LayoutAxis, LinkSlot, Margin, PointerEvent,
-    ReaderState, Scene, SceneError, Spec, Style, build_scene_with, events,
-    link_slot_from_selection, linked_rows as fof_linked_rows, state_with_link,
+    Data, DataDelta, Datum, Easing, Event, EventRow, LayoutAxis, LinkSlot, Margin, PointerEvent,
+    ReaderState, Scene, SceneError, Spec, Style, Transition, TransitionTiming, build_scene_with,
+    events, link_slot_from_selection, linked_rows as fof_linked_rows, state_with_link,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -52,6 +52,7 @@ struct Context {
     hooks: JsValue,
     doc: Document,
     scene: Scene,
+    transition: Option<Transition>,
     drag_start: Option<(f64, f64)>,
     _listeners: Vec<Closure<dyn FnMut(WebPointerEvent)>>,
 }
@@ -84,6 +85,41 @@ struct Delta {
     row_delta: Option<DataDelta>,
     #[serde(default)]
     state: Option<ReaderState>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+enum TransitionEasing {
+    Linear,
+    EaseOutCubic,
+    EaseInOutCubic,
+}
+
+impl From<TransitionEasing> for Easing {
+    fn from(easing: TransitionEasing) -> Self {
+        match easing {
+            TransitionEasing::Linear => Easing::Linear,
+            TransitionEasing::EaseOutCubic => Easing::EaseOutCubic,
+            TransitionEasing::EaseInOutCubic => Easing::EaseInOutCubic,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TransitionPayload {
+    spec: Spec,
+    #[serde(default)]
+    data: Option<Data>,
+    #[serde(default)]
+    state: Option<ReaderState>,
+    duration_ms: f64,
+    #[serde(default = "default_transition_easing")]
+    easing: TransitionEasing,
+}
+
+fn default_transition_easing() -> TransitionEasing {
+    TransitionEasing::Linear
 }
 
 fn err(message: impl Into<String>) -> JsValue {
@@ -413,6 +449,7 @@ fn pointer_input(context: &mut Context, pointer: PointerEvent) {
     match build(&context.doc) {
         Ok(scene) => {
             context.scene = scene;
+            context.transition = None;
             clear_error(context);
             paint_context(context);
             for event in &event_list {
@@ -576,6 +613,7 @@ pub fn mount(
         hooks: host,
         doc: document_state,
         scene,
+        transition: None,
         drag_start: None,
         _listeners: vec![move_cb, leave_cb, down_cb, up_cb],
     };
@@ -597,6 +635,7 @@ pub fn apply(id: u32, delta: JsValue) -> Result<(), JsValue> {
         let scene = build(&next)?;
         context.doc = next;
         context.scene = scene;
+        context.transition = None;
         clear_error(context);
         size_canvas(&context.canvas, context.doc.width, context.doc.height);
         paint_context(context);
@@ -624,8 +663,102 @@ pub fn update(id: u32, data: JsValue) -> Result<(), JsValue> {
         let scene = build(&next)?;
         context.doc = next;
         context.scene = scene;
+        context.transition = None;
         clear_error(context);
         size_canvas(&context.canvas, context.doc.width, context.doc.height);
+        paint_context(context);
+        Ok(())
+    });
+    match result {
+        Some(Ok(())) => Ok(()),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Start a row-driven transition from the context's current document to `{ spec, data?, state?,
+/// duration_ms, easing? }`. Validates and paints progress 0 atomically; a zero duration still
+/// requires a following `transition_at(ctx, 0)` to finish.
+#[wasm_bindgen]
+pub fn transition_start(id: u32, data: JsValue) -> Result<(), JsValue> {
+    let payload: TransitionPayload = from_js(&data, "transition").map_err(err)?;
+    let result = with_context(id, |context| -> Result<(), String> {
+        let mut from_spec = context.doc.spec.clone();
+        from_spec.data = context.doc.data.clone();
+        let mut to_spec = payload.spec.clone();
+        to_spec.data = payload
+            .data
+            .clone()
+            .unwrap_or_else(|| payload.spec.data.clone());
+        let state = payload
+            .state
+            .clone()
+            .unwrap_or_else(|| context.doc.state.clone());
+        let timing = TransitionTiming {
+            duration_ms: payload.duration_ms,
+            easing: payload.easing.into(),
+        };
+        let transition = Transition::new(
+            from_spec,
+            to_spec,
+            view_of(&context.doc),
+            context.doc.style.clone(),
+            state,
+            timing,
+        )
+        .map_err(scene_error_text)?;
+        let scene = transition.at(0.0).map_err(scene_error_text)?;
+        context.transition = Some(transition);
+        context.scene = scene;
+        clear_error(context);
+        paint_context(context);
+        Ok(())
+    });
+    match result {
+        Some(Ok(())) => Ok(()),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Paint the transition frame at an elapsed time in milliseconds. Returns `true` when the
+/// transition has finished (the target document is committed); further calls then fail until a
+/// new transition starts.
+#[wasm_bindgen]
+pub fn transition_at(id: u32, elapsed_ms: f64) -> Result<bool, JsValue> {
+    let result = with_context(id, |context| -> Result<bool, String> {
+        let Some(transition) = context.transition.clone() else {
+            return Err("fof: no active transition".to_string());
+        };
+        let scene = transition.at(elapsed_ms).map_err(scene_error_text)?;
+        let finished =
+            transition.timing.duration_ms == 0.0 || elapsed_ms >= transition.timing.duration_ms;
+        if finished {
+            context.doc.spec = transition.to.clone();
+            context.doc.data = transition.to.data.clone();
+            context.doc.state = transition.state.clone();
+            context.transition = None;
+        }
+        context.scene = scene;
+        clear_error(context);
+        paint_context(context);
+        Ok(finished)
+    });
+    match result {
+        Some(Ok(finished)) => Ok(finished),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Cancel an active transition and repaint the committed document.
+#[wasm_bindgen]
+pub fn transition_cancel(id: u32) -> Result<(), JsValue> {
+    let result = with_context(id, |context| -> Result<(), String> {
+        context.transition = None;
+        let scene = build(&context.doc)?;
+        context.scene = scene;
+        clear_error(context);
         paint_context(context);
         Ok(())
     });
@@ -711,6 +844,7 @@ pub fn resize(id: u32, width: f64, height: f64) {
         };
         context.doc.width = width.max(1.0);
         context.doc.height = height.max(1.0);
+        context.transition = None;
         size_canvas(&context.canvas, context.doc.width, context.doc.height);
         match build(&context.doc) {
             Ok(scene) => {

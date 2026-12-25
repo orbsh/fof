@@ -16,6 +16,9 @@ unmount(ctx)
 link_slot(ctx, field) -> { field, values } | null
 link_rows(ctx, slot) -> [rowId]
 apply_link(ctx, slot | null)
+transition_start(ctx, { spec, data?, state?, duration_ms, easing? })
+transition_at(ctx, elapsed_ms) -> bool
+transition_cancel(ctx)
 ```
 
 - `data`: `{ spec, data?, state? }` — FoF spec JSON, optional data table (defaults to the spec's
@@ -33,6 +36,12 @@ apply_link(ctx, slot | null)
   selection (`null` when nothing is selected); `link_rows(ctx, slot)` returns matching row ids;
   `apply_link(ctx, slot)` projects the slot onto the state and repaints atomically (`null` clears
   the linked selection); slot values must be JSON scalars; linkage emits no events.
+- Transition: `transition_start(ctx, { spec, data?, state?, duration_ms, easing? })` animates from
+  the committed document to the target (`easing`: `linear` (default), `ease_out_cubic` or
+  `ease_in_out_cubic`); `transition_at(ctx, elapsed_ms)` paints a frame and returns `true` when
+  finished (committing the target document); `transition_cancel(ctx)` restores the committed
+  document. The host owns the clock; transitions emit no events; `apply`/`update`/`resize` and
+  pointer input cancel an active transition.
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; modifier keys (shift/ctrl/meta) set the
   multi-select `extend` flag. Events go up as `host.send(event, payload)` with `event` one of

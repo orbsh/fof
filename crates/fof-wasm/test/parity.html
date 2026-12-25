@@ -3,11 +3,12 @@
 <title>FoF wasm parity</title>
 <style>
   body { margin: 0; background: #fff; }
-  #host, #host2, #host3 { width: 400px; height: 300px; }
+  #host, #host2, #host3, #host4 { width: 400px; height: 300px; }
 </style>
 <div id="host"></div>
 <div id="host2"></div>
 <div id="host3"></div>
+<div id="host4"></div>
 <script type="module">
 import init, * as wasm from "../pkg/fof_wasm.js";
 
@@ -164,6 +165,55 @@ async function run() {
   check("apply_link null clears selection", wasm.link_slot(id3, "month") === null);
   check("linkage emits no events", hooks3.events.length === 0, hooks3.events);
   wasm.unmount(id3);
+
+  // Transition binding: fixed 0..40 domain (row c) so the bar top moves through the transition.
+  const transFrom = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { cat: "A", v: 10 } },
+      { id: "b", fields: { cat: "B", v: 20 } },
+      { id: "c", fields: { cat: "C", v: 40 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "cat", scale: "band" },
+      y: { field: "v", scale: "linear" },
+    },
+  };
+  const transTo = {
+    ...transFrom,
+    data: { rows: [
+      { id: "a", fields: { cat: "A", v: 30 } },
+      { id: "b", fields: { cat: "B", v: 30 } },
+      { id: "c", fields: { cat: "C", v: 40 } },
+    ] },
+  };
+  const el4 = document.getElementById("host4");
+  const hooks4 = { events: [], send(event, value) { this.events.push({ event, value }); } };
+  const id4 = wasm.mount(el4, { spec: transFrom }, hooks4, { style, margin });
+  check("transition start pixel background", near(readPixel(el4, 105, 120), [255, 255, 255, 255]), readPixel(el4, 105, 120));
+  wasm.transition_start(id4, { spec: transTo, duration_ms: 1000, easing: "linear" });
+  check("transition start frame", near(readPixel(el4, 105, 120), [255, 255, 255, 255]), readPixel(el4, 105, 120));
+  const midFinished = wasm.transition_at(id4, 750);
+  check("transition mid not finished", midFinished === false, midFinished);
+  check("transition mid bar grows", near(readPixel(el4, 105, 120), [30, 80, 200, 255]), readPixel(el4, 105, 120));
+  const endFinished = wasm.transition_at(id4, 1000);
+  check("transition finishes", endFinished === true, endFinished);
+  check("transition target bar", near(readPixel(el4, 105, 90), [30, 80, 200, 255]), readPixel(el4, 105, 90));
+  let noActive = false;
+  try { wasm.transition_at(id4, 0); } catch (_) { noActive = true; }
+  check("transition finished has no active", noActive);
+  let badTransition = false;
+  try {
+    wasm.transition_start(id4, { spec: { ...transTo, mark: "line" }, duration_ms: 100 });
+  } catch (_) { badTransition = true; }
+  check("transition spec mismatch rejected", badTransition);
+  wasm.transition_start(id4, { spec: transFrom, duration_ms: 1000 });
+  wasm.transition_at(id4, 500);
+  wasm.transition_cancel(id4);
+  check("transition cancel restores committed doc", near(readPixel(el4, 105, 90), [30, 80, 200, 255]), readPixel(el4, 105, 90));
+  check("transition emits no events", hooks4.events.length === 0, hooks4.events);
+  wasm.unmount(id4);
 
   const rect = el2.getBoundingClientRect();
   window.__fofCid = id2;
