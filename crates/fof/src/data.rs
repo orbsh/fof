@@ -180,6 +180,18 @@ fn datum_for<'a>(row: &'a DataRow, field: &str, path: &Path) -> Result<&'a Datum
         .ok_or_else(|| render_error(path.clone(), format!("field {field:?} is missing")))
 }
 
+fn median_sorted(values: &[f64]) -> f64 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    let middle = values.len() / 2;
+    if values.len() % 2 == 1 {
+        values[middle]
+    } else {
+        (values[middle - 1] + values[middle]) / 2.0
+    }
+}
+
 fn aggregate_rows(
     rows: &[DataRow],
     group_by: &[String],
@@ -232,6 +244,19 @@ fn aggregate_rows(
                     } else {
                         sum / members.len() as f64
                     })
+                }
+                AggregateKind::Median => {
+                    let field = op.field.as_deref().unwrap_or("");
+                    let mut values: Vec<f64> = Vec::with_capacity(members.len());
+                    for row in members {
+                        values.push(
+                            datum_for(row, field, &op_path.clone().field("field"))?
+                                .as_number()
+                                .unwrap_or(0.0),
+                        );
+                    }
+                    values.sort_by(|left, right| left.total_cmp(right));
+                    Datum::Number(median_sorted(&values))
                 }
                 AggregateKind::Min | AggregateKind::Max => {
                     let field = op.field.as_deref().unwrap_or("");
@@ -411,6 +436,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         let window = &indices[start..=position];
                         let mut sum = 0.0;
                         let mut count = 0usize;
+                        let mut values: Vec<f64> = Vec::with_capacity(window.len());
                         let mut min = f64::INFINITY;
                         let mut max = f64::NEG_INFINITY;
                         for &member in window {
@@ -427,6 +453,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                             };
                             sum += value;
                             count += 1;
+                            values.push(value);
                             if value < min {
                                 min = value;
                             }
@@ -443,6 +470,10 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                                 } else {
                                     sum / count as f64
                                 }
+                            }
+                            AggregateKind::Median => {
+                                values.sort_by(|left, right| left.total_cmp(right));
+                                median_sorted(&values)
                             }
                             AggregateKind::Min => min,
                             AggregateKind::Max => max,

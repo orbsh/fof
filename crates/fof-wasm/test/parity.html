@@ -665,6 +665,64 @@ async function run() {
   );
   wasm.unmount(rankId);
 
+  const medianAggSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "A", sales: 30 } },
+      { id: "c", fields: { month: "A", sales: 20 } },
+      { id: "d", fields: { month: "B", sales: 5 } },
+      { id: "e", fields: { month: "B", sales: 15 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "median", scale: "linear" },
+    },
+    transforms: [{
+      type: "aggregate",
+      group_by: ["month"],
+      ops: [{ op: "median", field: "sales", as: "median" }],
+    }],
+  };
+  const medianAggId = wasm.mount(el6, { spec: medianAggSpec }, hooks6, { style, margin });
+  const medianAggSnap = wasm.scene_json(medianAggId);
+  check(
+    "aggregate median snapshot",
+    medianAggSnap.rows.length === 2
+      && medianAggSnap.rows.map((row) => row.id).join(",") === "A,B"
+      && medianAggSnap.rows.map((row) => row.fields.median).join(",") === "20,10"
+      && medianAggSnap.marks.length === 2,
+    medianAggSnap.rows,
+  );
+  wasm.unmount(medianAggId);
+
+  const medianWindowSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "B", sales: 30 } },
+      { id: "c", fields: { month: "C", sales: 20 } },
+      { id: "d", fields: { month: "D", sales: 40 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "med", scale: "linear" },
+    },
+    transforms: [{ type: "window", field: "sales", size: 3, op: "median", as: "med" }],
+  };
+  const medianWindowId = wasm.mount(el6, { spec: medianWindowSpec }, hooks6, { style, margin });
+  const medianWindowSnap = wasm.scene_json(medianWindowId);
+  check(
+    "window median snapshot",
+    medianWindowSnap.rows.length === 4
+      && medianWindowSnap.rows.map((row) => row.fields.med).join(",") === "10,20,20,30"
+      && medianWindowSnap.rows.map((row) => row.fields.sales).join(",") === "10,30,20,40",
+    medianWindowSnap.rows,
+  );
+  wasm.unmount(medianWindowId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

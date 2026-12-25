@@ -35,7 +35,8 @@
 //! wasm PNG export (ADR 0051). M46: wasm validation export (ADR 0052). M47: normalize data
 //! transform (ADR 0053). M48: diff data transform (ADR 0054). M49: accessible table interaction
 //! state (ADR 0055). M50: static legend painting (ADR 0056). M51: limit data transform (ADR
-//! 0057). M52: rank data transform (ADR 0058). M53: scaled PNG export (ADR 0059).
+//! 0057). M52: rank data transform (ADR 0058). M53: scaled PNG export (ADR 0059). M54: median
+//! aggregate/window op (ADR 0060).
 
 #![cfg_attr(
     test,

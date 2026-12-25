@@ -26,7 +26,7 @@ navigation, `0041` scene snapshot JSON, `0042` accessible table readout, `0043` 
 export, `0048` focus highlight painting, `0049` cumsum transform, `0050` wasm schema export,
 `0051` wasm PNG export, `0052` wasm validation export, `0053` normalize transform, `0054` diff
 transform, `0055` accessible table interaction state, `0056` static legend painting, `0057`
-limit transform, `0058` rank transform, `0059` scaled PNG export.
+limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median aggregate.
 
 ## 0. The name
 
@@ -413,6 +413,8 @@ The core works on typed Rust values; serialization lives outside the core.
 - **M53** — scaled PNG export: `Element::scaled`, `to_png_scaled` /
   `to_png_with_legend_scaled`, wasm `png_scaled` / `png_legend_scaled`, with parity checks —
   ADR 0059.
+- **M54** — median aggregate/window op: `AggregateKind::Median` with odd/even semantics and
+  parity checks — ADR 0060.
 
 ## 9. Open questions
 

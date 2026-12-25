@@ -304,6 +304,7 @@ pub enum AggregateKind {
     Count,
     Sum,
     Mean,
+    Median,
     Min,
     Max,
 }

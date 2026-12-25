@@ -601,8 +601,10 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                             None
                         }
                     };
-                    if matches!(op.op, AggregateKind::Sum | AggregateKind::Mean)
-                        && let Some(profile) = input
+                    if matches!(
+                        op.op,
+                        AggregateKind::Sum | AggregateKind::Mean | AggregateKind::Median
+                    ) && let Some(profile) = input
                         && !profile.numeric_all()
                         && let Some(field) = &op.field
                     {
@@ -635,7 +637,10 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         continue;
                     }
                     let numeric = match op.op {
-                        AggregateKind::Count | AggregateKind::Sum | AggregateKind::Mean => true,
+                        AggregateKind::Count
+                        | AggregateKind::Sum
+                        | AggregateKind::Mean
+                        | AggregateKind::Median => true,
                         AggregateKind::Min | AggregateKind::Max => {
                             input.map(|profile| profile.numeric_all()).unwrap_or(false)
                         }
