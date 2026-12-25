@@ -1786,6 +1786,48 @@ async function run() {
   );
   wasm.unmount(rangeWindowId);
 
+  const nullPredicateSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10, value: 1 } },
+      { id: "b", fields: { month: "Feb", sales: null, value: 1 } },
+      { id: "c", fields: { month: "Mar", value: 1 } },
+      { id: "d", fields: { month: "Apr", sales: 20, value: 1 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "value", scale: "linear" },
+    },
+    transforms: [{ type: "filter", predicate: { op: "is_null", field: "sales" } }],
+  };
+  const isNullId = wasm.mount(el6, { spec: nullPredicateSpec }, hooks6, { style, margin });
+  const isNullSnap = wasm.scene_json(isNullId);
+  check(
+    "is_null filter snapshot",
+    isNullSnap.rows.map((row) => row.id).join(",") === "b,c",
+    isNullSnap.rows,
+  );
+  wasm.unmount(isNullId);
+  const notNullId = wasm.mount(
+    el6,
+    {
+      spec: {
+        ...nullPredicateSpec,
+        transforms: [{ type: "filter", predicate: { op: "not_null", field: "sales" } }],
+      },
+    },
+    hooks6,
+    { style, margin },
+  );
+  const notNullSnap = wasm.scene_json(notNullId);
+  check(
+    "not_null filter snapshot",
+    notNullSnap.rows.map((row) => row.id).join(",") === "a,d",
+    notNullSnap.rows,
+  );
+  wasm.unmount(notNullId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

@@ -578,6 +578,21 @@ fn validate_predicate(ck: &mut Checker, schema: &Schema, predicate: &Predicate, 
         Predicate::Not { clause } => {
             validate_predicate(ck, schema, clause, path.clone().field("clause"));
         }
+        Predicate::IsNull { field } | Predicate::NotNull { field } => {
+            if field.is_empty() {
+                ck.error(
+                    path.clone().field("field"),
+                    Code::EmptyFieldName,
+                    "field name is empty",
+                );
+            } else if !schema.contains_key(field) {
+                ck.error(
+                    path.clone().field("field"),
+                    Code::UnknownField,
+                    format!("unknown field {field:?}"),
+                );
+            }
+        }
     }
 }
 

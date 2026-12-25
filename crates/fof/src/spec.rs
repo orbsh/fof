@@ -302,6 +302,14 @@ pub enum Predicate {
     Not {
         clause: Box<Predicate>,
     },
+    /// Match rows where the field is null or missing (ADR 0084).
+    IsNull {
+        field: String,
+    },
+    /// Match rows where the field is present and not null (ADR 0084).
+    NotNull {
+        field: String,
+    },
 }
 
 /// Comparison operators for `filter`.

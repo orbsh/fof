@@ -172,6 +172,8 @@ fn eval_predicate(predicate: &Predicate, row: &DataRow) -> bool {
         Predicate::And { clauses } => clauses.iter().all(|clause| eval_predicate(clause, row)),
         Predicate::Or { clauses } => clauses.iter().any(|clause| eval_predicate(clause, row)),
         Predicate::Not { clause } => !eval_predicate(clause, row),
+        Predicate::IsNull { field } => matches!(row.get(field), None | Some(Datum::Null)),
+        Predicate::NotNull { field } => !matches!(row.get(field), None | Some(Datum::Null)),
     }
 }
 
