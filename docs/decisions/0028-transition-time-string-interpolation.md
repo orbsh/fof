@@ -41,6 +41,6 @@ time-parseable strings interpolate in their own right.
 - `tests/m22.rs` covers linear UTC interpolation, endpoint exactness, offset normalisation,
   refusal of non-time/non-numeric mismatches and entering-row behaviour (118 native tests total);
   the wasm parity suite is unchanged (75 checks) because no wasm surface changed.
-- Automatic baseline inference from geometry, geometry path morphing across different mark
-  structures and the fluxen wasm build step remain open; the acc direct JSON bridge landed in M23
-  (ADR 0029).
+- Automatic baseline inference from geometry landed in M24 (ADR 0030); geometry path morphing
+  across different mark structures and the fluxen wasm build step remain open; the acc direct
+  JSON bridge landed in M23 (ADR 0029).

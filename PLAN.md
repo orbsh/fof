@@ -17,7 +17,7 @@ sequential palette token and polar label collision handling, `0018` row-driven t
 linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tuples, `0024` JS
 transition timer wrapper, `0025` persistent linkage slot text, `0026` transition field
 baselines, `0027` transition from delta, `0028` time-string interpolation, `0029` acc direct
-JSON bridge.
+JSON bridge, `0030` inferred transition baselines.
 
 ## 0. The name
 
@@ -324,6 +324,10 @@ The core works on typed Rust values; serialization lives outside the core.
   and tuples as `Variant`, depth/field-count fallbacks; `tests/m23.rs` round trips through
   acc's direct JSON converters — ADR 0029. Still open: automatic baseline inference, geometry
   path morphing, fluxen wasm build step.
+- **M24** — automatic transition baselines from scene geometry: `TransitionBaselines::from_scene`
+  uses the minimum of continuous `x`/`y`/`size` domains for numeric fields (skips discrete
+  scales and time strings); point/bar/scatter tests — ADR 0030. Still open: geometry path
+  morphing, fluxen wasm build step.
 
 ## 9. Open questions
 

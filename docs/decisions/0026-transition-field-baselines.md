@@ -40,6 +40,6 @@ M20 adds explicit per-field numeric baselines while keeping zero as the default.
 - `tests/m20.rs` covers entering and exiting baselines, defaults, target disappearance and all
   validation errors; the parity page adds baseline start-frame, cancel, default-zero and
   invalid-baseline checks (69 checks total; 110 native tests total).
-- Automatic baseline inference from geometry, path morphing across mark structures and a
-  timeout/force-finish convenience remain open; time-string interpolation landed in M22
-  (ADR 0028); the acc direct text bridge and the fluxen wasm build step also remain open.
+- Geometry path morphing across mark structures and a timeout/force-finish convenience remain
+  open; time-string interpolation landed in M22 (ADR 0028); automatic baseline inference from
+  geometry landed in M24 (ADR 0030); the fluxen wasm build step also remains open.

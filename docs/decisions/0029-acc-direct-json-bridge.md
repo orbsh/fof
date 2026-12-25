@@ -43,5 +43,5 @@ Under the `acc-carrier` feature (the descriptor requires the `AccWire` derive):
   kinds/enums/interaction/presentation, state round trips, required-field rejection and malformed
   state rejection (122 native tests total); wasm parity is unchanged (75 checks).
 - Enum/tuple/value regions are not schema-checked by acc until `acc::typed::Spec` grows enum
-  support; geometry path morphing, automatic baseline inference and the fluxen wasm build step
-  remain open.
+  support; automatic baseline inference from geometry landed in M24 (ADR 0030); geometry path
+  morphing and the fluxen wasm build step remain open.

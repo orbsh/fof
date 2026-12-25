@@ -6,7 +6,7 @@
 //! the caller passes elapsed milliseconds, and a zero duration always returns the target frame.
 
 use crate::scale::{format_time_ms, parse_time_str};
-use crate::scene::{Scene, SceneError, Style, View, build_scene_with};
+use crate::scene::{Domain, Scene, SceneError, Style, View, build_scene_with};
 use crate::spec::{Data, DataDelta, Row, Spec, Value};
 use crate::state::ReaderState;
 use crate::validate::Path;
@@ -62,6 +62,56 @@ pub struct TransitionBaselines {
     pub enter: BTreeMap<String, f64>,
     /// End values for numeric fields of exiting rows.
     pub exit: BTreeMap<String, f64>,
+}
+
+impl TransitionBaselines {
+    /// Infer baselines from a built scene's continuous scales. Every numeric field bound to a
+    /// channel with a continuous domain (`x`, `y`, or `size`) gets the domain minimum as both
+    /// its entering and exiting baseline; discrete scales and non-numeric fields (for example
+    /// time strings) are skipped.
+    pub fn from_scene(scene: &Scene) -> Self {
+        let mut baselines = Self::default();
+        for info in &scene.scales {
+            let Domain::Continuous { min, .. } = info.domain else {
+                continue;
+            };
+            if !min.is_finite() {
+                continue;
+            }
+            let field = match info.channel.as_str() {
+                "x" => Some(scene.encoding.x.field.as_str()),
+                "y" => Some(scene.encoding.y.field.as_str()),
+                "size" => scene
+                    .encoding
+                    .size
+                    .as_ref()
+                    .map(|channel| channel.field.as_str()),
+                _ => None,
+            };
+            let Some(field) = field else {
+                continue;
+            };
+            let mut saw_numeric = false;
+            let mut all_numeric = true;
+            for row in &scene.rows {
+                if let Some(datum) = row.fields.get(field) {
+                    match datum.as_number() {
+                        Some(number) if number.is_finite() => saw_numeric = true,
+                        _ => {
+                            all_numeric = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            if !all_numeric || !saw_numeric {
+                continue;
+            }
+            baselines.enter.insert(field.to_string(), min);
+            baselines.exit.insert(field.to_string(), min);
+        }
+        baselines
+    }
 }
 
 /// A data transition between two frames with identical row schema.
