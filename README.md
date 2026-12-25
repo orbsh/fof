@@ -113,5 +113,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M60 landed: continuous-scale pixel/value mapping (log/time support in core mapping methods; wasm `pixel_at_value`/`value_at_pixel` exports; parity 179 checks) (ADR 0066).
 - M61 landed: discrete-scale category pixel mapping (band/point `pixel_at_label`/`label_at_pixel` in core and wasm; parity 182 checks) (ADR 0067).
 - M62 landed: `rename` data transform (`Transform::Rename { from, to }`, schema propagation, validation codes; parity 184 checks) (ADR 0068).
+- M63 landed: `window` alignment (`align`: trailing default / leading / centered on `Transform::Window`; parity 186 checks) (ADR 0069).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

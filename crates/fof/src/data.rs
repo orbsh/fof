@@ -456,6 +456,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                 size,
                 op,
                 output,
+                align,
             } => {
                 if !size.is_finite() || *size < 1.0 || size.fract() != 0.0 {
                     return Err(render_error(
@@ -483,13 +484,26 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                 }
                 let mut updates: Vec<(usize, f64)> = Vec::new();
                 for (_, indices) in &groups {
+                    let size = *size as usize;
                     for (position, &row_index) in indices.iter().enumerate() {
-                        let start = if *size >= indices.len() as f64 {
-                            0
-                        } else {
-                            position.saturating_sub(*size as usize - 1)
+                        let (start, end) = match align.unwrap_or(crate::spec::WindowAlign::Trailing)
+                        {
+                            crate::spec::WindowAlign::Trailing => {
+                                (position.saturating_sub(size - 1), position)
+                            }
+                            crate::spec::WindowAlign::Leading => {
+                                (position, (position + size - 1).min(indices.len() - 1))
+                            }
+                            crate::spec::WindowAlign::Centered => {
+                                let back = (size - 1) / 2;
+                                let forward = size - 1 - back;
+                                (
+                                    position.saturating_sub(back),
+                                    (position + forward).min(indices.len() - 1),
+                                )
+                            }
                         };
-                        let window = &indices[start..=position];
+                        let window = &indices[start..=end];
                         if matches!(op, AggregateKind::CountDistinct) {
                             let mut seen: std::collections::BTreeSet<String> =
                                 std::collections::BTreeSet::new();

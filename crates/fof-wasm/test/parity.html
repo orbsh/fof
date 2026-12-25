@@ -1127,6 +1127,65 @@ async function run() {
   );
   wasm.unmount(renameId);
 
+  const centeredWindowSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "B", sales: 30 } },
+      { id: "c", fields: { month: "C", sales: 20 } },
+      { id: "d", fields: { month: "D", sales: 40 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "mean", scale: "linear" },
+    },
+    transforms: [{
+      type: "window",
+      field: "sales",
+      size: 3,
+      op: "mean",
+      as: "mean",
+      align: "centered",
+    }],
+  };
+  const centeredWindowId = wasm.mount(el6, { spec: centeredWindowSpec }, hooks6, { style, margin });
+  const centeredWindowSnap = wasm.scene_json(centeredWindowId);
+  check(
+    "window centered align snapshot",
+    centeredWindowSnap.rows.map((row) => row.fields.mean).join(",") === "20,20,30,30",
+    centeredWindowSnap.rows,
+  );
+  wasm.unmount(centeredWindowId);
+
+  const leadTrailSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "B", sales: 30 } },
+      { id: "c", fields: { month: "C", sales: 20 } },
+      { id: "d", fields: { month: "D", sales: 40 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "trail", scale: "linear" },
+    },
+    transforms: [
+      { type: "window", field: "sales", size: 2, op: "sum", as: "lead", align: "leading" },
+      { type: "window", field: "sales", size: 2, op: "sum", as: "trail", align: "trailing" },
+    ],
+  };
+  const leadTrailId = wasm.mount(el6, { spec: leadTrailSpec }, hooks6, { style, margin });
+  const leadTrailSnap = wasm.scene_json(leadTrailId);
+  check(
+    "window leading trailing align snapshot",
+    leadTrailSnap.rows.map((row) => row.fields.lead).join(",") === "40,50,60,40"
+      && leadTrailSnap.rows.map((row) => row.fields.trail).join(",") === "10,40,50,60",
+    leadTrailSnap.rows,
+  );
+  wasm.unmount(leadTrailId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

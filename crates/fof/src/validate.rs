@@ -850,6 +850,7 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                 size,
                 op,
                 output,
+                align: _,
             } => {
                 let input = require_field(ck, &schema, field, base.clone().field("field"));
                 if !matches!(op, AggregateKind::CountDistinct)

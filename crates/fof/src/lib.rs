@@ -41,7 +41,7 @@
 //! 0063). M58: count_distinct aggregate and window op (ADR 0064). M59: wasm mark hit testing
 //! exports (ADR 0065). M60: continuous-scale pixel/value mapping and wasm exports (ADR 0066).
 //! M61: discrete-scale category mapping and wasm exports (ADR 0067). M62: rename data transform
-//! (ADR 0068).
+//! (ADR 0068). M63: window alignment (ADR 0069).
 
 #![cfg_attr(
     test,
@@ -92,7 +92,7 @@ pub use scene::{
 pub use spec::{
     AggregateKind, AggregateOp, Channel, CompareOp, Coordinate, Data, DataDelta, Encoding,
     Interaction, LayoutAxis, Mark, Predicate, Presentation, Row, ScaleType, SelectMode, Series,
-    SortKey, SortOrder, Spec, StackMode, Tooltip, Transform, Value,
+    SortKey, SortOrder, Spec, StackMode, Tooltip, Transform, Value, WindowAlign,
 };
 pub use state::{Brush, ReaderState, SeriesOverride};
 pub use svg::{to_svg, to_svg_with_legend};

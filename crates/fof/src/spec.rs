@@ -185,6 +185,9 @@ pub enum Transform {
         /// Output field name.
         #[serde(rename = "as")]
         output: String,
+        /// Window placement relative to the current row (default `trailing`, ADR 0069).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        align: Option<WindowAlign>,
     },
     /// Running sum within each series in row order (ADR 0049).
     Cumsum {
@@ -307,6 +310,17 @@ pub struct AggregateOp {
     /// Output field name.
     #[serde(rename = "as")]
     pub output: String,
+}
+
+/// Placement of a rolling window relative to the current row (ADR 0069).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum WindowAlign {
+    Trailing,
+    Centered,
+    Leading,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
