@@ -377,6 +377,13 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Natural exponential of a finite numeric field (ADR 0106).
+    Exp {
+        field: String,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
     /// Drop rows where any listed field is null or missing (ADR 0081).
     DropNull {
         fields: Vec<String>,

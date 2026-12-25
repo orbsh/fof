@@ -2656,6 +2656,43 @@ async function run() {
     badLog,
   );
 
+  const expSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", value: 0 } },
+      { id: "b", fields: { month: "Feb", value: Math.log(2) } },
+      { id: "c", fields: { month: "Mar", value: 1 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "value", scale: "linear" },
+    },
+    transforms: [{ type: "exp", field: "value", as: "value" }],
+  };
+  const expId = wasm.mount(el6, { spec: expSpec }, hooks6, { style, margin });
+  const expSnap = wasm.scene_json(expId);
+  const expValues = expSnap.rows.map((row) => row.fields.value);
+  check(
+    "exp transform snapshot",
+    expValues.length === 3
+      && Math.abs(expValues[0] - 1) < 1e-12
+      && Math.abs(expValues[1] - 2) < 1e-12
+      && Math.abs(expValues[2] - Math.E) < 1e-12,
+    expValues,
+  );
+  wasm.unmount(expId);
+  const badExp = wasm.validate({
+    ...expSpec,
+    transforms: [{ type: "exp", field: "month", as: "expanded" }],
+  });
+  check(
+    "exp transform validation numeric diagnostic",
+    badExp.ok === false
+      && badExp.diagnostics.some((item) => item.code === "exp_requires_numeric"),
+    badExp,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

@@ -150,5 +150,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M97 landed: HTML accessible-table export (`to_html` / wasm `html`; parity 254 checks) (ADR 0103).
 - M98 landed: `top_n` transform (per-partition top rows by field/order; parity 256 checks) (ADR 0104).
 - M99 landed: `log` transform (natural logarithm of a positive numeric field; parity 258 checks) (ADR 0105).
+- M100 landed: `exp` transform (natural exponential of a finite numeric field; parity 260 checks) (ADR 0106).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

@@ -169,6 +169,9 @@ pub enum Code {
     LogRequiresPositive,
     EmptyLogOutput,
     DuplicateLogOutput,
+    ExpRequiresNumeric,
+    EmptyExpOutput,
+    DuplicateExpOutput,
     EmptyClampOutput,
     DuplicateClampOutput,
     EmptyDedupeFields,
@@ -282,6 +285,9 @@ impl Code {
             Code::LogRequiresPositive => "log_requires_positive",
             Code::EmptyLogOutput => "empty_log_output",
             Code::DuplicateLogOutput => "duplicate_log_output",
+            Code::ExpRequiresNumeric => "exp_requires_numeric",
+            Code::EmptyExpOutput => "empty_exp_output",
+            Code::DuplicateExpOutput => "duplicate_exp_output",
             Code::EmptyClampOutput => "empty_clamp_output",
             Code::DuplicateClampOutput => "duplicate_clamp_output",
             Code::EmptyDedupeFields => "empty_dedupe_fields",
@@ -1450,6 +1456,33 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         Code::InvalidTopNCount,
                         "top_n count must be at least 1",
                     );
+                }
+            }
+            Transform::Exp { field, output } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::ExpRequiresNumeric,
+                        format!("exp requires numeric values in field {field:?}"),
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyExpOutput,
+                        "exp output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateExpOutput,
+                        format!("exp output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
             Transform::Log { field, output } => {

@@ -1473,6 +1473,33 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
+            Transform::Exp { field, output } => {
+                let mut updates: Vec<(usize, f64)> = Vec::with_capacity(rows.len());
+                for (row_index, row) in rows.iter().enumerate() {
+                    let value = match row.get(field) {
+                        Some(Datum::Number(value)) if value.is_finite() => *value,
+                        _ => {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("exp requires numeric values in field {field:?}"),
+                            ));
+                        }
+                    };
+                    let result = value.exp();
+                    if !result.is_finite() {
+                        return Err(render_error(
+                            base.clone().field("field"),
+                            format!("exp result is not finite for field {field:?}"),
+                        ));
+                    }
+                    updates.push((row_index, result));
+                }
+                for (row_index, result) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(result));
+                }
+            }
             Transform::Log { field, output } => {
                 let mut updates: Vec<(usize, f64)> = Vec::with_capacity(rows.len());
                 for (row_index, row) in rows.iter().enumerate() {
