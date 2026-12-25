@@ -62,6 +62,7 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M9 landed: `rect` band-cell heatmap mark, `rule` full-plot threshold mark, `text` mark with the `text` channel (`Geometry::Text`) (ADR 0015).
 - M10 landed: `time` scale for UTC dates (ISO-8601 strings or epoch milliseconds; calendar hour/day/month/year ticks; `scale_requires_time` validation) (ADR 0016).
 - M11 landed: explicit sequential palette token (`Style.sequential_colors`) and deterministic polar label collision handling (direction-aware anchors, outward/ray pushes, `PolarTick.label_at`/`label_anchor`) (ADR 0017).
-- M12 landed: row-driven `Transition`/`TransitionTiming`/`Easing` with a caller-supplied clock (`Transition::at(elapsed_ms)`; numeric rows interpolated, duration 0 returns the target frame) (ADR 0018). Still open: the acc direct text bridge remains open; cross-chart linkage is open; the fluxen container build step for the wasm artifacts waits for FoF to be published.
+- M12 landed: row-driven `Transition`/`TransitionTiming`/`Easing` with a caller-supplied clock (`Transition::at(elapsed_ms)`; numeric rows interpolated, duration 0 returns the target frame) (ADR 0018).
+- M13 landed: cross-chart linkage via a local value slot (`LinkSlot`, `link_slot_from_selection`, `linked_rows`, `state_with_link`) (ADR 0019). Still open: the acc direct text bridge remains open; row insertion/removal transitions are open; the fluxen container build step for the wasm artifacts waits for FoF to be published.
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

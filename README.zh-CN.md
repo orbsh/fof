@@ -62,6 +62,7 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M9 已落地：`rect` 双 band 单元热力图 mark、`rule` 全图阈值线 mark、`text` mark 与 `text` 通道（`Geometry::Text`）（ADR 0015）。
 - M10 已落地：UTC 日期 `time` scale（ISO-8601 字符串或 epoch 毫秒；小时/日/月/年日历刻度；`scale_requires_time` 校验）（ADR 0016）。
 - M11 已落地：显式顺序色板 token（`Style.sequential_colors`）与极坐标标签防碰撞布局（按方向选 anchor、沿径向/射线推出、`PolarTick.label_at`/`label_anchor` 读数）（ADR 0017）。
-- M12 已落地：行驱动的 `Transition`/`TransitionTiming`/`Easing` 与调用方时钟（`Transition::at(elapsed_ms)`；数值行字段插值，duration 0 直接返回目标帧）（ADR 0018）。仍开放：acc 直转桥仍开放；跨图联动是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
+- M12 已落地：行驱动的 `Transition`/`TransitionTiming`/`Easing` 与调用方时钟（`Transition::at(elapsed_ms)`；数值行字段插值，duration 0 直接返回目标帧）（ADR 0018）。
+- M13 已落地：本地值槽的跨图联动（`LinkSlot`、`link_slot_from_selection`、`linked_rows`、`state_with_link`）（ADR 0019）。仍开放：acc 直转桥仍开放；行增删过渡是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

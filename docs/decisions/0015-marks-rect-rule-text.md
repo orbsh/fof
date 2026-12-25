@@ -60,5 +60,6 @@ refused with paths.
 
 - The mark vocabulary declared in ADR 0003 is complete for the cartesian surface; non-cartesian
   coordinates still support only bar/point/line/area.
-- Time scales, an explicit sequential colour palette token, polar label collision handling, the
-  acc direct text bridge, cross-chart linkage and animation remain open.
+- Time scales, an explicit sequential colour palette token and polar label collision handling
+  landed in M10/M11; cross-chart linkage landed in M13 (ADR 0019). The acc direct text bridge
+  and row insertion/removal transitions remain open.

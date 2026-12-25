@@ -47,4 +47,5 @@ built from interpolated rows, and the library never reads wall time or holds tim
   when tick selection changes (same as a rebuild per frame).
 - Row insertion/removal (data delta append/remove), non-numeric field interpolation (for example
   ISO date strings), path morphing across differing row/geometry structures, and host-driven
-  transition UI remain open. Acc direct text bridge and cross-chart linkage also remain open.
+  transition UI remain open. Cross-chart linkage landed in M13 (ADR 0019); the acc direct text
+  bridge remains open.

@@ -82,6 +82,8 @@ identity, its series label and its field values; events also carry pointer coord
 - Selected/hovered state is visible both in the scene fields and, when the style supplies
   tokens, in the paint list (SVG and PNG backends automatically show highlights).
 - Selection survives streaming appends by id; removed rows are pruned via the same rule.
-- Deferred: cross-chart linkage channel (still open), in-progress drag state (host passes the
+- Deferred: cross-chart linkage channel (settled in M13, ADR 0019: local value slot via
+  `LinkSlot`, `link_slot_from_selection`, `linked_rows`, `state_with_link`), in-progress drag
+  state (host passes the
   completed drag for a brush), tooltip content layout, keyboard/accessibility interaction,
   axis/legend hit testing and per-series mark overrides.

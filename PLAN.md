@@ -12,7 +12,8 @@ interaction state, `0011` wasm carrier, canvas 2D backend and fluxen Addon modul
 non-cartesian coordinates, layout polish and small multiples, `0013` log scales, continuous
 colour, shape channel and per-series mark overrides, `0014` cartesian grid, polar axes and theta
 donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales, `0017`
-sequential palette token and polar label collision handling, `0018` row-driven transitions.
+sequential palette token and polar label collision handling, `0018` row-driven transitions,
+`0019` cross-chart linkage local slot.
 
 ## 0. The name
 
@@ -266,14 +267,19 @@ The core works on typed Rust values; serialization lives outside the core.
   `Easing`, `Transition::at(elapsed_ms)` over interpolated numeric rows with a caller-supplied
   clock (duration 0 returns the target frame) — ADR 0018. Still open: acc direct text bridge,
   cross-chart linkage, row insertion/removal transitions.
+- **M13** — cross-chart linkage channel, settled as a local value slot: `LinkSlot` (field plus
+  distinct values), `link_slot_from_selection`, `linked_rows` and `state_with_link` (pure
+  selection projection and clear, no events/feedback); host owns the slot in memory — ADR 0019.
+  Still open: acc direct text bridge, row insertion/removal transitions, wasm JS linkage binding.
 
 ## 9. Open questions
 
 - Minimal interaction set: settled (2026-12-24, ADR 0010) — "select (single/multi) + hover readout
   + range brush" is the v1 surface; range brush enters the engine now (linear position axis in
   data units).
-- Cross-chart linkage channel: still open — server round-trip, or a local slot (which needs an
-  input on the host's module contract)?
+- Cross-chart linkage channel: settled (2026-12-24, ADR 0019) — local value slot (`LinkSlot`
+  field + distinct values), pure host-side projection `link_slot_from_selection` /
+  `linked_rows` / `state_with_link`; no server round-trip in the core.
 - Text shaping: `ab_glyph` first; `cosmic-text` if complex shaping is needed.
 - Raster kernel: settled (2026-12-24) — `tiny-skia`, verified for wasm compatibility and pinned.
 - Time/animation scope for v1: transitions at all, or static frames first?

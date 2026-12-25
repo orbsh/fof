@@ -46,5 +46,5 @@ M11 adds an explicit sequential token and deterministic label placement reported
 - Callers can pass a dedicated continuous ramp without changing categorical colours, and polar
   chrome remains collision-free for dense rings/rays while exposing exactly where labels went.
 - Label metrics are approximate (character-count based, not measured); host font width may differ
-  and ellipse/plot-edge avoidance is not modelled. Remaining open items: acc direct text bridge,
-  cross-chart linkage, animation.
+  and ellipse/plot-edge avoidance is not modelled. Cross-chart linkage landed in M13 (ADR 0019).
+  Remaining open items: acc direct text bridge and row insertion/removal transitions.
