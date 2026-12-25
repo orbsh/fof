@@ -213,6 +213,16 @@ pub enum Transform {
     Limit {
         count: usize,
     },
+    /// Ordinal rank within each group by a numeric field (ADR 0058).
+    Rank {
+        field: String,
+        order: SortOrder,
+        /// Fields that define each ranking group (empty = whole table).
+        group_by: Vec<String>,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
 }
 
 /// A row predicate for `filter`.

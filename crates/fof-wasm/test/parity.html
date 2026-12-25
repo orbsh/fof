@@ -620,6 +620,51 @@ async function run() {
   );
   wasm.unmount(limitId);
 
+  const rankSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { region: "east", sales: 10 } },
+      { id: "b", fields: { region: "east", sales: 30 } },
+      { id: "c", fields: { region: "west", sales: 20 } },
+      { id: "d", fields: { region: "west", sales: 40 } },
+    ] },
+    series: { field: "region" },
+    mark: "bar",
+    encoding: {
+      x: { field: "rank", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+      color: { field: "region", scale: "band" },
+    },
+    transforms: [{
+      type: "rank",
+      field: "sales",
+      order: "desc",
+      group_by: ["region"],
+      as: "rank",
+    }],
+  };
+  const rankId = wasm.mount(el6, { spec: rankSpec }, hooks6, { style, margin });
+  const rankSnap = wasm.scene_json(rankId);
+  check(
+    "rank transform snapshot",
+    rankSnap.rows.length === 4
+      && rankSnap.rows.map((row) => row.fields.rank).join(",") === "2,1,2,1"
+      && rankSnap.rows.map((row) => row.id).join(",") === "a,b,c,d"
+      && rankSnap.rows.map((row) => row.fields.sales).join(",") === "10,30,20,40"
+      && rankSnap.marks.length === 4,
+    rankSnap.rows,
+  );
+  const rankTable = wasm.accessible_table(rankId);
+  check(
+    "rank transform accessible table",
+    rankTable.columns.join(",") === "id,region,rank,sales"
+      && rankTable.rows[0].join("|") === "a|east|2|10"
+      && rankTable.rows[1].join("|") === "b|east|1|30"
+      && rankTable.rows[3].join("|") === "d|west|1|40",
+    rankTable,
+  );
+  wasm.unmount(rankId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

@@ -633,6 +633,64 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
+            Transform::Rank {
+                field,
+                order,
+                group_by,
+                output,
+            } => {
+                let mut groups: Vec<(Vec<String>, Vec<usize>)> = Vec::new();
+                for (index, row) in rows.iter().enumerate() {
+                    let mut key = Vec::with_capacity(group_by.len());
+                    for (group_index, group_field) in group_by.iter().enumerate() {
+                        let datum = datum_for(
+                            row,
+                            group_field,
+                            &base.clone().field("group_by").index(group_index),
+                        )?;
+                        key.push(datum.label());
+                    }
+                    if let Some((_, indices)) =
+                        groups.iter_mut().find(|(existing, _)| existing == &key)
+                    {
+                        indices.push(index);
+                    } else {
+                        groups.push((key, vec![index]));
+                    }
+                }
+                let mut updates: Vec<(usize, f64)> = Vec::new();
+                for (_, indices) in &groups {
+                    let mut values: Vec<(usize, f64)> = Vec::with_capacity(indices.len());
+                    for &row_index in indices {
+                        let value = match rows[row_index].get(field) {
+                            Some(Datum::Number(value)) => *value,
+                            _ => {
+                                return Err(render_error(
+                                    base.clone().field("field"),
+                                    format!("rank requires numeric values in field {field:?}"),
+                                ));
+                            }
+                        };
+                        values.push((row_index, value));
+                    }
+                    values.sort_by(|left, right| {
+                        let ord = left.1.total_cmp(&right.1);
+                        let ord = match order {
+                            SortOrder::Asc => ord,
+                            SortOrder::Desc => ord.reverse(),
+                        };
+                        ord.then(left.0.cmp(&right.0))
+                    });
+                    for (rank, (row_index, _)) in values.iter().enumerate() {
+                        updates.push((*row_index, (rank + 1) as f64));
+                    }
+                }
+                for (row_index, result) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(result));
+                }
+            }
             Transform::Limit { count } => {
                 if *count == 0 {
                     return Err(render_error(

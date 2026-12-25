@@ -123,6 +123,9 @@ pub enum Code {
     DuplicateDiffOutput,
     DiffRequiresNumeric,
     InvalidLimitCount,
+    EmptyRankOutput,
+    DuplicateRankOutput,
+    RankRequiresNumeric,
 }
 
 impl Code {
@@ -179,6 +182,9 @@ impl Code {
             Code::DuplicateDiffOutput => "duplicate_diff_output",
             Code::DiffRequiresNumeric => "diff_requires_numeric",
             Code::InvalidLimitCount => "invalid_limit_count",
+            Code::EmptyRankOutput => "empty_rank_output",
+            Code::DuplicateRankOutput => "duplicate_rank_output",
+            Code::RankRequiresNumeric => "rank_requires_numeric",
         }
     }
 }
@@ -951,6 +957,46 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         Code::InvalidLimitCount,
                         "limit count must be at least 1",
                     );
+                }
+            }
+            Transform::Rank {
+                field,
+                group_by,
+                output,
+                ..
+            } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::RankRequiresNumeric,
+                        format!("rank requires numeric values in field {field:?}"),
+                    );
+                }
+                for (group_index, group_field) in group_by.iter().enumerate() {
+                    require_field(
+                        ck,
+                        &schema,
+                        group_field,
+                        base.clone().field("group_by").index(group_index),
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyRankOutput,
+                        "rank output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateRankOutput,
+                        format!("rank output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
         }

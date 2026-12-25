@@ -26,7 +26,7 @@ navigation, `0041` scene snapshot JSON, `0042` accessible table readout, `0043` 
 export, `0048` focus highlight painting, `0049` cumsum transform, `0050` wasm schema export,
 `0051` wasm PNG export, `0052` wasm validation export, `0053` normalize transform, `0054` diff
 transform, `0055` accessible table interaction state, `0056` static legend painting, `0057`
-limit transform.
+limit transform, `0058` rank transform.
 
 ## 0. The name
 
@@ -408,6 +408,8 @@ The core works on typed Rust values; serialization lives outside the core.
   `to_png_with_legend` and wasm `svg_legend` / `png_legend`, with parity checks — ADR 0056.
 - **M51** — limit data transform: keep the first `count` rows in current order, validation and
   parity checks — ADR 0057.
+- **M52** — rank data transform: per-group ordinal rank into `as`, validation codes and parity
+  checks — ADR 0058.
 
 ## 9. Open questions
 

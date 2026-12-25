@@ -102,5 +102,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M49 已落地：可访问表格交互状态（`selected_row_ids`、`hovered_row_id`、`focused_row_id`、`hidden_series`；parity 153 项）（ADR 0055）。
 - M50 已落地：静态图例绘制（`Scene::legend_elements`、`to_svg_with_legend`、`to_png_with_legend`、wasm `svg_legend`/`png_legend`；parity 156 项）（ADR 0056）。
 - M51 已落地：`limit` 数据变换（`Transform::Limit { count }` 在 sort/filter 后保留前 N 行；校验错误码 `invalid_limit_count`；parity 158 项）（ADR 0057）。
+- M52 已落地：`rank` 数据变换（`Transform::Rank { field, order, group_by, as }` 分组序数排名；校验错误码；parity 160 项）（ADR 0058）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。
