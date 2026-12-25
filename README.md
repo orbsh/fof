@@ -76,6 +76,7 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M23 landed: acc direct JSON text bridge (`acc_typed_from_descriptor`, `acc_typed_spec`, `acc_typed_state_spec` under `acc-carrier`; enums/tuples/value regions map to `Variant`; `tests/m23.rs` round trips through acc's direct JSON converters) (ADR 0029).
 - M24 landed: automatic transition baselines from scene geometry (`TransitionBaselines::from_scene` uses continuous x/y/size domain minima for numeric fields; skips discrete scales and time strings) (ADR 0030).
 - M25 landed: geometry path morphing primitive (`Geometry::morph` across Rect/Circle/Wedge/Text/Polyline/Polygon, arc-length resampling for differing point counts, cross-variant polygon morphing) (ADR 0031).
-- M26 landed: cross-mark scene morphing (`Element::morph` and `Scene::morph` pair marks/elements, morph geometry and paint, adopt target metadata, refuse mismatched dimensions/counts) (ADR 0032). Still open: a `Transition`-level wrapper for different non-data specs and the fluxen container build step for the wasm artifacts remain open.
+- M26 landed: cross-mark scene morphing (`Element::morph` and `Scene::morph` pair marks/elements, morph geometry and paint, adopt target metadata, refuse mismatched dimensions/counts) (ADR 0032).
+- M27 landed: `MorphTransition` wrapper for different non-data specs (shared timing/easing helpers, exact endpoint frames, early morphability validation) (ADR 0033). Still open: the fluxen container build step for the wasm artifacts remains open.
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

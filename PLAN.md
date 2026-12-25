@@ -18,7 +18,7 @@ linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tupl
 transition timer wrapper, `0025` persistent linkage slot text, `0026` transition field
 baselines, `0027` transition from delta, `0028` time-string interpolation, `0029` acc direct
 JSON bridge, `0030` inferred transition baselines, `0031` geometry path morphing, `0032`
-cross-mark scene morphing.
+cross-mark scene morphing, `0033` `MorphTransition` wrapper.
 
 ## 0. The name
 
@@ -337,6 +337,9 @@ The core works on typed Rust values; serialization lives outside the core.
   morph geometry and paint, adopt target metadata, refuse mismatched dimensions/counts with
   `morph`/`morph.marks`/`morph.elements` — ADR 0032. Still open: `Transition`-level wrapper for
   different non-data specs, fluxen wasm build step.
+- **M27** — `MorphTransition`: cross-spec scene transition wrapper around `Scene::morph` with
+  shared timing/easing/zero-duration/clamping helpers; validates endpoint morphability at
+  construction; exact endpoint frames — ADR 0033. Still open: fluxen wasm build step.
 
 ## 9. Open questions
 

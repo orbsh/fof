@@ -38,5 +38,5 @@ different point counts.
 - `tests/m25.rs` covers parameter interpolation, resampling of open paths and closed polygons,
   closing-vertex normalisation, rect→circle cross-variant morphing and wedge/text cross-variant
   participation (132 native tests total); wasm parity is unchanged (75 checks).
-- Cross-mark scene morphing landed in M26 (ADR 0032); a `Transition`-level cross-spec wrapper
-  and the fluxen wasm build step remain open.
+- Cross-mark scene morphing landed in M26 (ADR 0032); `MorphTransition` landed in M27 (ADR 0033);
+  the fluxen wasm build step remains open.

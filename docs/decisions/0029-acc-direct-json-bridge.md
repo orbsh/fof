@@ -45,5 +45,5 @@ Under the `acc-carrier` feature (the descriptor requires the `AccWire` derive):
 - Enum/tuple/value regions are not schema-checked by acc until `acc::typed::Spec` grows enum
   support; automatic baseline inference from geometry landed in M24 (ADR 0030); geometry path
   morphing landed as a primitive in M25 (ADR 0031); cross-mark scene morphing landed in M26
-  (ADR 0032); a `Transition`-level cross-spec wrapper and the fluxen wasm build step remain
+  (ADR 0032); `MorphTransition` landed in M27 (ADR 0033); the fluxen wasm build step remains
   open.

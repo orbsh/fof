@@ -114,6 +114,19 @@ impl TransitionBaselines {
     }
 }
 
+/// A scene transition between two frames whose non-data specs may differ (for example different
+/// marks). Endpoint frames are built exactly; intermediate frames pair the two built scenes with
+/// [`Scene::morph`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct MorphTransition {
+    pub from: Spec,
+    pub to: Spec,
+    pub view: View,
+    pub style: Style,
+    pub state: ReaderState,
+    pub timing: TransitionTiming,
+}
+
 /// A data transition between two frames with identical row schema.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Transition {
@@ -358,12 +371,7 @@ impl Transition {
         state: ReaderState,
         timing: TransitionTiming,
     ) -> Result<Self, SceneError> {
-        if !timing.duration_ms.is_finite() || timing.duration_ms < 0.0 {
-            return Err(transition_error(
-                "duration_ms",
-                "transition duration must be finite and non-negative",
-            ));
-        }
+        validate_timing(&timing)?;
         let mut normalized = from.clone();
         normalized.data = to.data.clone();
         if normalized != to {
@@ -437,21 +445,7 @@ impl Transition {
     /// the endpoints; a zero duration always returns the target frame. The clock belongs to the
     /// caller, so tests can disable animation with `duration_ms: 0`.
     pub fn at(&self, elapsed_ms: f64) -> Result<Scene, SceneError> {
-        if !elapsed_ms.is_finite() {
-            return Err(transition_error(
-                "elapsed_ms",
-                "elapsed time must be finite",
-            ));
-        }
-        let progress = if self.timing.duration_ms == 0.0 || elapsed_ms >= self.timing.duration_ms {
-            1.0
-        } else if elapsed_ms <= 0.0 {
-            0.0
-        } else {
-            self.timing
-                .easing
-                .apply(elapsed_ms / self.timing.duration_ms)
-        };
+        let progress = eased_progress(&self.timing, elapsed_ms)?;
         self.frame_at(progress)
     }
 
@@ -469,5 +463,87 @@ impl Transition {
             &self.to
         };
         build_scene_with(spec, &data, &self.state, &self.view, &self.style)
+    }
+}
+
+fn eased_progress(timing: &TransitionTiming, elapsed_ms: f64) -> Result<f64, SceneError> {
+    if !elapsed_ms.is_finite() {
+        return Err(transition_error(
+            "elapsed_ms",
+            "elapsed time must be finite",
+        ));
+    }
+    Ok(
+        if timing.duration_ms == 0.0 || elapsed_ms >= timing.duration_ms {
+            1.0
+        } else if elapsed_ms <= 0.0 {
+            0.0
+        } else {
+            timing.easing.apply(elapsed_ms / timing.duration_ms)
+        },
+    )
+}
+
+fn validate_timing(timing: &TransitionTiming) -> Result<(), SceneError> {
+    if !timing.duration_ms.is_finite() || timing.duration_ms < 0.0 {
+        return Err(transition_error(
+            "duration_ms",
+            "transition duration must be finite and non-negative",
+        ));
+    }
+    Ok(())
+}
+
+impl MorphTransition {
+    /// Build a scene morph transition between two specs that may differ in non-data structure
+    /// (for example mark, encoding, presentation). The two endpoint scenes must be morphable
+    /// under [`Scene::morph`], which is checked here.
+    pub fn new(
+        from: Spec,
+        to: Spec,
+        view: View,
+        style: Style,
+        state: ReaderState,
+        timing: TransitionTiming,
+    ) -> Result<Self, SceneError> {
+        validate_timing(&timing)?;
+        let from_scene = build_scene_with(&from, &from.data, &state, &view, &style)?;
+        let to_scene = build_scene_with(&to, &to.data, &state, &view, &style)?;
+        from_scene.morph(&to_scene, 0.5)?;
+        Ok(Self {
+            from,
+            to,
+            view,
+            style,
+            state,
+            timing,
+        })
+    }
+
+    /// Build the frame for an elapsed time in milliseconds. Values outside the duration clamp
+    /// to the exact endpoint scenes; a zero duration always returns the target frame.
+    pub fn at(&self, elapsed_ms: f64) -> Result<Scene, SceneError> {
+        let progress = eased_progress(&self.timing, elapsed_ms)?;
+        let from_scene = build_scene_with(
+            &self.from,
+            &self.from.data,
+            &self.state,
+            &self.view,
+            &self.style,
+        )?;
+        let to_scene = build_scene_with(
+            &self.to,
+            &self.to.data,
+            &self.state,
+            &self.view,
+            &self.style,
+        )?;
+        if progress <= 0.0 {
+            Ok(from_scene)
+        } else if progress >= 1.0 {
+            Ok(to_scene)
+        } else {
+            from_scene.morph(&to_scene, progress)
+        }
     }
 }
