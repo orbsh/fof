@@ -28,7 +28,7 @@ FoF exposes eight seams, each a pure data contract:
    measurement come in from the host so headless and server rendering work.
 7. **Style/theme in** — tokens and fonts; no colour literals in core output.
 8. **Time in** — transitions driven by data and an injectable clock; tests can switch animation
-   off.
+   off (M12, ADR 0018: `Transition::at(elapsed_ms)`; duration 0 returns the target frame).
 
 **Orthogonality:** data, encoding (field → channel), scale, mark, coordinate, transform, layout
 (stack/dodge), presentation axes and interaction each change independently; every combination

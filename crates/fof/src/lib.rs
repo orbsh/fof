@@ -15,6 +15,7 @@
 //! shape channel, and per-series mark overrides (ADR 0013). M8: cartesian grid, polar axis/grid
 //! chrome and theta donut hole (ADR 0014). M9: rect/rule/text marks and the text channel (ADR 0015).
 //! M10: time scales (ADR 0016). M11: sequential palette token and polar label collision (ADR 0017).
+//! M12: row-driven transitions (ADR 0018).
 
 #![cfg_attr(
     test,
@@ -27,6 +28,7 @@
     )
 )]
 
+mod anim;
 mod carrier;
 mod compose;
 mod data;
@@ -38,6 +40,7 @@ mod state;
 mod svg;
 mod validate;
 
+pub use anim::{Easing, Transition, TransitionTiming};
 pub use carrier::CarrierError;
 pub use compose::{Composition, GridLayout, Panel, small_multiples};
 pub use data::{DataRow, Datum};

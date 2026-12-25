@@ -1,0 +1,218 @@
+//! Scene transitions driven by data rows and a caller-supplied clock (ADR 0018).
+//!
+//! A transition holds two specs that differ only in their data rows. At any elapsed time the
+//! caller gets a fresh scene built from rows whose numeric fields are interpolated between the
+//! two frames; non-numeric fields and row identities must match. The library never reads a clock:
+//! the caller passes elapsed milliseconds, and a zero duration always returns the target frame.
+
+use crate::scene::{Scene, SceneError, Style, View, build_scene_with};
+use crate::spec::{Data, Row, Spec, Value};
+use crate::state::ReaderState;
+use crate::validate::Path;
+use std::collections::BTreeMap;
+
+fn transition_error(field: &str, message: impl Into<String>) -> SceneError {
+    SceneError::Render {
+        path: Path::new().field("transition").field(field),
+        message: message.into(),
+    }
+}
+
+/// Easing applied to the normalised transition progress.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Easing {
+    Linear,
+    EaseOutCubic,
+    EaseInOutCubic,
+}
+
+impl Easing {
+    /// Map a progress value in `0..=1` to an eased progress value.
+    pub fn apply(self, progress: f64) -> f64 {
+        let t = progress.clamp(0.0, 1.0);
+        match self {
+            Easing::Linear => t,
+            Easing::EaseOutCubic => 1.0 - (1.0 - t).powi(3),
+            Easing::EaseInOutCubic => {
+                if t < 0.5 {
+                    4.0 * t * t * t
+                } else {
+                    1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+                }
+            }
+        }
+    }
+}
+
+/// Duration and easing of a transition.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TransitionTiming {
+    /// Total duration in milliseconds; `0` always returns the target frame (animation off).
+    pub duration_ms: f64,
+    pub easing: Easing,
+}
+
+/// A data transition between two frames with identical row schema.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Transition {
+    pub from: Spec,
+    pub to: Spec,
+    pub view: View,
+    pub style: Style,
+    pub state: ReaderState,
+    pub timing: TransitionTiming,
+}
+
+fn numeric(value: &Value) -> Option<f64> {
+    match value {
+        Value::Int(i) => Some(*i as f64),
+        Value::Uint(u) => Some(*u as f64),
+        Value::Float(f) if f.is_finite() => Some(*f),
+        _ => None,
+    }
+}
+
+fn interpolate_value(from: &Value, to: &Value, t: f64) -> Result<Value, String> {
+    match (numeric(from), numeric(to)) {
+        (Some(a), Some(b)) => Ok(Value::Float(a + (b - a) * t)),
+        _ if from == to => Ok(from.clone()),
+        _ => Err("non-numeric fields must match between frames".to_string()),
+    }
+}
+
+fn interpolate_fields(from: &Value, to: &Value, t: f64) -> Result<Value, SceneError> {
+    let (Value::Map(from_map), Value::Map(to_map)) = (from, to) else {
+        return Err(transition_error(
+            "fields",
+            "row fields must be maps in both frames",
+        ));
+    };
+    if from_map.len() != to_map.len() {
+        return Err(transition_error(
+            "fields",
+            "transition rows must declare the same fields in both frames",
+        ));
+    }
+    let from_lookup: BTreeMap<&str, &Value> = from_map
+        .iter()
+        .map(|(key, value)| (key.as_str(), value))
+        .collect();
+    let mut out = Vec::with_capacity(to_map.len());
+    for (key, to_value) in to_map {
+        let Some(from_value) = from_lookup.get(key.as_str()) else {
+            return Err(transition_error(
+                "fields",
+                format!("field {key:?} is missing in the from frame"),
+            ));
+        };
+        let value = interpolate_value(from_value, to_value, t)
+            .map_err(|message| transition_error("fields", format!("field {key:?}: {message}")))?;
+        out.push((key.clone(), value));
+    }
+    Ok(Value::Map(out))
+}
+
+fn interpolate_rows(from: &[Row], to: &[Row], t: f64) -> Result<Vec<Row>, SceneError> {
+    let from_by_id: BTreeMap<&str, &Row> = from.iter().map(|row| (row.id.as_str(), row)).collect();
+    let to_by_id: BTreeMap<&str, &Row> = to.iter().map(|row| (row.id.as_str(), row)).collect();
+    if from_by_id.len() != from.len() || to_by_id.len() != to.len() {
+        return Err(transition_error(
+            "rows",
+            "row ids must be unique in both frames",
+        ));
+    }
+    if from.len() != to.len() || from_by_id.keys().ne(to_by_id.keys()) {
+        return Err(transition_error(
+            "rows",
+            "transition requires identical row ids in both frames",
+        ));
+    }
+    let mut rows = Vec::with_capacity(to.len());
+    for to_row in to {
+        let from_row = from_by_id
+            .get(to_row.id.as_str())
+            .ok_or_else(|| transition_error("rows", "transition requires identical row ids"))?;
+        let fields = if t <= 0.0 {
+            from_row.fields.clone()
+        } else if t >= 1.0 {
+            to_row.fields.clone()
+        } else {
+            interpolate_fields(&from_row.fields, &to_row.fields, t)?
+        };
+        rows.push(Row {
+            id: to_row.id.clone(),
+            fields,
+        });
+    }
+    Ok(rows)
+}
+
+impl Transition {
+    /// Build a transition between two frames. The specs must match except for `data.rows`; both
+    /// frames must have the same row ids and field keys, and non-numeric field values must match.
+    pub fn new(
+        from: Spec,
+        to: Spec,
+        view: View,
+        style: Style,
+        state: ReaderState,
+        timing: TransitionTiming,
+    ) -> Result<Self, SceneError> {
+        if !timing.duration_ms.is_finite() || timing.duration_ms < 0.0 {
+            return Err(transition_error(
+                "duration_ms",
+                "transition duration must be finite and non-negative",
+            ));
+        }
+        let mut normalized = from.clone();
+        normalized.data = to.data.clone();
+        if normalized != to {
+            return Err(transition_error(
+                "spec",
+                "transition specs must match except for data rows",
+            ));
+        }
+        interpolate_rows(&from.data.rows, &to.data.rows, 0.5)?;
+        Ok(Self {
+            from,
+            to,
+            view,
+            style,
+            state,
+            timing,
+        })
+    }
+
+    /// Build the scene for an elapsed time in milliseconds. Values outside the duration clamp to
+    /// the endpoints; a zero duration always returns the target frame. The clock belongs to the
+    /// caller, so tests can disable animation with `duration_ms: 0`.
+    pub fn at(&self, elapsed_ms: f64) -> Result<Scene, SceneError> {
+        if !elapsed_ms.is_finite() {
+            return Err(transition_error(
+                "elapsed_ms",
+                "elapsed time must be finite",
+            ));
+        }
+        let progress = if self.timing.duration_ms == 0.0 || elapsed_ms >= self.timing.duration_ms {
+            1.0
+        } else if elapsed_ms <= 0.0 {
+            0.0
+        } else {
+            self.timing
+                .easing
+                .apply(elapsed_ms / self.timing.duration_ms)
+        };
+        self.frame_at(progress)
+    }
+
+    fn frame_at(&self, progress: f64) -> Result<Scene, SceneError> {
+        let rows = interpolate_rows(&self.from.data.rows, &self.to.data.rows, progress)?;
+        let data = Data { rows };
+        let spec = if progress <= 0.0 {
+            &self.from
+        } else {
+            &self.to
+        };
+        build_scene_with(spec, &data, &self.state, &self.view, &self.style)
+    }
+}

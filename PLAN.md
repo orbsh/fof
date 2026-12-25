@@ -12,7 +12,7 @@ interaction state, `0011` wasm carrier, canvas 2D backend and fluxen Addon modul
 non-cartesian coordinates, layout polish and small multiples, `0013` log scales, continuous
 colour, shape channel and per-series mark overrides, `0014` cartesian grid, polar axes and theta
 donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales, `0017`
-sequential palette token and polar label collision handling.
+sequential palette token and polar label collision handling, `0018` row-driven transitions.
 
 ## 0. The name
 
@@ -112,7 +112,8 @@ FoF exposes eight seams, each a pure data contract:
 6. **Paint out (backend-swappable)** — scene → paint list → canvas 2D, SVG or PNG; fonts and text
    measurement come in from the host so headless and server rendering work.
 7. **Style/theme in** — tokens and fonts; no colour literals.
-8. **Time in** — transitions driven by data and an injectable clock; tests can switch animation off.
+8. **Time in** — transitions driven by data and an injectable clock; tests can switch animation
+   off (realised in M12, ADR 0018: `Transition::at(elapsed_ms)`, duration 0 = target frame).
 
 **Orthogonality:** data, encoding (field → channel), scale, mark, coordinate, transform, layout
 (stack/dodge), presentation axes and interaction each change independently; every combination
@@ -261,6 +262,10 @@ The core works on typed Rust values; serialization lives outside the core.
   `series_colors`), deterministic polar label placement (angle-dependent anchors, outward/ray
   pushes against placed boxes, `PolarTick.label_at`/`label_anchor`) — ADR 0017. Still open: acc
   direct text bridge, cross-chart linkage, animation.
+- **M12** — row-driven transitions (the "time in" seam): `Transition`, `TransitionTiming`,
+  `Easing`, `Transition::at(elapsed_ms)` over interpolated numeric rows with a caller-supplied
+  clock (duration 0 returns the target frame) — ADR 0018. Still open: acc direct text bridge,
+  cross-chart linkage, row insertion/removal transitions.
 
 ## 9. Open questions
 
