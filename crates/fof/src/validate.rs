@@ -119,6 +119,9 @@ pub enum Code {
     EmptyCumulativeExtremeOutput,
     DuplicateCumulativeExtremeOutput,
     CumulativeExtremeRequiresNumeric,
+    EmptyCumprodOutput,
+    DuplicateCumprodOutput,
+    CumprodRequiresNumeric,
     EmptyNormalizeOutput,
     DuplicateNormalizeOutput,
     NormalizeRequiresNumeric,
@@ -205,6 +208,9 @@ impl Code {
             Code::EmptyCumulativeExtremeOutput => "empty_cumulative_extreme_output",
             Code::DuplicateCumulativeExtremeOutput => "duplicate_cumulative_extreme_output",
             Code::CumulativeExtremeRequiresNumeric => "cumulative_extreme_requires_numeric",
+            Code::EmptyCumprodOutput => "empty_cumprod_output",
+            Code::DuplicateCumprodOutput => "duplicate_cumprod_output",
+            Code::CumprodRequiresNumeric => "cumprod_requires_numeric",
             Code::EmptyNormalizeOutput => "empty_normalize_output",
             Code::DuplicateNormalizeOutput => "duplicate_normalize_output",
             Code::NormalizeRequiresNumeric => "normalize_requires_numeric",
@@ -970,6 +976,33 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         base.clone().field("as"),
                         Code::DuplicateCumsumOutput,
                         format!("cumsum output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
+            Transform::Cumprod { field, output } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::CumprodRequiresNumeric,
+                        format!("cumprod requires numeric values in field {field:?}"),
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyCumprodOutput,
+                        "cumprod output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateCumprodOutput,
+                        format!("cumprod output {output:?} collides with an existing field"),
                     );
                 } else {
                     schema.insert(output.clone(), Profile::numeric(total));

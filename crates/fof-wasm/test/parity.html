@@ -1965,6 +1965,48 @@ async function run() {
   );
   wasm.unmount(cumminId);
 
+  const cumprodSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", region: "east", factor: 2 } },
+      { id: "b", fields: { month: "Jan", region: "west", factor: 4 } },
+      { id: "c", fields: { month: "Feb", region: "east", factor: 3 } },
+      { id: "d", fields: { month: "Feb", region: "west", factor: 2 } },
+      { id: "e", fields: { month: "Mar", region: "east", factor: 0.5 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "compound", scale: "linear" },
+    },
+    series: { field: "region" },
+    transforms: [{ type: "cumprod", field: "factor", as: "compound" }],
+  };
+  const cumprodId = wasm.mount(el6, { spec: cumprodSpec }, hooks6, { style, margin });
+  const cumprodSnap = wasm.scene_json(cumprodId);
+  check(
+    "cumprod transform snapshot",
+    cumprodSnap.rows.map((row) => row.fields.compound).join(",") === "2,4,6,8,3",
+    cumprodSnap.rows,
+  );
+  wasm.unmount(cumprodId);
+  const badCumprod = wasm.validate({
+    coordinate: "cartesian",
+    data: { rows: [{ id: "a", fields: { month: "Jan", label: "x" } }] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "out", scale: "linear" },
+    },
+    transforms: [{ type: "cumprod", field: "label", as: "out" }],
+  });
+  check(
+    "cumprod validation numeric diagnostic",
+    badCumprod.ok === false
+      && badCumprod.diagnostics.some((item) => item.code === "cumprod_requires_numeric"),
+    badCumprod,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

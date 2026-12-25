@@ -132,5 +132,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M79 已落地：`sample` 数据变换（`Transform::Sample { stride }`，确定步长降采样；parity 220 项）（ADR 0085）。
 - M80 已落地：`product` 聚合/窗口算子（`AggregateKind::Product`，乘积归约；parity 222 项）（ADR 0086）。
 - M81 已落地：`cummax`/`cummin` 累积极值变换（`Transform::Cummax`/`Cummin`，按 series 分组；parity 224 项）（ADR 0087）。
+- M82 已落地：`cumprod` 累积乘积变换（`Transform::Cumprod`，按 series 分组；parity 226 项）（ADR 0088）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

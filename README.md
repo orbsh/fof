@@ -132,5 +132,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M79 landed: `sample` data transform (`Transform::Sample { stride }`, deterministic stride downsampling; parity 220 checks) (ADR 0085).
 - M80 landed: `product` aggregate/window op (`AggregateKind::Product`, multiplicative reduction; parity 222 checks) (ADR 0086).
 - M81 landed: `cummax`/`cummin` running extrema transforms (`Transform::Cummax`/`Cummin`, per-series; parity 224 checks) (ADR 0087).
+- M82 landed: `cumprod` running product transform (`Transform::Cumprod`, per-series; parity 226 checks) (ADR 0088).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

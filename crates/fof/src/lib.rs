@@ -50,6 +50,7 @@
 //! (ADR 0081). M76: reverse data transform (ADR 0082). M77: range aggregate and window op
 //! (ADR 0083). M78: null filter predicates (ADR 0084). M79: sample data transform (ADR 0085).
 //! M80: product aggregate and window op (ADR 0086). M81: running extrema transforms (ADR 0087).
+//! M82: running product transform (ADR 0088).
 
 #![cfg_attr(
     test,

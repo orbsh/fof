@@ -210,6 +210,13 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Running product within each series in row order (ADR 0088).
+    Cumprod {
+        field: String,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
     /// Divide a numeric field by the sum of its group (ADR 0053).
     Normalize {
         field: String,
