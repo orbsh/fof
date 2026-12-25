@@ -543,6 +543,44 @@ async function run() {
   );
   wasm.unmount(normalizeId);
 
+  const diffSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10, region: "east" } },
+      { id: "b", fields: { month: "B", sales: 20, region: "east" } },
+      { id: "c", fields: { month: "C", sales: 35, region: "east" } },
+      { id: "d", fields: { month: "D", sales: 100, region: "west" } },
+      { id: "e", fields: { month: "E", sales: 80, region: "west" } },
+    ] },
+    series: { field: "region" },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "delta", scale: "linear" },
+      color: { field: "region", scale: "band" },
+    },
+    transforms: [{ type: "diff", field: "sales", as: "delta" }],
+  };
+  const diffId = wasm.mount(el6, { spec: diffSpec }, hooks6, { style, margin });
+  const diffSnap = wasm.scene_json(diffId);
+  check(
+    "diff transform snapshot",
+    diffSnap.rows.length === 5
+      && diffSnap.rows.map((row) => row.fields.delta).join(",") === "0,10,15,0,-20"
+      && diffSnap.rows.map((row) => row.fields.sales).join(",") === "10,20,35,100,80"
+      && diffSnap.marks.length === 5,
+    diffSnap.rows,
+  );
+  const diffTable = wasm.accessible_table(diffId);
+  check(
+    "diff transform accessible table",
+    diffTable.columns.join(",") === "id,region,delta,month,sales"
+      && diffTable.rows[0].join("|") === "a|east|0|A|10"
+      && diffTable.rows[4].join("|") === "e|west|-20|E|80",
+    diffTable,
+  );
+  wasm.unmount(diffId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

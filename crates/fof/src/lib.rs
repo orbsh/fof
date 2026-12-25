@@ -33,7 +33,7 @@
 //! click toggle (ADR 0046). M41: wasm SVG export (ADR 0047). M42: focus highlight painting
 //! (ADR 0048). M43: cumsum data transform (ADR 0049). M44: wasm schema export (ADR 0050). M45:
 //! wasm PNG export (ADR 0051). M46: wasm validation export (ADR 0052). M47: normalize data
-//! transform (ADR 0053).
+//! transform (ADR 0053). M48: diff data transform (ADR 0054).
 
 #![cfg_attr(
     test,

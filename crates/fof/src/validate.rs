@@ -119,6 +119,9 @@ pub enum Code {
     EmptyNormalizeOutput,
     DuplicateNormalizeOutput,
     NormalizeRequiresNumeric,
+    EmptyDiffOutput,
+    DuplicateDiffOutput,
+    DiffRequiresNumeric,
 }
 
 impl Code {
@@ -171,6 +174,9 @@ impl Code {
             Code::EmptyNormalizeOutput => "empty_normalize_output",
             Code::DuplicateNormalizeOutput => "duplicate_normalize_output",
             Code::NormalizeRequiresNumeric => "normalize_requires_numeric",
+            Code::EmptyDiffOutput => "empty_diff_output",
+            Code::DuplicateDiffOutput => "duplicate_diff_output",
+            Code::DiffRequiresNumeric => "diff_requires_numeric",
         }
     }
 }
@@ -904,6 +910,33 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         base.clone().field("as"),
                         Code::DuplicateNormalizeOutput,
                         format!("normalize output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
+            Transform::Diff { field, output } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::DiffRequiresNumeric,
+                        format!("diff requires numeric values in field {field:?}"),
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyDiffOutput,
+                        "diff output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateDiffOutput,
+                        format!("diff output {output:?} collides with an existing field"),
                     );
                 } else {
                     schema.insert(output.clone(), Profile::numeric(total));

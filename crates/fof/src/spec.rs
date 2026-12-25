@@ -202,6 +202,13 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Difference from the previous row within each series (ADR 0054).
+    Diff {
+        field: String,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
 }
 
 /// A row predicate for `filter`.
