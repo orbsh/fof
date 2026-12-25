@@ -86,5 +86,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M33 已落地：坐标轴与图例命中测试（`Scene::hit_test_axis[_all]` 标签/刻度/基线；`Scene::legend_layout` + `Scene::hit_test_legend`；wasm `axis_hit`/`legend_layout`/`legend_hit`；parity 111 项）（ADR 0039）。
 - M34 已落地：键盘导航与无障碍行焦点（`ReaderState.focus`/`Controls.focus`；`Key`/`key_event` 导航与 Enter/Space 激活；wasm `key(ctx, key, extend)` 与 `focus`/`activate` 事件；parity 115 项）（ADR 0040）。
 - M35 已落地：场景快照 JSON 导出（场景/内省类型 `Serialize` 与纯标量行字段；`json` feature 下 `scene_to_json`；wasm `scene_json(ctx)`；parity 118 项）（ADR 0041）。
+- M36 已落地：无障碍数据表读取（`AccessibleTable` / `Scene::accessible_table` 的 columns/rows/row_ids/summary；wasm `accessible_table(ctx)`；parity 120 项）（ADR 0042）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

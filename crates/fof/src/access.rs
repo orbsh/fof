@@ -1,0 +1,117 @@
+//! Accessible data table readout (ADR 0042).
+//!
+//! The engine has no prose titles or locale strings; this module derives a deterministic table
+//! of the visible rows plus a short structural summary so screen readers, hosts and LLM
+//! consumers can read the data a figure draws without pixels.
+
+use crate::scene::Scene;
+use crate::spec::{Coordinate, Mark};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+/// A screen-reader-oriented table of the scene's visible rows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccessibleTable {
+    /// Column names in display order: `id`, declared series field, then remaining fields sorted.
+    pub columns: Vec<String>,
+    /// Row values aligned to `columns` (`id` is the row id, other values use `Datum::label()`).
+    pub rows: Vec<Vec<String>>,
+    /// Visible row ids in scene order.
+    pub row_ids: Vec<String>,
+    /// One-line deterministic structural summary (mark, coordinate, row counts, channels, series).
+    pub summary: String,
+}
+
+fn mark_name(mark: Mark) -> &'static str {
+    match mark {
+        Mark::Bar => "bar",
+        Mark::Line => "line",
+        Mark::Area => "area",
+        Mark::Point => "point",
+        Mark::Rect => "rect",
+        Mark::Rule => "rule",
+        Mark::Text => "text",
+    }
+}
+
+fn coordinate_name(coordinate: Coordinate) -> &'static str {
+    match coordinate {
+        Coordinate::Cartesian => "cartesian",
+        Coordinate::Theta => "theta",
+        Coordinate::Polar => "polar",
+    }
+}
+
+impl Scene {
+    /// Derive the accessible table readout for the current scene.
+    pub fn accessible_table(&self) -> AccessibleTable {
+        let mut fields: BTreeSet<String> = BTreeSet::new();
+        for row in &self.rows {
+            fields.extend(row.fields.keys().cloned());
+        }
+        let mut columns = vec!["id".to_string()];
+        if let Some(series_field) = &self.series_field
+            && series_field != "id"
+        {
+            columns.push(series_field.clone());
+        }
+        for field in fields {
+            if field != "id" && Some(&field) != self.series_field.as_ref() {
+                columns.push(field);
+            }
+        }
+        let rows: Vec<Vec<String>> = self
+            .rows
+            .iter()
+            .map(|row| {
+                columns
+                    .iter()
+                    .map(|column| {
+                        if column == "id" {
+                            row.id.clone()
+                        } else {
+                            row.fields
+                                .get(column)
+                                .map(|datum| datum.label())
+                                .unwrap_or_default()
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        let row_ids: Vec<String> = self.rows.iter().map(|row| row.id.clone()).collect();
+        let mut summary = format!(
+            "{} chart in {} coordinates: {} rows",
+            mark_name(self.controls.mark),
+            coordinate_name(self.coordinate),
+            self.rows.len()
+        );
+        if self.readout.rows_hidden > 0 {
+            summary.push_str(&format!(" ({} hidden)", self.readout.rows_hidden));
+        }
+        if !self.controls.legend.is_empty() {
+            let series: Vec<&str> = self
+                .controls
+                .legend
+                .iter()
+                .map(|entry| entry.series.as_str())
+                .collect();
+            summary.push_str(&format!("; series: {}", series.join(", ")));
+        }
+        let mut channels = Vec::new();
+        for (name, channel) in self.encoding.channels() {
+            if let Some(channel) = channel {
+                channels.push(format!("{name}={}", channel.field));
+            }
+        }
+        if !channels.is_empty() {
+            summary.push_str(&format!("; {}", channels.join(", ")));
+        }
+        AccessibleTable {
+            columns,
+            rows,
+            row_ids,
+            summary,
+        }
+    }
+}

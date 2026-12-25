@@ -122,6 +122,18 @@ async function run() {
   let badSnapshot = false;
   try { wasm.scene_json(999999); } catch (_) { badSnapshot = true; }
   check("scene snapshot unknown context rejects", badSnapshot);
+  const table = wasm.accessible_table(id);
+  check(
+    "accessible table core",
+    table && table.columns.join(",") === "id,region,month,sales"
+      && table.row_ids.join(",") === "a1,a2,a3,a4" && table.rows.length === 4
+      && table.rows[0].join("|") === "a1|east|Jan|10"
+      && table.summary === "line chart in cartesian coordinates: 4 rows; series: east, west; x=month, y=sales, color=region",
+    table,
+  );
+  let badTable = false;
+  try { wasm.accessible_table(999999); } catch (_) { badTable = true; }
+  check("accessible table unknown context rejects", badTable);
   const legend = wasm.legend_layout(id, 10, 10, true);
   check(
     "legend layout",

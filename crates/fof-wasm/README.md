@@ -29,6 +29,7 @@ legend_layout(ctx, x, y, horizontal) -> [{ series, color, hidden, x, y, width, h
 legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, series, hidden } | null
 key(ctx, key, extend) -> ()
 scene_json(ctx) -> { width, height, scales, shapes, axes, polar_axes, marks, elements, controls, readout, rows, encoding, series_field, coordinate }
+accessible_table(ctx) -> { columns, rows, row_ids, summary }
 ```
 
 JS helper (`js/transition.js`):
@@ -104,6 +105,9 @@ await promise; // true when finished, false when cancelled
 - Snapshot: `scene_json(ctx)` returns the full computed scene as data — scales, axes, marks
   (with tagged geometry), paint elements, controls, readout, visible rows and encoding — matching
   core `scene_to_json` (M35, ADR 0041).
+- Accessible table: `accessible_table(ctx)` returns `{ columns, rows, row_ids, summary }` for the
+  visible rows (id, series field, sorted remaining fields; plain labels; hidden series counted in
+  the deterministic structural summary) (M36, ADR 0042).
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; while dragging with a declared brush,
   `pointermove` emits `brush_preview` events and updates the live brush/selection, and release

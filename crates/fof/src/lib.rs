@@ -28,7 +28,7 @@
 //! force-finish (ADR 0036). M31: in-progress brush drag preview (ADR 0037). M32: tooltip
 //! declaration and layout (ADR 0038). M33: axis and legend hit testing (ADR 0039). M34:
 //! keyboard navigation and accessible row focus (ADR 0040). M35: scene snapshot JSON export
-//! (ADR 0041).
+//! (ADR 0041). M36: accessible table readout (ADR 0042).
 
 #![cfg_attr(
     test,
@@ -41,6 +41,7 @@
     )
 )]
 
+mod access;
 mod anim;
 mod carrier;
 mod chrome;
@@ -56,6 +57,7 @@ mod svg;
 mod tooltip;
 mod validate;
 
+pub use access::AccessibleTable;
 pub use anim::{Easing, MorphTransition, Transition, TransitionBaselines, TransitionTiming};
 pub use carrier::CarrierError;
 pub use chrome::{AxisHit, AxisPart, LegendHit, LegendItemLayout, LegendOrientation};

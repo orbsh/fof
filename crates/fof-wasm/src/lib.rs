@@ -1067,6 +1067,21 @@ pub fn transition_cancel(id: u32) -> Result<(), JsValue> {
     }
 }
 
+/// Accessible table readout of the current scene's visible rows (columns, aligned rows, row ids
+/// and a deterministic structural summary). Matches core `Scene::accessible_table`.
+#[wasm_bindgen]
+pub fn accessible_table(id: u32) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        let table = context.scene.accessible_table();
+        serde_json::to_value(&table).map_err(|error| error.to_string())
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Snapshot the current scene (paint list plus all introspection data: scales, axes, marks,
 /// controls, readout, rows, encoding) as JSON for hosts, tests and agents. Returns the same
 /// object shape as core `scene_to_json`.
