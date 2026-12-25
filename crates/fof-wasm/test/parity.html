@@ -11,6 +11,7 @@
 <div id="host4"></div>
 <script type="module">
 import init, * as wasm from "../pkg/fof_wasm.js";
+import { playTransition } from "../js/transition.js";
 
 const rgba = (r, g, b, a = 255) => ({ r, g, b, a });
 const style = {
@@ -218,6 +219,56 @@ async function run() {
   wasm.transition_cancel(id4);
   check("transition cancel restores committed doc", near(readPixel(el4, 105, 90), [30, 80, 200, 255]), readPixel(el4, 105, 90));
   check("transition emits no events", hooks4.events.length === 0, hooks4.events);
+
+  // JS timer wrapper: fake scheduler drives elapsed timestamps deterministically.
+  const makeScheduler = () => {
+    let pending = null;
+    let next = 1;
+    return {
+      scheduler: {
+        request(callback) { pending = callback; return next++; },
+        cancel() { pending = null; },
+      },
+      hasPending() { return pending !== null; },
+      flush(now) { const callback = pending; pending = null; if (callback) callback(now); },
+    };
+  };
+
+  // Committed doc is transTo (r1=30, bar top at y=80).
+  const h1 = makeScheduler();
+  const play1 = playTransition(wasm, id4, { spec: transFrom, duration_ms: 1000 }, h1.scheduler);
+  check("timer schedules first frame", h1.hasPending());
+  h1.flush(100);
+  check("timer start frame", near(readPixel(el4, 105, 120), [30, 80, 200, 255]), readPixel(el4, 105, 120));
+  check("timer keeps pending", h1.hasPending());
+  h1.flush(600);
+  check("timer mid frame", near(readPixel(el4, 105, 120), [255, 255, 255, 255]), readPixel(el4, 105, 120));
+  check("timer mid bar grows", near(readPixel(el4, 105, 150), [30, 80, 200, 255]), readPixel(el4, 105, 150));
+  h1.flush(1100);
+  check("timer finishes true", (await play1.promise) === true);
+  check("timer target frame", near(readPixel(el4, 105, 220), [30, 80, 200, 255]), readPixel(el4, 105, 220));
+  check("timer target clears old bar", near(readPixel(el4, 105, 150), [255, 255, 255, 255]), readPixel(el4, 105, 150));
+
+  // Committed doc is now transFrom (r1=10, bar top at y=200).
+  const h2 = makeScheduler();
+  const play2 = playTransition(wasm, id4, { spec: transTo, duration_ms: 1000 }, h2.scheduler);
+  h2.flush(0);
+  h2.flush(400);
+  check("timer cancel mid frame", near(readPixel(el4, 105, 170), [30, 80, 200, 255]), readPixel(el4, 105, 170));
+  play2.cancel();
+  check("timer cancel resolves false", (await play2.promise) === false);
+  check("timer cancel restores committed doc", near(readPixel(el4, 105, 220), [30, 80, 200, 255]), readPixel(el4, 105, 220));
+  check("timer cancel drops frame", !h2.hasPending());
+  h2.flush(1000);
+  check("timer cancel no late paint", near(readPixel(el4, 105, 120), [255, 255, 255, 255]), readPixel(el4, 105, 120));
+
+  const h3 = makeScheduler();
+  const play3 = playTransition(wasm, id4, { spec: transTo, duration_ms: 1000 }, h3.scheduler);
+  const play4 = playTransition(wasm, id4, { spec: transTo, duration_ms: 0 }, h3.scheduler);
+  check("timer supersedes previous", (await play3.promise) === false);
+  h3.flush(0);
+  check("timer zero duration finishes", (await play4.promise) === true);
+  check("timer zero duration target", near(readPixel(el4, 105, 120), [30, 80, 200, 255]), readPixel(el4, 105, 120));
   wasm.unmount(id4);
 
   const rect = el2.getBoundingClientRect();

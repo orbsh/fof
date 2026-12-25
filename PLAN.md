@@ -14,7 +14,8 @@ colour, shape channel and per-series mark overrides, `0014` cartesian grid, pola
 donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales, `0017`
 sequential palette token and polar label collision handling, `0018` row-driven transitions,
 `0019` cross-chart linkage local slot, `0020` transition entering/exiting rows, `0021` wasm
-linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tuples.
+linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tuples, `0024` JS
+transition timer wrapper.
 
 ## 0. The name
 
@@ -292,6 +293,11 @@ The core works on typed Rust values; serialization lives outside the core.
   validation (`link.fields`, `link.tuples`, `link.field`), wasm `link_slot(id, fields)` accepting
   a string or array and canonical `{ fields, tuples }` JS shape — ADR 0023. Still open: acc direct
   text bridge, fluxen wasm build step, remote/persistent slots, JS timer wrapper.
+- **M18** — JS transition timer wrapper: `crates/fof-wasm/js/transition.js` exports
+  `playTransition(wasm, ctx, payload, scheduler?)` owning the RAF loop, first-frame timestamp,
+  cancellation (`false`) and completion (`true`) promise, optional scheduler injection for tests;
+  parity page fake-scheduler checks — ADR 0024. Still open: acc direct text bridge, fluxen wasm
+  build step, remote/persistent slots.
 
 ## 9. Open questions
 

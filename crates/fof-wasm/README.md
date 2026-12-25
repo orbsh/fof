@@ -21,6 +21,14 @@ transition_at(ctx, elapsed_ms) -> bool
 transition_cancel(ctx)
 ```
 
+JS helper (`js/transition.js`):
+
+```js
+import { playTransition } from "./js/transition.js";
+const { promise, cancel } = playTransition(wasm, ctx, payload);
+await promise; // true when finished, false when cancelled
+```
+
 - `data`: `{ spec, data?, state? }` — FoF spec JSON, optional data table (defaults to the spec's
   inline rows), optional reader state.
 - `options`: `{ style, margin }` — canonical FoF `Style`/`Margin` JSON. The fluxen-side JS adaptor
@@ -43,7 +51,10 @@ transition_cancel(ctx)
   `ease_in_out_cubic`); `transition_at(ctx, elapsed_ms)` paints a frame and returns `true` when
   finished (committing the target document); `transition_cancel(ctx)` restores the committed
   document. The host owns the clock; transitions emit no events; `apply`/`update`/`resize` and
-  pointer input cancel an active transition.
+  pointer input cancel an active transition. `js/transition.js` exports `playTransition(wasm, ctx,
+  payload, scheduler?)`, which owns the `requestAnimationFrame` loop (or an injected
+  `{ request, cancel }` scheduler) and returns `{ promise, cancel }`; the promise resolves `true`
+  on completion and `false` on cancellation.
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; modifier keys (shift/ctrl/meta) set the
   multi-select `extend` flag. Events go up as `host.send(event, payload)` with `event` one of
