@@ -38,6 +38,7 @@ by linkage.
 - A host can keep one `LinkSlot` JS object in memory, derive it with `link_slot` after source
   events, and push it to peer contexts with `apply_link`; no server round-trip or duplicate scalar
   conversion is needed.
-- Multi-field tuple slots landed in M17 (ADR 0023); persistent/remote slots and the acc direct
-  text bridge remain open; the fluxen container build step for wasm artifacts still waits for FoF
-  publication. The transition binding landed in M16 (ADR 0022).
+- Multi-field tuple slots landed in M17 (ADR 0023); persistent tokens landed in M19 (ADR 0025),
+  with network transport left to the host. The acc direct text bridge remains open; the fluxen
+  container build step for wasm artifacts still waits for FoF publication. The transition binding
+  landed in M16 (ADR 0022).

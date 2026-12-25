@@ -169,6 +169,30 @@ async function run() {
   check("link_slot multi tuple", multiSlot && multiSlot.tuples.length === 1 && multiSlot.tuples[0].length === 2 && multiSlot.tuples[0][0] === "Jan" && multiSlot.tuples[0][1] === 12, multiSlot);
   const multiRows = wasm.link_rows(id3, multiSlot);
   check("link_rows multi tuple", Array.isArray(multiRows) && multiRows.length === 0, multiRows);
+
+  // Persistent slot text: derive, parse, and feed the token directly back to target queries.
+  const token = wasm.link_slot_text(id2, "month");
+  const tokenParsed = typeof token === "string" ? JSON.parse(token) : null;
+  check("link_slot_text string", typeof token === "string", token);
+  check("link_slot_text shape", tokenParsed && tokenParsed.fields.length === 1 && tokenParsed.fields[0] === "month" && tokenParsed.tuples.length === 1 && tokenParsed.tuples[0][0] === "Jan", tokenParsed);
+  const parsedSlot = wasm.link_parse(token);
+  check("link_parse fields", parsedSlot && parsedSlot.fields.length === 1 && parsedSlot.fields[0] === "month", parsedSlot);
+  check("link_parse tuples", parsedSlot && parsedSlot.tuples.length === 1 && parsedSlot.tuples[0][0] === "Jan", parsedSlot);
+  const tokenRows = wasm.link_rows(id3, token);
+  check("link_rows accepts token", Array.isArray(tokenRows) && tokenRows.length === 2 && tokenRows[0] === "t1" && tokenRows[1] === "t3", tokenRows);
+  wasm.apply_link(id3, token);
+  const tokenProjected = wasm.link_slot(id3, "month");
+  check("apply_link accepts token", tokenProjected && tokenProjected.tuples.length === 1 && tokenProjected.tuples[0][0] === "Jan", tokenProjected);
+  wasm.apply_link(id3, null);
+  const multiToken = wasm.link_slot_text(id2, ["month", "sales"]);
+  const multiParsed = JSON.parse(multiToken);
+  check("link_slot_text multi", multiParsed.fields.length === 2 && multiParsed.fields[1] === "sales" && multiParsed.tuples[0][1] === 12, multiParsed);
+  let badToken = false;
+  try { wasm.link_parse("{\"fields\":[\"a\"],\"extra\":1}"); } catch (_) { badToken = true; }
+  check("link_parse rejects invalid token", badToken);
+  let badTokenRows = false;
+  try { wasm.link_rows(id3, "not json"); } catch (_) { badTokenRows = true; }
+  check("link_rows rejects invalid token", badTokenRows);
   check("linkage emits no events", hooks3.events.length === 0, hooks3.events);
   wasm.unmount(id3);
 

@@ -42,6 +42,11 @@ impl LinkSlot {
             tuples: values.into_iter().map(|value| vec![value]).collect(),
         }
     }
+
+    /// Check the slot shape: non-empty unique fields and tuple lengths matching the field count.
+    pub fn validate(&self) -> Result<(), SceneError> {
+        validate_slot(self)
+    }
 }
 
 fn validate_fields(fields: &[String]) -> Result<(), SceneError> {

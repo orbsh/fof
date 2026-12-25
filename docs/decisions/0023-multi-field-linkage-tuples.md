@@ -39,5 +39,5 @@ slot to several fields kept as whole key tuples, so linkage can join on composit
 - Multi-field joins work through the same local-slot flow as single-field linkage; tuple
   semantics avoid Cartesian false positives, and the wasm/JS surface carries the canonical
   `{ fields, tuples }` shape.
-- Remote/persistent slots, a JS timer wrapper for transitions, the acc direct text bridge and the
-  fluxen wasm build step remain open.
+- Remote/persistent tokens landed in M19 (ADR 0025); network transport, a JS timer wrapper (landed
+  M18, ADR 0024), the acc direct text bridge and the fluxen wasm build step remain open.

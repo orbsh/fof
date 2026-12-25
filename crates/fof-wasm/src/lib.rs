@@ -18,7 +18,8 @@ use std::collections::HashMap;
 use fof::{
     Data, DataDelta, Datum, Easing, Event, EventRow, LayoutAxis, LinkSlot, Margin, PointerEvent,
     ReaderState, Scene, SceneError, Spec, Style, Transition, TransitionTiming, build_scene_with,
-    events, link_slot_from_selection, linked_rows as fof_linked_rows, state_with_link,
+    events, link_slot_from_json, link_slot_from_selection, link_slot_to_json,
+    linked_rows as fof_linked_rows, state_with_link,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -190,6 +191,11 @@ fn scalar_from_json(value: serde_json::Value) -> Result<Datum, String> {
 fn slot_from_js(value: &JsValue) -> Result<Option<LinkSlot>, String> {
     if value.is_null() || value.is_undefined() {
         return Ok(None);
+    }
+    if let Some(text) = value.as_string() {
+        return link_slot_from_json(&text)
+            .map(Some)
+            .map_err(|error| error.to_string());
     }
     let payload: SlotPayload = from_js(value, "slot")?;
     let mut tuples = Vec::with_capacity(payload.tuples.len());
@@ -815,6 +821,37 @@ pub fn link_slot(id: u32, fields: JsValue) -> Result<JsValue, JsValue> {
         Some(Err(message)) => Err(err(message)),
         None => Err(err(format!("fof: unknown context {id}"))),
     }
+}
+
+/// Derive a linkage slot as persistent JSON text `{ "fields": [...], "tuples": [[...]] }`, or
+/// `null` when nothing is selected. The text can be stored or sent and passed back to
+/// `link_rows` / `apply_link`.
+#[wasm_bindgen]
+pub fn link_slot_text(id: u32, fields: JsValue) -> Result<JsValue, JsValue> {
+    let fields = fields_from_js(&fields).map_err(err)?;
+    let result = with_context(id, |context| -> Result<Option<String>, String> {
+        let slot = link_slot_from_selection(&context.scene, &context.doc.state, &fields)
+            .map_err(scene_error_text)?;
+        match slot {
+            Some(slot) => link_slot_to_json(&slot)
+                .map(Some)
+                .map_err(|error| error.to_string()),
+            None => Ok(None),
+        }
+    });
+    match result {
+        Some(Ok(Some(text))) => Ok(JsValue::from_str(&text)),
+        Some(Ok(None)) => Ok(JsValue::NULL),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Parse persistent slot JSON text into the JS slot object `{ fields, tuples }`.
+#[wasm_bindgen]
+pub fn link_parse(text: &str) -> Result<JsValue, JsValue> {
+    let slot = link_slot_from_json(text).map_err(|error| err(error.to_string()))?;
+    Ok(json_to_js(&slot_json(&slot)))
 }
 
 /// Return the row ids of a context that match a linkage slot (`null` yields an empty array).

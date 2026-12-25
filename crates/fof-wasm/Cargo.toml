@@ -8,7 +8,7 @@ description = "FoF browser carrier: wasm-bindgen Addon module and canvas 2D back
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-fof = { path = "../fof" }
+fof = { path = "../fof", features = ["json"] }
 serde.workspace = true
 serde_json.workspace = true
 wasm-bindgen = "=0.2.130"

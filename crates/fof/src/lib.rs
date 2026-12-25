@@ -18,7 +18,7 @@
 //! M12: row-driven transitions (ADR 0018). M13: cross-chart linkage through a local slot (ADR 0019).
 //! M14: entering/exiting rows in transitions (ADR 0020). M15: wasm linkage binding (ADR 0021).
 //! M16: wasm transition binding (ADR 0022). M17: multi-field linkage tuples (ADR 0023).
-//! M18: JS transition timer wrapper (ADR 0024).
+//! M18: JS transition timer wrapper (ADR 0024). M19: persistent linkage slot text (ADR 0025).
 
 #![cfg_attr(
     test,
@@ -83,8 +83,8 @@ pub use carrier::{
 #[cfg(feature = "json")]
 pub use carrier::{
     color_from_json, color_to_json, data_from_json, data_to_json, delta_from_json, delta_to_json,
-    margin_from_json, margin_to_json, spec_from_json, spec_to_json, state_from_json, state_to_json,
-    style_from_json, style_to_json,
+    link_slot_from_json, link_slot_to_json, margin_from_json, margin_to_json, spec_from_json,
+    spec_to_json, state_from_json, state_to_json, style_from_json, style_to_json,
 };
 
 #[cfg(feature = "schema")]

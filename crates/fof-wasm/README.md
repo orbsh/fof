@@ -14,6 +14,8 @@ apply(ctx, delta)
 resize(ctx, w, h)
 unmount(ctx)
 link_slot(ctx, fields) -> { fields, tuples } | null
+link_slot_text(ctx, fields) -> string | null
+link_parse(text) -> { fields, tuples }
 link_rows(ctx, slot) -> [rowId]
 apply_link(ctx, slot | null)
 transition_start(ctx, { spec, data?, state?, duration_ms, easing? })
@@ -45,7 +47,11 @@ await promise; // true when finished, false when cancelled
   a row links when all fields equal one tuple (no per-field cross products);
   `link_rows(ctx, slot)` returns matching row ids; `apply_link(ctx, slot)` projects the slot onto
   the state and repaints atomically (`null` clears the linked selection); slot values must be
-  JSON scalars; linkage emits no events.
+  JSON scalars; linkage emits no events. `link_slot_text(ctx, fields)` returns the canonical
+  persistent JSON text `{ "fields": [...], "tuples": [[...]] }` (`null` when nothing is
+  selected); `link_parse(text)` revives it into the JS slot object; `link_rows` and `apply_link`
+  also accept that text token directly. The token is validated on decode; transport and storage
+  stay with the host.
 - Transition: `transition_start(ctx, { spec, data?, state?, duration_ms, easing? })` animates from
   the committed document to the target (`easing`: `linear` (default), `ease_out_cubic` or
   `ease_in_out_cubic`); `transition_at(ctx, elapsed_ms)` paints a frame and returns `true` when

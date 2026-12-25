@@ -88,9 +88,12 @@ pub use acc_carrier::{
 #[cfg(feature = "json")]
 mod json_carrier {
     use super::CarrierError;
+    use crate::data::Datum;
+    use crate::link::LinkSlot;
     use crate::scene::{Color, Margin, Style};
     use crate::spec::{Data, DataDelta, Spec};
     use crate::state::ReaderState;
+    use serde::Deserialize;
 
     fn to_json<T: serde::Serialize>(value: &T) -> Result<String, CarrierError> {
         serde_json::to_string(value).map_err(|error| CarrierError::Encode(error.to_string()))
@@ -98,6 +101,35 @@ mod json_carrier {
 
     fn from_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T, CarrierError> {
         serde_json::from_str(text).map_err(|error| CarrierError::Decode(error.to_string()))
+    }
+
+    fn datum_to_json(datum: &Datum) -> Result<serde_json::Value, CarrierError> {
+        match datum {
+            Datum::Null => Ok(serde_json::Value::Null),
+            Datum::Bool(flag) => Ok(serde_json::Value::Bool(*flag)),
+            Datum::Number(number) => {
+                let number = serde_json::Number::from_f64(*number).ok_or_else(|| {
+                    CarrierError::Encode("link slot number is not finite".to_string())
+                })?;
+                Ok(serde_json::Value::Number(number))
+            }
+            Datum::Str(text) => Ok(serde_json::Value::String(text.clone())),
+        }
+    }
+
+    fn datum_from_json(value: &serde_json::Value) -> Result<Datum, CarrierError> {
+        match value {
+            serde_json::Value::Null => Ok(Datum::Null),
+            serde_json::Value::Bool(flag) => Ok(Datum::Bool(*flag)),
+            serde_json::Value::Number(number) => number
+                .as_f64()
+                .map(Datum::Number)
+                .ok_or_else(|| CarrierError::Decode("link slot number is not finite".to_string())),
+            serde_json::Value::String(text) => Ok(Datum::Str(text.clone())),
+            _ => Err(CarrierError::Decode(
+                "link slot values must be scalars".to_string(),
+            )),
+        }
     }
 
     pub fn spec_to_json(spec: &Spec) -> Result<String, CarrierError> {
@@ -155,11 +187,57 @@ mod json_carrier {
     pub fn margin_from_json(text: &str) -> Result<Margin, CarrierError> {
         from_json(text)
     }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct SlotText {
+        fields: Vec<String>,
+        tuples: Vec<Vec<serde_json::Value>>,
+    }
+
+    /// Encode a linkage slot as the strict JSON object `{ "fields": [...], "tuples": [[...]] }`.
+    pub fn link_slot_to_json(slot: &LinkSlot) -> Result<String, CarrierError> {
+        slot.validate()
+            .map_err(|error| CarrierError::Encode(error.to_string()))?;
+        let mut tuples = Vec::with_capacity(slot.tuples.len());
+        for tuple in &slot.tuples {
+            let mut encoded = Vec::with_capacity(tuple.len());
+            for datum in tuple {
+                encoded.push(datum_to_json(datum)?);
+            }
+            tuples.push(encoded);
+        }
+        let value = serde_json::json!({
+            "fields": slot.fields,
+            "tuples": tuples,
+        });
+        to_json(&value)
+    }
+
+    /// Decode the JSON object produced by [`link_slot_to_json`] and validate the slot shape.
+    pub fn link_slot_from_json(text: &str) -> Result<LinkSlot, CarrierError> {
+        let parsed: SlotText = from_json(text)?;
+        let mut tuples = Vec::with_capacity(parsed.tuples.len());
+        for tuple in &parsed.tuples {
+            let mut decoded = Vec::with_capacity(tuple.len());
+            for value in tuple {
+                decoded.push(datum_from_json(value)?);
+            }
+            tuples.push(decoded);
+        }
+        let slot = LinkSlot {
+            fields: parsed.fields,
+            tuples,
+        };
+        slot.validate()
+            .map_err(|error| CarrierError::Decode(error.to_string()))?;
+        Ok(slot)
+    }
 }
 
 #[cfg(feature = "json")]
 pub use json_carrier::{
     color_from_json, color_to_json, data_from_json, data_to_json, delta_from_json, delta_to_json,
-    margin_from_json, margin_to_json, spec_from_json, spec_to_json, state_from_json, state_to_json,
-    style_from_json, style_to_json,
+    link_slot_from_json, link_slot_to_json, margin_from_json, margin_to_json, spec_from_json,
+    spec_to_json, state_from_json, state_to_json, style_from_json, style_to_json,
 };

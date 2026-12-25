@@ -15,7 +15,7 @@ donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales
 sequential palette token and polar label collision handling, `0018` row-driven transitions,
 `0019` cross-chart linkage local slot, `0020` transition entering/exiting rows, `0021` wasm
 linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tuples, `0024` JS
-transition timer wrapper.
+transition timer wrapper, `0025` persistent linkage slot text.
 
 ## 0. The name
 
@@ -298,6 +298,11 @@ The core works on typed Rust values; serialization lives outside the core.
   cancellation (`false`) and completion (`true`) promise, optional scheduler injection for tests;
   parity page fake-scheduler checks — ADR 0024. Still open: acc direct text bridge, fluxen wasm
   build step, remote/persistent slots.
+- **M19** — persistent linkage slot text: `link_slot_to_json`/`link_slot_from_json` (`json`
+  feature, strict `{ fields, tuples }`, scalar values, shape validation, non-finite refusal),
+  `LinkSlot::validate`, wasm `link_slot_text`/`link_parse` and string-token acceptance in
+  `link_rows`/`apply_link`; parity page token checks — ADR 0025. Still open: acc direct text
+  bridge, fluxen wasm build step.
 
 ## 9. Open questions
 
