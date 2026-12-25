@@ -649,7 +649,10 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         | AggregateKind::Sum
                         | AggregateKind::Mean
                         | AggregateKind::Median => true,
-                        AggregateKind::Min | AggregateKind::Max => {
+                        AggregateKind::Min
+                        | AggregateKind::Max
+                        | AggregateKind::First
+                        | AggregateKind::Last => {
                             input.map(|profile| profile.numeric_all()).unwrap_or(false)
                         }
                     };

@@ -36,7 +36,8 @@
 //! transform (ADR 0053). M48: diff data transform (ADR 0054). M49: accessible table interaction
 //! state (ADR 0055). M50: static legend painting (ADR 0056). M51: limit data transform (ADR
 //! 0057). M52: rank data transform (ADR 0058). M53: scaled PNG export (ADR 0059). M54: median
-//! aggregate/window op (ADR 0060). M55: lag data transform (ADR 0061).
+//! aggregate/window op (ADR 0060). M55: lag data transform (ADR 0061). M56: first/last
+//! aggregate and window ops (ADR 0062).
 
 #![cfg_attr(
     test,

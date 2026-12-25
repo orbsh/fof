@@ -315,6 +315,8 @@ pub enum AggregateKind {
     Median,
     Min,
     Max,
+    First,
+    Last,
 }
 
 /// The position axis a layout transform acts on.

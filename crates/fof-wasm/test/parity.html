@@ -761,6 +761,67 @@ async function run() {
   );
   wasm.unmount(lagId);
 
+  const edgeAggSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "A", sales: 30 } },
+      { id: "c", fields: { month: "A", sales: 20 } },
+      { id: "d", fields: { month: "B", sales: 5 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "first", scale: "linear" },
+    },
+    transforms: [{
+      type: "aggregate",
+      group_by: ["month"],
+      ops: [
+        { op: "first", field: "sales", as: "first" },
+        { op: "last", field: "sales", as: "last" },
+      ],
+    }],
+  };
+  const edgeAggId = wasm.mount(el6, { spec: edgeAggSpec }, hooks6, { style, margin });
+  const edgeAggSnap = wasm.scene_json(edgeAggId);
+  check(
+    "aggregate first last snapshot",
+    edgeAggSnap.rows.length === 2
+      && edgeAggSnap.rows.map((row) => row.fields.first).join(",") === "10,5"
+      && edgeAggSnap.rows.map((row) => row.fields.last).join(",") === "20,5",
+    edgeAggSnap.rows,
+  );
+  wasm.unmount(edgeAggId);
+
+  const edgeWindowSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "B", sales: 30 } },
+      { id: "c", fields: { month: "C", sales: 20 } },
+      { id: "d", fields: { month: "D", sales: 40 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "first", scale: "linear" },
+    },
+    transforms: [
+      { type: "window", field: "sales", size: 2, op: "first", as: "first" },
+      { type: "window", field: "sales", size: 2, op: "last", as: "last" },
+    ],
+  };
+  const edgeWindowId = wasm.mount(el6, { spec: edgeWindowSpec }, hooks6, { style, margin });
+  const edgeWindowSnap = wasm.scene_json(edgeWindowId);
+  check(
+    "window first last snapshot",
+    edgeWindowSnap.rows.map((row) => row.fields.first).join(",") === "10,10,30,20"
+      && edgeWindowSnap.rows.map((row) => row.fields.last).join(",") === "10,30,20,40",
+    edgeWindowSnap.rows,
+  );
+  wasm.unmount(edgeWindowId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

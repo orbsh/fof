@@ -27,7 +27,7 @@ export, `0048` focus highlight painting, `0049` cumsum transform, `0050` wasm sc
 `0051` wasm PNG export, `0052` wasm validation export, `0053` normalize transform, `0054` diff
 transform, `0055` accessible table interaction state, `0056` static legend painting, `0057`
 limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median aggregate,
-`0061` lag transform.
+`0061` lag transform, `0062` first/last aggregate ops.
 
 ## 0. The name
 
@@ -418,6 +418,8 @@ The core works on typed Rust values; serialization lives outside the core.
   parity checks — ADR 0060.
 - **M55** — lag data transform: per-series value from an earlier row into `as`, validation codes
   and parity checks — ADR 0061.
+- **M56** — first/last aggregate and window ops: `AggregateKind::First`/`Last` with aggregate
+  and window semantics plus parity checks — ADR 0062.
 
 ## 9. Open questions
 

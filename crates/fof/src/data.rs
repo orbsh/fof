@@ -258,6 +258,20 @@ fn aggregate_rows(
                     values.sort_by(|left, right| left.total_cmp(right));
                     Datum::Number(median_sorted(&values))
                 }
+                AggregateKind::First | AggregateKind::Last => {
+                    let field = op.field.as_deref().unwrap_or("");
+                    let member = if matches!(op.op, AggregateKind::First) {
+                        members.first()
+                    } else {
+                        members.last()
+                    };
+                    match member {
+                        Some(row) => {
+                            datum_for(row, field, &op_path.clone().field("field"))?.clone()
+                        }
+                        None => Datum::Null,
+                    }
+                }
                 AggregateKind::Min | AggregateKind::Max => {
                     let field = op.field.as_deref().unwrap_or("");
                     let mut best: Option<Datum> = None;
@@ -475,6 +489,8 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                                 values.sort_by(|left, right| left.total_cmp(right));
                                 median_sorted(&values)
                             }
+                            AggregateKind::First => values.first().copied().unwrap_or(0.0),
+                            AggregateKind::Last => values.last().copied().unwrap_or(0.0),
                             AggregateKind::Min => min,
                             AggregateKind::Max => max,
                         };
