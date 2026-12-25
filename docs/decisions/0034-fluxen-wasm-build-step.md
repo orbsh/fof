@@ -33,5 +33,6 @@ gitignored `crates/ui_leptos/assets/fof/`); the fluxen container image did not b
   build (`fof_wasm.js` 24 999 bytes, `fof_wasm_bg.wasm` 1 096 509 bytes).
 - Fluxen's tracked changes are only the Dockerfile step, `.dockerignore` entry and the fof
   module README; the deployed `crates/ui_leptos/assets/fof/` files stay gitignored.
-- All planned FoF milestones M1–M28 are landed; a timeout/force-finish convenience in the JS
-  timer wrapper remains a possible future addition.
+- All planned FoF milestones M1–M28 landed; the wasm/JS binding for `MorphTransition` landed in
+  M29 (ADR 0035); a timeout/force-finish convenience in the JS timer wrapper remains a possible
+  future addition.

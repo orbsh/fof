@@ -24,6 +24,7 @@
 //! bridge (ADR 0029). M24: inferred transition baselines (ADR 0030). M25: geometry path
 //! morphing (ADR 0031). M26: cross-mark scene morphing (ADR 0032). M27: `MorphTransition`
 //! cross-spec transition wrapper (ADR 0033). M28: fluxen container wasm build step (ADR 0034).
+//! M29: wasm/JS binding for `MorphTransition` (ADR 0035).
 
 #![cfg_attr(
     test,

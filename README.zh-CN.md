@@ -78,6 +78,7 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M25 已落地：几何路径变形原语（`Geometry::morph` 支持 Rect/Circle/Wedge/Text/Polyline/Polygon，点数不同按弧长重采样，跨变体按闭合多边形变形）（ADR 0031）。
 - M26 已落地：跨 mark 场景变形（`Element::morph` 与 `Scene::morph` 按序配对 marks/elements，变形几何与绘制，采用目标元数据，尺寸或数量不匹配时拒绝）（ADR 0032）。
 - M27 已落地：`MorphTransition` 不同非数据 spec 的过渡包装（共用缓动/计时辅助，端点帧精确，构造时校验可变形性）（ADR 0033）。
-- M28 已落地：fluxen 容器 wasm 构建步骤（Dockerfile 从固定 FoF commit `e945c69` 构建 `fof-wasm`，tarball 校验 sha256，配套 wasm-bindgen 0.2.130 CLI；部署产物目录 gitignore）（ADR 0034）。所有计划里程碑 M1–M28 已落地。
+- M28 已落地：fluxen 容器 wasm 构建步骤（Dockerfile 从固定 FoF commit `e945c69` 构建 `fof-wasm`，tarball 校验 sha256，配套 wasm-bindgen 0.2.130 CLI；部署产物目录 gitignore）（ADR 0034）。
+- M29 已落地：`MorphTransition` 的 wasm/JS 绑定（新增 `morph_transition_start` 导出；`transition_at`/`transition_cancel` 同时驱动两类过渡；JS `playTransition` 接受 `{ morph: true, ... }` 并剥离标记；parity 90 项）（ADR 0035）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

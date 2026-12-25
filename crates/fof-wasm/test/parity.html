@@ -3,12 +3,13 @@
 <title>FoF wasm parity</title>
 <style>
   body { margin: 0; background: #fff; }
-  #host, #host2, #host3, #host4 { width: 400px; height: 300px; }
+  #host, #host2, #host3, #host4, #host5 { width: 400px; height: 300px; }
 </style>
 <div id="host"></div>
 <div id="host2"></div>
 <div id="host3"></div>
 <div id="host4"></div>
+<div id="host5"></div>
 <script type="module">
 import init, * as wasm from "../pkg/fof_wasm.js";
 import { playTransition } from "../js/transition.js";
@@ -336,6 +337,60 @@ async function run() {
   h4.flush(0);
   check("timer plays delta payload", (await playDelta.promise) === true && near(readPixel(el4, 105, 120), [30, 80, 200, 255]), readPixel(el4, 105, 120));
   wasm.unmount(id4);
+
+  // Cross-spec scene morph binding: bar (two rects) to point (two circles), same element counts.
+  const morphBar = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { cat: "A", v: 0 } },
+      { id: "b", fields: { cat: "B", v: 20 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "cat", scale: "band" },
+      y: { field: "v", scale: "linear" },
+    },
+  };
+  const morphPoint = { ...morphBar, mark: "point" };
+  const morphLine = { ...morphBar, mark: "line" };
+  const el5 = document.getElementById("host5");
+  const hooks5 = { events: [], send(event, value) { this.events.push({ event, value }); } };
+  const id5 = wasm.mount(el5, { spec: morphBar }, hooks5, { style, margin });
+  check("morph mounted", !el5.hasAttribute("data-fof-error"), el5.getAttribute("data-fof-error"));
+  check("morph start bar fill", near(readPixel(el5, 300, 40), [30, 80, 200, 255]), readPixel(el5, 300, 40));
+  wasm.morph_transition_start(id5, { spec: morphPoint, duration_ms: 1000, easing: "linear" });
+  const morphStart = wasm.transition_at(id5, 0);
+  check("morph start not finished", morphStart === false, morphStart);
+  check("morph start keeps bar", near(readPixel(el5, 300, 40), [30, 80, 200, 255]), readPixel(el5, 300, 40));
+  const morphMid = wasm.transition_at(id5, 500);
+  check("morph mid not finished", morphMid === false, morphMid);
+  const morphEnd = wasm.transition_at(id5, 1000);
+  check("morph finishes", morphEnd === true, morphEnd);
+  check("morph target is point", near(readPixel(el5, 300, 40), [255, 255, 255, 255]), readPixel(el5, 300, 40));
+  let noMorphActive = false;
+  try { wasm.transition_at(id5, 0); } catch (_) { noMorphActive = true; }
+  check("morph finished has no active", noMorphActive);
+  let badMorph = false;
+  try {
+    wasm.morph_transition_start(id5, { spec: morphLine, duration_ms: 100 });
+  } catch (_) { badMorph = true; }
+  check("morph incompatible scenes rejected", badMorph);
+  let badMorphNoActive = false;
+  try { wasm.transition_at(id5, 0); } catch (_) { badMorphNoActive = true; }
+  check("morph error leaves no transition", badMorphNoActive);
+  wasm.morph_transition_start(id5, { spec: morphBar, duration_ms: 1000 });
+  wasm.transition_at(id5, 500);
+  wasm.transition_cancel(id5);
+  check("morph cancel restores committed point", near(readPixel(el5, 300, 40), [255, 255, 255, 255]), readPixel(el5, 300, 40));
+  const h5 = makeScheduler();
+  const playMorph = playTransition(wasm, id5, { morph: true, spec: morphBar, duration_ms: 1000 }, h5.scheduler);
+  h5.flush(0);
+  check("timer morph start keeps point", near(readPixel(el5, 300, 40), [255, 255, 255, 255]), readPixel(el5, 300, 40));
+  h5.flush(1000);
+  check("timer morph finishes", (await playMorph.promise) === true);
+  check("timer morph target bar", near(readPixel(el5, 300, 40), [30, 80, 200, 255]), readPixel(el5, 300, 40));
+  check("morph emits no events", hooks5.events.length === 0, hooks5.events);
+  wasm.unmount(id5);
 
   const rect = el2.getBoundingClientRect();
   window.__fofCid = id2;

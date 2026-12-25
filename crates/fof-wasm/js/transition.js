@@ -15,9 +15,14 @@ const active = new Map();
 /**
  * Play a transition from the context's committed document to `payload`.
  *
+ * `payload` selects the binding: `{ spec, data?, state?, duration_ms, easing? }` is a
+ * row-driven transition, `{ delta, duration_ms, easing?, baselines? }` is a data-delta
+ * transition, and `{ morph: true, spec, data?, state?, duration_ms, easing? }` is a cross-spec
+ * scene morph (`morph_transition_start`; the helper strips the marker before calling wasm).
+ *
  * @param {object} wasm  the initialized fof_wasm module namespace
  * @param {number} ctx   context id returned by mount
- * @param {object} payload  { spec, data?, state?, duration_ms, easing? }
+ * @param {object} payload  see above
  * @param {{request: (cb: (now: number) => void) => number, cancel: (handle: number) => void}} [scheduler]
  * @returns {{promise: Promise<boolean>, cancel: () => void}}
  */
@@ -25,10 +30,19 @@ export function playTransition(wasm, ctx, payload, scheduler = defaultScheduler)
   const previous = active.get(ctx);
   if (previous) previous.cancel();
 
-  const startTransition = payload && typeof payload === "object" && "delta" in payload
+  const isDelta = payload && typeof payload === "object" && "delta" in payload;
+  const isMorph = !isDelta && payload && typeof payload === "object" && payload.morph === true;
+  let startPayload = payload;
+  if (isMorph) {
+    startPayload = { ...payload };
+    delete startPayload.morph;
+  }
+  const startTransition = isDelta
     ? wasm.transition_delta
-    : wasm.transition_start;
-  startTransition(ctx, payload);
+    : isMorph
+      ? wasm.morph_transition_start
+      : wasm.transition_start;
+  startTransition(ctx, startPayload);
 
   let handle = null;
   let started = false;

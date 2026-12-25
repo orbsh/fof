@@ -20,6 +20,7 @@ link_rows(ctx, slot) -> [rowId]
 apply_link(ctx, slot | null)
 transition_start(ctx, { spec, data?, state?, duration_ms, easing?, baselines? })
 transition_delta(ctx, { delta, duration_ms, easing?, baselines? })
+morph_transition_start(ctx, { spec, data?, state?, duration_ms, easing? })
 transition_at(ctx, elapsed_ms) -> bool
 transition_cancel(ctx)
 ```
@@ -62,12 +63,18 @@ await promise; // true when finished, false when cancelled
   document. `transition_delta(ctx, { delta, duration_ms, easing?, baselines? })` starts the same
   transition from the committed document with the target produced by applying the `DataDelta`
   atomically (`Data::apply_delta` semantics; invalid deltas throw with `delta.*` diagnostics).
+  `morph_transition_start(ctx, { spec, data?, state?, duration_ms, easing? })` starts a
+  cross-spec scene morph from the committed document (non-data structure may differ, for
+  example bar→point, when the endpoint scenes are morphable; incompatible shapes throw with
+  `morph.*` diagnostics). `transition_at` and `transition_cancel` drive and cancel either
+  transition kind.
   The host owns the clock; transitions emit no events; `apply`/`update`/`resize` and
   pointer input cancel an active transition. `js/transition.js` exports `playTransition(wasm, ctx,
   payload, scheduler?)`, which owns the `requestAnimationFrame` loop (or an injected
   `{ request, cancel }` scheduler) and returns `{ promise, cancel }`; the promise resolves `true`
   on completion and `false` on cancellation. Payloads containing a `delta` key start through
-  `transition_delta`, otherwise through `transition_start`.
+  `transition_delta`; payloads with `morph: true` start through `morph_transition_start` (the
+  helper strips the marker); otherwise `transition_start`.
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; modifier keys (shift/ctrl/meta) set the
   multi-select `extend` flag. Events go up as `host.send(event, payload)` with `event` one of

@@ -25,7 +25,8 @@ to build scenes or compute progress themselves.
   - intermediate progress returns `from_scene.morph(&to_scene, progress)`.
 - The shared `eased_progress` and `validate_timing` helpers also back `Transition::at` and
   `Transition::new`, keeping timing behaviour identical across both transition kinds.
-- Like `Transition`, the library never reads a clock; there are no wasm surface changes in M27.
+- Like `Transition`, the library never reads a clock; the wasm/JS binding for `MorphTransition`
+  landed in M29 (ADR 0035).
 
 ## Consequences
 

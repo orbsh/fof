@@ -18,7 +18,8 @@ linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tupl
 transition timer wrapper, `0025` persistent linkage slot text, `0026` transition field
 baselines, `0027` transition from delta, `0028` time-string interpolation, `0029` acc direct
 JSON bridge, `0030` inferred transition baselines, `0031` geometry path morphing, `0032`
-cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm build step.
+cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm build step,
+`0035` wasm morph transition binding.
 
 ## 0. The name
 
@@ -344,6 +345,10 @@ The core works on typed Rust values; serialization lives outside the core.
   `e945c69` (sha256-checked tarball, CLI 0.2.130 beside the shared 0.2.131), copies
   `index.js`/`fof_wasm.js`/`fof_wasm_bg.wasm` into the served assets, `.dockerignore` excludes
   local deployed copies — ADR 0034. All planned milestones M1–M28 landed.
+- **M29** — wasm/JS binding for `MorphTransition`: `morph_transition_start` export,
+  `ActiveTransition` driving both kinds through `transition_at`/`transition_cancel`,
+  `playTransition` selects morph by `morph === true` and strips the marker; parity `#host5`
+  (15 checks, 90 total) — ADR 0035.
 
 ## 9. Open questions
 
