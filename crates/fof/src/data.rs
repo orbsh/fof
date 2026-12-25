@@ -177,6 +177,38 @@ fn eval_predicate(predicate: &Predicate, row: &DataRow) -> bool {
     }
 }
 
+type Partitions = Vec<(Vec<String>, Vec<usize>)>;
+
+fn partition_indices(
+    spec: &Spec,
+    rows: &[DataRow],
+    base: &Path,
+    group_by: &[String],
+) -> Result<Partitions, SceneError> {
+    let mut groups: Partitions = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        let mut key: Vec<String> = Vec::new();
+        if let Some(series) = spec.series.as_ref() {
+            let datum = datum_for(row, &series.field, &base.clone().field("series"))?;
+            key.push(datum.label());
+        }
+        for (group_index, group_field) in group_by.iter().enumerate() {
+            let datum = datum_for(
+                row,
+                group_field,
+                &base.clone().field("group_by").index(group_index),
+            )?;
+            key.push(datum.label());
+        }
+        if let Some((_, indices)) = groups.iter_mut().find(|(existing, _)| existing == &key) {
+            indices.push(index);
+        } else {
+            groups.push((key, vec![index]));
+        }
+    }
+    Ok(groups)
+}
+
 fn datum_for<'a>(row: &'a DataRow, field: &str, path: &Path) -> Result<&'a Datum, SceneError> {
     row.get(field)
         .ok_or_else(|| render_error(path.clone(), format!("field {field:?} is missing")))
@@ -518,29 +550,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         "window size must be a positive integer",
                     ));
                 }
-                let mut groups: Vec<(Vec<String>, Vec<usize>)> = Vec::new();
-                for (index, row) in rows.iter().enumerate() {
-                    let mut key: Vec<String> = Vec::new();
-                    if let Some(series) = spec.series.as_ref() {
-                        let datum = datum_for(row, &series.field, &base.clone().field("series"))?;
-                        key.push(datum.label());
-                    }
-                    for (group_index, group_field) in group_by.iter().enumerate() {
-                        let datum = datum_for(
-                            row,
-                            group_field,
-                            &base.clone().field("group_by").index(group_index),
-                        )?;
-                        key.push(datum.label());
-                    }
-                    if let Some((_, indices)) =
-                        groups.iter_mut().find(|(existing, _)| existing == &key)
-                    {
-                        indices.push(index);
-                    } else {
-                        groups.push((key, vec![index]));
-                    }
-                }
+                let groups = partition_indices(spec, &rows, &base, group_by)?;
                 let mut updates: Vec<(usize, f64)> = Vec::new();
                 for (_, indices) in &groups {
                     let size = *size as usize;
@@ -675,25 +685,12 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
-            Transform::Cumsum { field, output } => {
-                let mut groups: Vec<(Option<String>, Vec<usize>)> = Vec::new();
-                for (index, row) in rows.iter().enumerate() {
-                    let key = match spec.series.as_ref() {
-                        Some(series) => {
-                            let datum =
-                                datum_for(row, &series.field, &base.clone().field("series"))?;
-                            Some(datum.label())
-                        }
-                        None => None,
-                    };
-                    if let Some((_, indices)) =
-                        groups.iter_mut().find(|(existing, _)| existing == &key)
-                    {
-                        indices.push(index);
-                    } else {
-                        groups.push((key, vec![index]));
-                    }
-                }
+            Transform::Cumsum {
+                field,
+                output,
+                group_by,
+            } => {
+                let groups = partition_indices(spec, &rows, &base, group_by)?;
                 let mut updates: Vec<(usize, f64)> = Vec::new();
                 for (_, indices) in &groups {
                     let mut sum = 0.0;
@@ -723,25 +720,12 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
-            Transform::Cumprod { field, output } => {
-                let mut groups: Vec<(Option<String>, Vec<usize>)> = Vec::new();
-                for (index, row) in rows.iter().enumerate() {
-                    let key = match spec.series.as_ref() {
-                        Some(series) => {
-                            let datum =
-                                datum_for(row, &series.field, &base.clone().field("series"))?;
-                            Some(datum.label())
-                        }
-                        None => None,
-                    };
-                    if let Some((_, indices)) =
-                        groups.iter_mut().find(|(existing, _)| existing == &key)
-                    {
-                        indices.push(index);
-                    } else {
-                        groups.push((key, vec![index]));
-                    }
-                }
+            Transform::Cumprod {
+                field,
+                output,
+                group_by,
+            } => {
+                let groups = partition_indices(spec, &rows, &base, group_by)?;
                 let mut updates: Vec<(usize, f64)> = Vec::new();
                 for (_, indices) in &groups {
                     let mut product = 1.0;
@@ -771,31 +755,23 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
-            Transform::Cummax { field, output } | Transform::Cummin { field, output } => {
+            Transform::Cummax {
+                field,
+                output,
+                group_by,
+            }
+            | Transform::Cummin {
+                field,
+                output,
+                group_by,
+            } => {
                 let name = if matches!(transform, Transform::Cummax { .. }) {
                     "cummax"
                 } else {
                     "cummin"
                 };
                 let is_max = matches!(transform, Transform::Cummax { .. });
-                let mut groups: Vec<(Option<String>, Vec<usize>)> = Vec::new();
-                for (index, row) in rows.iter().enumerate() {
-                    let key = match spec.series.as_ref() {
-                        Some(series) => {
-                            let datum =
-                                datum_for(row, &series.field, &base.clone().field("series"))?;
-                            Some(datum.label())
-                        }
-                        None => None,
-                    };
-                    if let Some((_, indices)) =
-                        groups.iter_mut().find(|(existing, _)| existing == &key)
-                    {
-                        indices.push(index);
-                    } else {
-                        groups.push((key, vec![index]));
-                    }
-                }
+                let groups = partition_indices(spec, &rows, &base, group_by)?;
                 let mut updates: Vec<(usize, f64)> = Vec::new();
                 for (_, indices) in &groups {
                     let mut best: Option<f64> = None;

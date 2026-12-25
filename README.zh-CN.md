@@ -134,5 +134,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M81 已落地：`cummax`/`cummin` 累积极值变换（`Transform::Cummax`/`Cummin`，按 series 分组；parity 224 项）（ADR 0087）。
 - M82 已落地：`cumprod` 累积乘积变换（`Transform::Cumprod`，按 series 分组；parity 226 项）（ADR 0088）。
 - M83 已落地：窗口显式 `group_by` 分区（可选分组字段与 series 组合；parity 228 项）（ADR 0089）。
+- M84 已落地：累积变换 `group_by` 分区（cumsum/cumprod/cummax/cummin 共用分区与校验辅助；parity 230 项）（ADR 0090）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

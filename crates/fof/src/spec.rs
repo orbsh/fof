@@ -198,6 +198,9 @@ pub enum Transform {
         /// Output field name.
         #[serde(rename = "as")]
         output: String,
+        /// Extra partition fields combined with the declared `series` field (ADR 0090).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
     },
     /// Running maximum within each series in row order (ADR 0087).
     Cummax {
@@ -205,6 +208,9 @@ pub enum Transform {
         /// Output field name.
         #[serde(rename = "as")]
         output: String,
+        /// Extra partition fields combined with the declared `series` field (ADR 0090).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
     },
     /// Running minimum within each series in row order (ADR 0087).
     Cummin {
@@ -212,6 +218,9 @@ pub enum Transform {
         /// Output field name.
         #[serde(rename = "as")]
         output: String,
+        /// Extra partition fields combined with the declared `series` field (ADR 0090).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
     },
     /// Running product within each series in row order (ADR 0088).
     Cumprod {
@@ -219,6 +228,9 @@ pub enum Transform {
         /// Output field name.
         #[serde(rename = "as")]
         output: String,
+        /// Extra partition fields combined with the declared `series` field (ADR 0090).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
     },
     /// Divide a numeric field by the sum of its group (ADR 0053).
     Normalize {

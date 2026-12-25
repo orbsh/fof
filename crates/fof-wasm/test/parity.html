@@ -2060,6 +2060,55 @@ async function run() {
     badWindowGroup,
   );
 
+  const cumsumGroupSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", region: "east", sales: 2 } },
+      { id: "b", fields: { month: "Jan", region: "west", sales: 10 } },
+      { id: "c", fields: { month: "Feb", region: "east", sales: 3 } },
+      { id: "d", fields: { month: "Feb", region: "west", sales: 20 } },
+      { id: "e", fields: { month: "Mar", region: "east", sales: 4 } },
+      { id: "f", fields: { month: "Mar", region: "west", sales: 30 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "running", scale: "linear" },
+    },
+    transforms: [{
+      type: "cumsum",
+      field: "sales",
+      as: "running",
+      group_by: ["region"],
+    }],
+  };
+  const cumsumGroupId = wasm.mount(el6, { spec: cumsumGroupSpec }, hooks6, { style, margin });
+  const cumsumGroupSnap = wasm.scene_json(cumsumGroupId);
+  check(
+    "cumsum group_by snapshot",
+    cumsumGroupSnap.rows.map((row) => row.fields.running).join(",")
+      === "2,10,5,30,9,60",
+    cumsumGroupSnap.rows,
+  );
+  wasm.unmount(cumsumGroupId);
+  const badCumsumGroup = wasm.validate({
+    ...cumsumGroupSpec,
+    transforms: [{
+      type: "cumprod",
+      field: "sales",
+      as: "running",
+      group_by: ["region", "region"],
+    }],
+  });
+  check(
+    "cumprod group_by validation duplicate diagnostic",
+    badCumsumGroup.ok === false
+      && badCumsumGroup.diagnostics.some(
+        (item) => item.code === "duplicate_cumulative_group_field",
+      ),
+    badCumsumGroup,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

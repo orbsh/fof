@@ -25,7 +25,7 @@ orthogonal.
   transforms would be a later grammar decision. Each transform's semantics is written down and
   testable. Aggregate/window ops include `range` (M77, ADR 0083) and `product` (M80, ADR 0086). Filter predicates include
   `is_null`/`not_null` (M78, ADR 0084). `window` accepts optional `group_by` partitions
-  (M83, ADR 0089).
+  (M83, ADR 0089); cumulative transforms do too (M84, ADR 0090).
 - **Facets and small multiples** are not in the grammar at first: several charts are composed in a
   layout (the way fluxen's radar example composes several charts).
 

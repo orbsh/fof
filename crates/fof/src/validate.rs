@@ -114,6 +114,7 @@ pub enum Code {
     DuplicateWindowOutput,
     WindowRequiresNumeric,
     DuplicateWindowGroupField,
+    DuplicateCumulativeGroupField,
     EmptyCumsumOutput,
     DuplicateCumsumOutput,
     CumsumRequiresNumeric,
@@ -204,6 +205,7 @@ impl Code {
             Code::DuplicateWindowOutput => "duplicate_window_output",
             Code::WindowRequiresNumeric => "window_requires_numeric",
             Code::DuplicateWindowGroupField => "duplicate_window_group_field",
+            Code::DuplicateCumulativeGroupField => "duplicate_cumulative_group_field",
             Code::EmptyCumsumOutput => "empty_cumsum_output",
             Code::DuplicateCumsumOutput => "duplicate_cumsum_output",
             Code::CumsumRequiresNumeric => "cumsum_requires_numeric",
@@ -612,6 +614,27 @@ fn validate_predicate(ck: &mut Checker, schema: &Schema, predicate: &Predicate, 
     }
 }
 
+fn validate_group_fields(
+    ck: &mut Checker,
+    schema: &Schema,
+    group_by: &[String],
+    base: &Path,
+    duplicate: Code,
+) {
+    let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    for (group_index, group_field) in group_by.iter().enumerate() {
+        let path = base.clone().field("group_by").index(group_index);
+        require_field(ck, schema, group_field, path.clone());
+        if !seen.insert(group_field.as_str()) {
+            ck.error(
+                path,
+                duplicate,
+                format!("group_by field {group_field:?} appears more than once"),
+            );
+        }
+    }
+}
+
 fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schema {
     let total = spec.data.rows.len();
     let mut schema = initial.clone();
@@ -923,19 +946,13 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                 align: _,
                 group_by,
             } => {
-                let mut seen_group: std::collections::BTreeSet<&str> =
-                    std::collections::BTreeSet::new();
-                for (group_index, group_field) in group_by.iter().enumerate() {
-                    let path = base.clone().field("group_by").index(group_index);
-                    require_field(ck, &schema, group_field, path.clone());
-                    if !seen_group.insert(group_field.as_str()) {
-                        ck.error(
-                            path,
-                            Code::DuplicateWindowGroupField,
-                            format!("group_by field {group_field:?} appears more than once"),
-                        );
-                    }
-                }
+                validate_group_fields(
+                    ck,
+                    &schema,
+                    group_by,
+                    &base,
+                    Code::DuplicateWindowGroupField,
+                );
                 let input = require_field(ck, &schema, field, base.clone().field("field"));
                 if !matches!(op, AggregateKind::CountDistinct)
                     && let Some(profile) = input
@@ -970,7 +987,18 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                     schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
-            Transform::Cumsum { field, output } => {
+            Transform::Cumsum {
+                field,
+                output,
+                group_by,
+            } => {
+                validate_group_fields(
+                    ck,
+                    &schema,
+                    group_by,
+                    &base,
+                    Code::DuplicateCumulativeGroupField,
+                );
                 let input = require_field(ck, &schema, field, base.clone().field("field"));
                 if let Some(profile) = input
                     && !profile.numeric_all()
@@ -997,7 +1025,18 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                     schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
-            Transform::Cumprod { field, output } => {
+            Transform::Cumprod {
+                field,
+                output,
+                group_by,
+            } => {
+                validate_group_fields(
+                    ck,
+                    &schema,
+                    group_by,
+                    &base,
+                    Code::DuplicateCumulativeGroupField,
+                );
                 let input = require_field(ck, &schema, field, base.clone().field("field"));
                 if let Some(profile) = input
                     && !profile.numeric_all()
@@ -1024,12 +1063,28 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                     schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
-            Transform::Cummax { field, output } | Transform::Cummin { field, output } => {
+            Transform::Cummax {
+                field,
+                output,
+                group_by,
+            }
+            | Transform::Cummin {
+                field,
+                output,
+                group_by,
+            } => {
                 let name = if matches!(transform, Transform::Cummax { .. }) {
                     "cummax"
                 } else {
                     "cummin"
                 };
+                validate_group_fields(
+                    ck,
+                    &schema,
+                    group_by,
+                    &base,
+                    Code::DuplicateCumulativeGroupField,
+                );
                 let input = require_field(ck, &schema, field, base.clone().field("field"));
                 if let Some(profile) = input
                     && !profile.numeric_all()
