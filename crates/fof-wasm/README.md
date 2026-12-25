@@ -24,6 +24,8 @@ morph_transition_start(ctx, { spec, data?, state?, duration_ms, easing? })
 transition_at(ctx, elapsed_ms) -> bool
 transition_cancel(ctx)
 tooltip(ctx, row_id, x, y) -> { title, entries, anchor, x, y, width, height, side } | null
+mark_hit(ctx, x, y, tolerance) -> { mark, row_id, series } | null
+mark_hits(ctx, x, y, tolerance) -> [{ mark, row_id, series }]
 axis_hit(ctx, x, y, tolerance) -> { channel, part, label, value, position } | null
 legend_layout(ctx, x, y, horizontal) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
 legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, series, hidden } | null
@@ -104,6 +106,9 @@ await promise; // true when finished, false when cancelled
   and returns `{ title, entries, anchor, x, y, width, height, side }`, or `null` when no
   tooltip is declared or the row is not visible. The engine never creates a tooltip the spec did
   not declare.
+- Mark hits: `mark_hit(ctx, x, y, tolerance)` returns the topmost mark hit
+  (`{ mark, row_id, series }`) or `null`; `mark_hits(...)` returns every hit in draw order
+  (later marks on top); tolerance is in view pixels and clamped at zero (M59, ADR 0065).
 - Axis/legend chrome: `axis_hit(ctx, x, y, tolerance)` tests baseline/tick/label boxes for the
   nearest-first axis hit (`part` `line`/`tick`/`label`); `legend_layout(ctx, x, y, horizontal)`
   lays out `Controls.legend` with fixed metrics and `legend_hit(...)` returns the entry hit

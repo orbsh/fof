@@ -1323,6 +1323,53 @@ pub fn scene_json(id: u32) -> Result<JsValue, JsValue> {
     }
 }
 
+/// Hit test marks at view pixel `(x, y)` with the given tolerance. Returns the topmost hit
+/// `{ mark, row_id, series }` or `null`.
+#[wasm_bindgen]
+pub fn mark_hit(id: u32, x: f64, y: f64, tolerance: f64) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        Ok(match context.scene.hit_test(x, y, tolerance) {
+            Some(hit) => serde_json::json!({
+                "mark": hit.mark,
+                "row_id": hit.row,
+                "series": hit.series,
+            }),
+            None => serde_json::Value::Null,
+        })
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Hit test all marks at view pixel `(x, y)` with the given tolerance, in draw order (later
+/// marks are on top). Returns an array of `{ mark, row_id, series }`.
+#[wasm_bindgen]
+pub fn mark_hits(id: u32, x: f64, y: f64, tolerance: f64) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        let hits = context
+            .scene
+            .hit_test_all(x, y, tolerance)
+            .into_iter()
+            .map(|hit| {
+                serde_json::json!({
+                    "mark": hit.mark,
+                    "row_id": hit.row,
+                    "series": hit.series,
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(serde_json::Value::Array(hits))
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Hit test axis chrome (labels, tick marks, baselines) at view pixel `(x, y)` with the given
 /// tolerance. Returns `{ channel, part, label, value, position }` or `null`.
 #[wasm_bindgen]

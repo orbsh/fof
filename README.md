@@ -109,5 +109,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M56 landed: `first`/`last` aggregate and window ops (`AggregateKind::First`/`Last`, any scalar in aggregate and numeric trailing window edges; parity 169 checks) (ADR 0062).
 - M57 landed: `variance`/`std_dev` aggregate and window ops (`AggregateKind::Variance`/`StdDev`, population denominator; parity 171 checks) (ADR 0063).
 - M58 landed: `count_distinct` aggregate and window op (`AggregateKind::CountDistinct`, distinct scalar labels; window accepts non-numeric only for this op; parity 173 checks) (ADR 0064).
+- M59 landed: wasm mark hit testing (`mark_hit` topmost / `mark_hits` draw-order export over core hit tests; parity 176 checks) (ADR 0065).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

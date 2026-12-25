@@ -948,6 +948,52 @@ async function run() {
   );
   wasm.unmount(distinctWindowId);
 
+  const markHitSpec = {
+    coordinate: "cartesian",
+    series: { field: "group" },
+    data: { rows: [
+      { id: "a", fields: { x: 1, y: 2, group: "east" } },
+      { id: "b", fields: { x: 1, y: 2, group: "west" } },
+    ] },
+    mark: "point",
+    encoding: {
+      x: { field: "x", scale: "linear" },
+      y: { field: "y", scale: "linear" },
+      color: { field: "group", scale: "band" },
+    },
+  };
+  const markHitId = wasm.mount(el6, { spec: markHitSpec }, hooks6, { style, margin });
+  const markHitSnap = wasm.scene_json(markHitId);
+  const circle = markHitSnap.marks[0].geometry;
+  const topHit = wasm.mark_hit(markHitId, circle.cx, circle.cy, 0.5);
+  check(
+    "mark hit topmost",
+    topHit && topHit.mark === 1 && topHit.row_id === "b" && topHit.series === "west",
+    topHit,
+  );
+  const allHits = wasm.mark_hits(markHitId, circle.cx, circle.cy, 0.5);
+  check(
+    "mark hits all in draw order",
+    Array.isArray(allHits) && allHits.length === 2
+      && allHits.map((hit) => hit.row_id).join(",") === "a,b"
+      && allHits.map((hit) => hit.series).join(",") === "east,west",
+    allHits,
+  );
+  let markHitUnknown = false;
+  try {
+    wasm.mark_hit(9999, 0, 0, 1);
+  } catch (error) {
+    markHitUnknown = String(error).includes("unknown context 9999");
+  }
+  check(
+    "mark hit miss and unknown context",
+    wasm.mark_hit(markHitId, 399, 1, 0.5) === null
+      && wasm.mark_hits(markHitId, 399, 1, 0.5).length === 0
+      && markHitUnknown,
+    { miss: wasm.mark_hit(markHitId, 399, 1, 0.5), markHitUnknown },
+  );
+  wasm.unmount(markHitId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
