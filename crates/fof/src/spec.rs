@@ -126,6 +126,7 @@ pub struct Channel {
 #[serde(rename_all = "snake_case")]
 pub enum ScaleType {
     Linear,
+    Log,
     Band,
     Point,
 }

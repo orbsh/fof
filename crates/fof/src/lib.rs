@@ -11,7 +11,8 @@
 //! declarations, hit testing, data↔pixel mapping, selection/hover/brush events and exported
 //! interaction controls. M5 adds the browser carrier in `fof-wasm` (wasm + canvas 2D Addon
 //! module). M6: acc binary and JSON text carriers, theta/polar coordinates, smooth/dodge/stack
-//! polish, and small-multiples composition (ADR 0012).
+//! polish, and small-multiples composition (ADR 0012). M7: log scales, continuous colour,
+//! shape channel, and per-series mark overrides (ADR 0013).
 
 #![cfg_attr(
     test,
@@ -39,11 +40,13 @@ pub use carrier::CarrierError;
 pub use compose::{Composition, GridLayout, Panel, small_multiples};
 pub use data::{DataRow, Datum};
 pub use interact::{Event, EventRow, HIT_TOLERANCE, Hit, PointerEvent, events};
-pub use scale::{BAND_OCCUPANCY, BandScale, LinearScale, PointScale, TARGET_TICKS, linear_ticks};
+pub use scale::{
+    BAND_OCCUPANCY, BandScale, LinearScale, LogScale, PointScale, TARGET_TICKS, linear_ticks,
+};
 pub use scene::{
     AxisInfo, AxisTick, Color, Controls, Domain, Element, Geometry, LegendEntry, Margin,
-    MarkGeometry, Readout, ScaleInfo, Scene, SceneError, Style, TextAnchor, TickInfo, View,
-    build_scene, build_scene_with,
+    MarkGeometry, Readout, ScaleInfo, Scene, SceneError, Shape, ShapeEntry, Style, TextAnchor,
+    TickInfo, View, build_scene, build_scene_with,
 };
 pub use spec::{
     AggregateKind, AggregateOp, Channel, CompareOp, Coordinate, Data, DataDelta, Encoding,

@@ -101,7 +101,7 @@ fn the_grammar_is_closed_against_unknown_keys_and_values() {
         // unknown coordinate
         r#"{"coordinate":"spherical","data":{"rows":[]},"mark":"point","encoding":{"x":{"field":"a","scale":"linear"},"y":{"field":"a","scale":"linear"}}}"#,
         // unknown scale
-        r#"{"coordinate":"cartesian","data":{"rows":[]},"mark":"point","encoding":{"x":{"field":"a","scale":"log"},"y":{"field":"a","scale":"linear"}}}"#,
+        r#"{"coordinate":"cartesian","data":{"rows":[]},"mark":"point","encoding":{"x":{"field":"a","scale":"sqrt"},"y":{"field":"a","scale":"linear"}}}"#,
         // unknown key inside a channel
         r#"{"coordinate":"cartesian","data":{"rows":[]},"mark":"point","encoding":{"x":{"field":"a","scale":"linear","axis":"top"},"y":{"field":"a","scale":"linear"}}}"#,
         // unknown transform type

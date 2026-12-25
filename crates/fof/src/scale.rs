@@ -5,6 +5,8 @@
 //!
 //! - a zero-width linear domain expands by ±0.5 (so one value still maps into the range);
 //! - linear ticks are nice 1/2/5 steps inside the domain, five steps target;
+//! - a log scale maps positive values by ln; its domain expands by ×/÷10 when zero-width;
+//!   log ticks are powers of ten inside the domain (thinned when wider than ten decades);
 //! - a band scale divides its range into `n` equal steps; each band occupies 90% of its step,
 //!   centred;
 //! - a point scale places `n` categories at equal steps, each centred in its step;
@@ -52,6 +54,78 @@ impl LinearScale {
     /// Nice ticks inside the domain (value and formatted label).
     pub fn ticks(&self) -> Vec<(f64, String)> {
         linear_ticks(self.min, self.max, TARGET_TICKS)
+    }
+}
+
+/// A log10-position axis scale over positive values.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LogScale {
+    pub min: f64,
+    pub max: f64,
+    pub start: f64,
+    pub end: f64,
+}
+
+impl LogScale {
+    /// Build a log scale over a positive domain. A zero-width domain expands to `[min/10,
+    /// max*10]` so one value still maps into the range.
+    pub fn new(mut min: f64, mut max: f64, start: f64, end: f64) -> Self {
+        if min > max {
+            std::mem::swap(&mut min, &mut max);
+        }
+        if min == max {
+            min /= 10.0;
+            max *= 10.0;
+        }
+        Self {
+            min,
+            max,
+            start,
+            end,
+        }
+    }
+
+    /// Map a positive data value into the range; non-positive values clamp to `start`.
+    pub fn map(&self, value: f64) -> f64 {
+        if value <= 0.0 {
+            return self.start;
+        }
+        let lo = self.min.ln();
+        let hi = self.max.ln();
+        if hi == lo {
+            return self.start;
+        }
+        let t = (value.ln() - lo) / (hi - lo);
+        self.start + t * (self.end - self.start)
+    }
+
+    /// Powers of ten inside the domain (thinned to at most about ten ticks).
+    pub fn ticks(&self) -> Vec<(f64, String)> {
+        let lo = self.min.log10().floor() as i64;
+        let hi = self.max.log10().ceil() as i64;
+        let span = hi - lo;
+        let stride = if span > 10 {
+            ((span + 9) / 10).max(1)
+        } else {
+            1
+        };
+        let eps = 1e-9;
+        let mut ticks = Vec::new();
+        let mut exponent = lo;
+        while exponent <= hi {
+            let value = 10f64.powi(exponent as i32);
+            if value >= self.min * (1.0 - eps) && value <= self.max * (1.0 + eps) {
+                ticks.push((value, crate::data::format_number(value)));
+            }
+            exponent += stride;
+        }
+        if ticks.is_empty() {
+            ticks.push((self.min, crate::data::format_number(self.min)));
+            if self.max != self.min {
+                ticks.push((self.max, crate::data::format_number(self.max)));
+            }
+        }
+        ticks
     }
 }
 

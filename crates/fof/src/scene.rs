@@ -7,7 +7,7 @@
 //! SVG (and later PNG/canvas) backends consume.
 
 use crate::data::{DataRow, Datum, evaluate};
-use crate::scale::{BandScale, LinearScale, PointScale};
+use crate::scale::{BandScale, LinearScale, LogScale, PointScale};
 use crate::spec::{
     Channel, Coordinate, Data, Encoding, Interaction, LayoutAxis, Mark, ScaleType, Spec, StackMode,
     Transform,
@@ -247,6 +247,22 @@ pub enum Geometry {
     },
 }
 
+/// Point shapes assigned by a discrete `shape` channel in first-appearance order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    Circle,
+    Square,
+    Triangle,
+    Diamond,
+}
+
+/// One entry of the shape mapping readout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShapeEntry {
+    pub label: String,
+    pub shape: Shape,
+}
+
 /// One drawn mark: its kind, the row ids it represents, its series and its geometry.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MarkGeometry {
@@ -277,6 +293,8 @@ pub struct Scene {
     pub width: f64,
     pub height: f64,
     pub scales: Vec<ScaleInfo>,
+    /// The shape mapping derived for a `shape` channel (empty when no shape channel is declared).
+    pub shapes: Vec<ShapeEntry>,
     pub axes: Vec<AxisInfo>,
     pub marks: Vec<MarkGeometry>,
     pub elements: Vec<Element>,
@@ -337,6 +355,7 @@ struct Plot {
 
 enum BuiltScale {
     Linear(LinearScale),
+    Log(LogScale),
     Band(BandScale),
     Point(PointScale),
 }
@@ -345,6 +364,7 @@ impl BuiltScale {
     fn scale_type(&self) -> ScaleType {
         match self {
             BuiltScale::Linear(_) => ScaleType::Linear,
+            BuiltScale::Log(_) => ScaleType::Log,
             BuiltScale::Band(_) => ScaleType::Band,
             BuiltScale::Point(_) => ScaleType::Point,
         }
@@ -356,6 +376,10 @@ impl BuiltScale {
                 min: scale.min,
                 max: scale.max,
             },
+            BuiltScale::Log(scale) => Domain::Continuous {
+                min: scale.min,
+                max: scale.max,
+            },
             BuiltScale::Band(scale) => Domain::Discrete(scale.labels.clone()),
             BuiltScale::Point(scale) => Domain::Discrete(scale.labels.clone()),
         }
@@ -364,6 +388,7 @@ impl BuiltScale {
     fn range(&self) -> (f64, f64) {
         match self {
             BuiltScale::Linear(scale) => (scale.start, scale.end),
+            BuiltScale::Log(scale) => (scale.start, scale.end),
             BuiltScale::Band(scale) => (scale.start, scale.end),
             BuiltScale::Point(scale) => (scale.start, scale.end),
         }
@@ -379,6 +404,15 @@ impl BuiltScale {
     fn tick_infos(&self) -> Vec<TickInfo> {
         match self {
             BuiltScale::Linear(scale) => scale
+                .ticks()
+                .into_iter()
+                .map(|(value, label)| TickInfo {
+                    value: Some(value),
+                    label,
+                    position: scale.map(value),
+                })
+                .collect(),
+            BuiltScale::Log(scale) => scale
                 .ticks()
                 .into_iter()
                 .map(|(value, label)| TickInfo {
@@ -425,6 +459,17 @@ impl BuiltScale {
                         format!("linear scale requires numeric values in field {field:?}"),
                     )
                 }),
+            BuiltScale::Log(scale) => {
+                datum
+                    .as_number()
+                    .map(|value| scale.map(value))
+                    .ok_or_else(|| {
+                        render_error(
+                            path.clone(),
+                            format!("log scale requires numeric values in field {field:?}"),
+                        )
+                    })
+            }
             BuiltScale::Band(scale) => scale.center(datum).ok_or_else(|| {
                 render_error(
                     path.clone(),
@@ -514,6 +559,34 @@ fn build_scale(
                 min, max, range.0, range.1,
             )))
         }
+        ScaleType::Log => {
+            let mut min = f64::INFINITY;
+            let mut max = f64::NEG_INFINITY;
+            let mut seen = false;
+            for row in rows {
+                let datum = field_required(row, field, &path)?;
+                let Some(value) = datum.as_number() else {
+                    return Err(render_error(
+                        path.clone(),
+                        format!("log scale requires numeric values in field {field:?}"),
+                    ));
+                };
+                if value <= 0.0 {
+                    return Err(render_error(
+                        path.clone(),
+                        format!("log scale requires positive values in field {field:?}"),
+                    ));
+                }
+                seen = true;
+                min = min.min(value);
+                max = max.max(value);
+            }
+            if !seen {
+                min = 1.0;
+                max = 1.0;
+            }
+            Ok(BuiltScale::Log(LogScale::new(min, max, range.0, range.1)))
+        }
         ScaleType::Band => {
             let domain = unique_datums(rows.iter().filter_map(|row| row.get(field)));
             Ok(BuiltScale::Band(BandScale::new(domain, range.0, range.1)))
@@ -525,33 +598,153 @@ fn build_scale(
     }
 }
 
-struct ColorScale {
-    categories: Vec<Datum>,
-    palette: Vec<Color>,
+enum ColorScale {
+    Discrete {
+        categories: Vec<Datum>,
+        palette: Vec<Color>,
+    },
+    Continuous {
+        min: f64,
+        max: f64,
+        log: bool,
+        stops: Vec<Color>,
+    },
+}
+
+fn lerp_channel(a: u8, b: u8, t: f64) -> u8 {
+    let value = f64::from(a) + (f64::from(b) - f64::from(a)) * t;
+    value.round().clamp(0.0, 255.0) as u8
+}
+
+fn lerp_color(a: Color, b: Color, t: f64) -> Color {
+    Color {
+        r: lerp_channel(a.r, b.r, t),
+        g: lerp_channel(a.g, b.g, t),
+        b: lerp_channel(a.b, b.b, t),
+        a: lerp_channel(a.a, b.a, t),
+    }
+}
+
+/// The colour channel's field and whether its scale is continuous (linear/log) or discrete.
+fn color_field_and_continuity(spec: &Spec) -> Option<(String, bool)> {
+    match (&spec.encoding.color, &spec.series) {
+        (Some(channel), _) => Some((
+            channel.field.clone(),
+            matches!(channel.scale, ScaleType::Linear | ScaleType::Log),
+        )),
+        (None, Some(series)) => Some((series.field.clone(), false)),
+        (None, None) => None,
+    }
 }
 
 impl ColorScale {
-    fn build(field: &str, rows: &[DataRow], style: &Style) -> Result<Self, SceneError> {
+    fn build(spec: &Spec, rows: &[DataRow], style: &Style) -> Result<Option<Self>, SceneError> {
+        let Some((field, continuous)) = color_field_and_continuity(spec) else {
+            return Ok(None);
+        };
         if style.series_colors.is_empty() {
             return Err(render_error(
                 style_error("series_colors"),
                 "style has no series colours",
             ));
         }
-        let categories = unique_datums(rows.iter().filter_map(|row| row.get(field)));
-        Ok(Self {
-            categories,
-            palette: style.series_colors.clone(),
-        })
+        if continuous {
+            let path = encoding_path("color").field("field");
+            let log = spec
+                .encoding
+                .color
+                .as_ref()
+                .is_some_and(|channel| channel.scale == ScaleType::Log);
+            let mut min = f64::INFINITY;
+            let mut max = f64::NEG_INFINITY;
+            let mut seen = false;
+            for row in rows {
+                let datum = field_required(row, &field, &path)?;
+                let Some(value) = datum.as_number() else {
+                    return Err(render_error(
+                        path.clone(),
+                        format!(
+                            "continuous colour scale requires numeric values in field {field:?}"
+                        ),
+                    ));
+                };
+                if log && value <= 0.0 {
+                    return Err(render_error(
+                        path.clone(),
+                        format!("log colour scale requires positive values in field {field:?}"),
+                    ));
+                }
+                seen = true;
+                min = min.min(value);
+                max = max.max(value);
+            }
+            if !seen {
+                min = 0.0;
+                max = 0.0;
+            }
+            Ok(Some(ColorScale::Continuous {
+                min,
+                max,
+                log,
+                stops: style.series_colors.clone(),
+            }))
+        } else {
+            let categories = unique_datums(rows.iter().filter_map(|row| row.get(&field)));
+            Ok(Some(ColorScale::Discrete {
+                categories,
+                palette: style.series_colors.clone(),
+            }))
+        }
     }
 
     fn color_for(&self, datum: &Datum, path: &Path) -> Result<Color, SceneError> {
-        let index = self
-            .categories
-            .iter()
-            .position(|existing| existing == datum)
-            .ok_or_else(|| render_error(path.clone(), "value is not in the colour domain"))?;
-        Ok(self.palette[index % self.palette.len()])
+        match self {
+            ColorScale::Discrete {
+                categories,
+                palette,
+            } => {
+                let index = categories
+                    .iter()
+                    .position(|existing| existing == datum)
+                    .ok_or_else(|| {
+                        render_error(path.clone(), "value is not in the colour domain")
+                    })?;
+                Ok(palette[index % palette.len()])
+            }
+            ColorScale::Continuous {
+                min,
+                max,
+                log,
+                stops,
+            } => {
+                let value = datum.as_number().ok_or_else(|| {
+                    render_error(
+                        path.clone(),
+                        "continuous colour scale requires numeric values",
+                    )
+                })?;
+                let t = if min == max {
+                    0.0
+                } else if *log {
+                    (value.ln() - min.ln()) / (max.ln() - min.ln())
+                } else {
+                    (value - min) / (max - min)
+                }
+                .clamp(0.0, 1.0);
+                let last = stops.len().saturating_sub(1);
+                if last == 0 {
+                    return Ok(stops[0]);
+                }
+                let position = t * last as f64;
+                let lower = position.floor() as usize;
+                let upper = (lower + 1).min(last);
+                Ok(lerp_color(
+                    stops[lower],
+                    stops[upper],
+                    position - lower as f64,
+                ))
+            }
+        }
     }
 }
 
@@ -778,7 +971,7 @@ fn dodge_offset(scale: &BuiltScale, slot: usize, count: usize) -> f64 {
     let span = match scale {
         BuiltScale::Band(band) => band.bandwidth(),
         BuiltScale::Point(point) => point.step(),
-        BuiltScale::Linear(_) => return 0.0,
+        BuiltScale::Linear(_) | BuiltScale::Log(_) => return 0.0,
     };
     ((slot as f64 + 0.5) / count as f64 - 0.5) * span
 }
@@ -804,6 +997,8 @@ struct RenderCtx<'a> {
     selection: &'a BTreeSet<String>,
     hover: Option<&'a str>,
     dodge: Option<&'a DodgeLayout>,
+    color_scale: Option<&'a ColorScale>,
+    shapes: &'a BTreeMap<String, Shape>,
     plot: Plot,
 }
 
@@ -823,20 +1018,12 @@ fn render_bar(
     let hover = ctx.hover;
     let dodge = ctx.dodge;
     let vertical = spec.encoding.x.scale == ScaleType::Band;
-    let color_field = spec
-        .encoding
-        .color
-        .as_ref()
-        .map(|channel| channel.field.as_str())
-        .or_else(|| spec.series.as_ref().map(|series| series.field.as_str()));
-    let color_scale = match color_field {
-        Some(field) => Some(ColorScale::build(field, rows, style)?),
-        None => None,
-    };
+    let color_scale = ctx.color_scale;
+    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
 
     for row in rows {
         let series = series_label(spec.series.as_ref(), row)?;
-        let base_fill = match (&color_scale, color_field) {
+        let base_fill = match (color_scale, color_field.as_deref()) {
             (Some(scale), Some(field)) => {
                 let path = if spec.encoding.color.is_some() {
                     encoding_path("color").field("field")
@@ -997,16 +1184,9 @@ fn render_point(
     let selection = ctx.selection;
     let hover = ctx.hover;
     let dodge = ctx.dodge;
-    let color_field = spec
-        .encoding
-        .color
-        .as_ref()
-        .map(|channel| channel.field.as_str())
-        .or_else(|| spec.series.as_ref().map(|series| series.field.as_str()));
-    let color_scale = match color_field {
-        Some(field) => Some(ColorScale::build(field, rows, style)?),
-        None => None,
-    };
+    let shapes = ctx.shapes;
+    let color_scale = ctx.color_scale;
+    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
 
     let size_scale = match &spec.encoding.size {
         Some(size) => {
@@ -1045,7 +1225,7 @@ fn render_point(
 
     for row in rows {
         let series = series_label(spec.series.as_ref(), row)?;
-        let base_fill = match (&color_scale, color_field) {
+        let base_fill = match (color_scale, color_field.as_deref()) {
             (Some(scale), Some(field)) => {
                 let path = if spec.encoding.color.is_some() {
                     encoding_path("color").field("field")
@@ -1099,22 +1279,129 @@ fn render_point(
             }
             _ => style.point_radius,
         };
-        elements.push(Element::Circle {
-            cx: x,
-            cy: y,
-            r,
-            fill,
-        });
-        marks.push(MarkGeometry {
-            mark: Mark::Point,
-            rows: vec![row.id.clone()],
-            series,
-            geometry: Geometry::Circle { cx: x, cy: y, r },
-            selected,
-            hovered,
-        });
+        let shape = shape_of_row(spec, row, shapes)?;
+        push_point_shape(
+            elements,
+            marks,
+            PointVisual {
+                shape,
+                x,
+                y,
+                r,
+                fill,
+            },
+            PointMeta {
+                row_id: row.id.clone(),
+                series,
+                selected,
+                hovered,
+            },
+        );
     }
     Ok(())
+}
+
+fn shape_of_row(
+    spec: &Spec,
+    row: &DataRow,
+    shapes: &BTreeMap<String, Shape>,
+) -> Result<Shape, SceneError> {
+    let Some(channel) = &spec.encoding.shape else {
+        return Ok(Shape::Circle);
+    };
+    let path = encoding_path("shape").field("field");
+    let label = field_required(row, &channel.field, &path)?.label();
+    shapes
+        .get(&label)
+        .copied()
+        .ok_or_else(|| render_error(path, "value is not in the shape domain"))
+}
+
+struct PointVisual {
+    shape: Shape,
+    x: f64,
+    y: f64,
+    r: f64,
+    fill: Color,
+}
+
+struct PointMeta {
+    row_id: String,
+    series: Option<String>,
+    selected: bool,
+    hovered: bool,
+}
+
+fn push_point_shape(
+    elements: &mut Vec<Element>,
+    marks: &mut Vec<MarkGeometry>,
+    visual: PointVisual,
+    meta: PointMeta,
+) {
+    let PointVisual {
+        shape,
+        x,
+        y,
+        r,
+        fill,
+    } = visual;
+    let geometry = match shape {
+        Shape::Circle => {
+            elements.push(Element::Circle {
+                cx: x,
+                cy: y,
+                r,
+                fill,
+            });
+            Geometry::Circle { cx: x, cy: y, r }
+        }
+        Shape::Square => {
+            elements.push(Element::Rect {
+                x: x - r,
+                y: y - r,
+                width: 2.0 * r,
+                height: 2.0 * r,
+                fill: Some(fill),
+                stroke: None,
+                stroke_width: 0.0,
+            });
+            Geometry::Rect {
+                x: x - r,
+                y: y - r,
+                width: 2.0 * r,
+                height: 2.0 * r,
+            }
+        }
+        Shape::Triangle => {
+            let height = r * 1.732_050_807_568_877_2;
+            let points = vec![
+                (x, y - r),
+                (x + height / 2.0, y + r / 2.0),
+                (x - height / 2.0, y + r / 2.0),
+            ];
+            elements.push(Element::Polygon {
+                points: points.clone(),
+                fill,
+            });
+            Geometry::Polygon { points }
+        }
+        Shape::Diamond => {
+            let points = vec![(x, y - r), (x + r, y), (x, y + r), (x - r, y)];
+            elements.push(Element::Polygon {
+                points: points.clone(),
+                fill,
+            });
+            Geometry::Polygon { points }
+        }
+    };
+    marks.push(MarkGeometry {
+        mark: Mark::Point,
+        rows: vec![meta.row_id],
+        series: meta.series,
+        geometry,
+        selected: meta.selected,
+        hovered: meta.hovered,
+    });
 }
 
 fn render_path(
@@ -1132,16 +1419,7 @@ fn render_path(
     let hover = ctx.hover;
     let dodge = ctx.dodge;
     let series_field = spec.series.as_ref().map(|series| series.field.clone());
-    let color_field = spec
-        .encoding
-        .color
-        .as_ref()
-        .map(|channel| channel.field.as_str())
-        .or(series_field.as_deref());
-    let color_scale = match color_field {
-        Some(field) => Some(ColorScale::build(field, rows, style)?),
-        None => None,
-    };
+    let color_scale = ctx.color_scale;
 
     // Group rows by the explicit series field; rows keep their evaluated order.
     let mut groups: Vec<(Option<Datum>, Vec<&DataRow>)> = Vec::new();
@@ -1165,7 +1443,7 @@ fn render_path(
 
     for (series_datum, members) in groups {
         let series = series_datum.as_ref().map(Datum::label);
-        let base_fill = match (&color_scale, &series_datum) {
+        let base_fill = match (color_scale, &series_datum) {
             (Some(scale), Some(datum)) => {
                 let path = if spec.encoding.color.is_some() {
                     encoding_path("color").field("field")
@@ -1326,26 +1604,8 @@ fn wedge_points(
     points
 }
 
-fn color_scale_for(
-    spec: &Spec,
-    rows: &[DataRow],
-    style: &Style,
-) -> Result<(Option<ColorScale>, Option<String>), SceneError> {
-    let field = spec
-        .encoding
-        .color
-        .as_ref()
-        .map(|channel| channel.field.clone())
-        .or_else(|| spec.series.as_ref().map(|series| series.field.clone()));
-    let scale = match field.as_deref() {
-        Some(field) => Some(ColorScale::build(field, rows, style)?),
-        None => None,
-    };
-    Ok((scale, field))
-}
-
 struct FillCtx<'a> {
-    color_scale: &'a Option<ColorScale>,
+    color_scale: Option<&'a ColorScale>,
     color_field: Option<&'a str>,
     style: &'a Style,
     overrides: &'a BTreeMap<String, Color>,
@@ -1399,9 +1659,10 @@ fn render_theta_bar(
             "theta requires a linear y scale",
         )
     })?;
-    let (color_scale, color_field) = color_scale_for(spec, rows, style)?;
+    let color_scale = ctx.color_scale;
+    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
     let fill_ctx = FillCtx {
-        color_scale: &color_scale,
+        color_scale,
         color_field: color_field.as_deref(),
         style,
         overrides,
@@ -1491,9 +1752,10 @@ fn render_polar_bar(
             "polar requires a linear y scale",
         )
     })?;
-    let (color_scale, color_field) = color_scale_for(spec, rows, style)?;
+    let color_scale = ctx.color_scale;
+    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
     let fill_ctx = FillCtx {
-        color_scale: &color_scale,
+        color_scale,
         color_field: color_field.as_deref(),
         style,
         overrides,
@@ -1575,9 +1837,10 @@ fn render_polar_point(
     let selection = ctx.selection;
     let hover = ctx.hover;
     let (cx, cy, radius) = polar_frame(ctx.plot);
-    let (color_scale, color_field) = color_scale_for(spec, rows, style)?;
+    let color_scale = ctx.color_scale;
+    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
     let fill_ctx = FillCtx {
-        color_scale: &color_scale,
+        color_scale,
         color_field: color_field.as_deref(),
         style,
         overrides,
@@ -1652,24 +1915,24 @@ fn render_polar_point(
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
         let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
-        elements.push(Element::Circle {
-            cx: x,
-            cy: y,
-            r: point_radius,
-            fill,
-        });
-        marks.push(MarkGeometry {
-            mark: Mark::Point,
-            rows: vec![row.id.clone()],
-            series,
-            geometry: Geometry::Circle {
-                cx: x,
-                cy: y,
+        let shape = shape_of_row(spec, row, ctx.shapes)?;
+        push_point_shape(
+            elements,
+            marks,
+            PointVisual {
+                shape,
+                x,
+                y,
                 r: point_radius,
+                fill,
             },
-            selected,
-            hovered,
-        });
+            PointMeta {
+                row_id: row.id.clone(),
+                series,
+                selected,
+                hovered,
+            },
+        );
     }
     Ok(())
 }
@@ -1696,16 +1959,7 @@ fn render_polar_path(
         )
     })?;
     let series_field = spec.series.as_ref().map(|series| series.field.clone());
-    let color_field = spec
-        .encoding
-        .color
-        .as_ref()
-        .map(|channel| channel.field.as_str())
-        .or(series_field.as_deref());
-    let color_scale = match color_field {
-        Some(field) => Some(ColorScale::build(field, rows, style)?),
-        None => None,
-    };
+    let color_scale = ctx.color_scale;
     let mut groups: Vec<(Option<Datum>, Vec<&DataRow>)> = Vec::new();
     match &series_field {
         Some(field) => {
@@ -1726,7 +1980,7 @@ fn render_polar_path(
     }
     for (series_datum, members) in groups {
         let series = series_datum.as_ref().map(Datum::label);
-        let base_fill = match (&color_scale, &series_datum) {
+        let base_fill = match (color_scale, &series_datum) {
             (Some(scale), Some(datum)) => {
                 let path = if spec.encoding.color.is_some() {
                     encoding_path("color").field("field")
@@ -1908,7 +2162,7 @@ fn category_domain(scale: &BuiltScale) -> Option<&[Datum]> {
     match scale {
         BuiltScale::Band(band) => Some(&band.domain),
         BuiltScale::Point(point) => Some(&point.domain),
-        BuiltScale::Linear(_) => None,
+        _ => None,
     }
 }
 
@@ -2001,6 +2255,59 @@ fn compute_stack(
         max = 0.0;
     }
     Ok((segments, min, max))
+}
+
+fn check_mark_compat(mark: Mark, spec: &Spec, path: Path) -> Result<(), SceneError> {
+    match mark {
+        Mark::Bar => {
+            let vertical = spec.encoding.x.scale == ScaleType::Band
+                && spec.encoding.y.scale == ScaleType::Linear;
+            let horizontal = spec.encoding.x.scale == ScaleType::Linear
+                && spec.encoding.y.scale == ScaleType::Band;
+            if !vertical && !horizontal {
+                return Err(render_error(
+                    path,
+                    "bar needs one band position scale and one linear position scale",
+                ));
+            }
+            Ok(())
+        }
+        Mark::Line => {
+            if !matches!(spec.encoding.y.scale, ScaleType::Linear | ScaleType::Log) {
+                return Err(render_error(
+                    encoding_path("y").field("scale"),
+                    "line requires a linear or log y scale",
+                ));
+            }
+            check_series_color(spec)
+        }
+        Mark::Area => {
+            if spec.encoding.y.scale != ScaleType::Linear {
+                return Err(render_error(
+                    encoding_path("y").field("scale"),
+                    "area requires a linear y scale",
+                ));
+            }
+            check_series_color(spec)
+        }
+        Mark::Point => Ok(()),
+    }
+}
+
+fn check_series_color(spec: &Spec) -> Result<(), SceneError> {
+    if let Some(color) = &spec.encoding.color {
+        let matches_series = spec
+            .series
+            .as_ref()
+            .is_some_and(|series| series.field == color.field);
+        if !matches_series {
+            return Err(render_error(
+                encoding_path("color").field("field"),
+                "line/area colour must use the declared series field",
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn build_scene_with_impl(
@@ -2118,6 +2425,7 @@ fn build_scene_with_impl(
         ));
     }
     let mut color_overrides: BTreeMap<String, Color> = BTreeMap::new();
+    let mut mark_overrides: BTreeMap<String, Mark> = BTreeMap::new();
     let mut seen_overrides: BTreeSet<&str> = BTreeSet::new();
     for (index, series_override) in state.overrides.iter().enumerate() {
         let path = Path::new().field("state").field("overrides").index(index);
@@ -2136,16 +2444,26 @@ fn build_scene_with_impl(
                 ),
             ));
         }
-        if let Some(mark) = series_override.mark
-            && mark != effective.mark
-        {
-            return Err(render_error(
-                path.clone().field("mark"),
-                "per-series mark overrides that differ from the effective mark are not supported yet",
-            ));
-        }
         if let Some(color) = series_override.color {
             color_overrides.insert(series_override.series.clone(), color);
+        }
+        if let Some(mark) = series_override.mark {
+            if mark != effective.mark {
+                if stack_mode != StackMode::Off {
+                    return Err(render_error(
+                        path.clone().field("mark"),
+                        "per-series mark overrides cannot be combined with stacking",
+                    ));
+                }
+                if effective.coordinate != Coordinate::Cartesian {
+                    return Err(render_error(
+                        path.clone().field("mark"),
+                        "per-series mark overrides are only supported in cartesian coordinates",
+                    ));
+                }
+                check_mark_compat(mark, &effective, path.clone().field("mark"))?;
+            }
+            mark_overrides.insert(series_override.series.clone(), mark);
         }
     }
 
@@ -2213,18 +2531,13 @@ fn build_scene_with_impl(
         ));
     }
 
-    if effective.encoding.shape.is_some() {
-        return Err(render_error(
-            encoding_path("shape"),
-            "shape channel is not supported yet",
-        ));
-    }
-    if let Some(color) = &effective.encoding.color
-        && color.scale == ScaleType::Linear
+    if effective.encoding.shape.is_some()
+        && (effective.mark != Mark::Point
+            || mark_overrides.values().any(|mark| *mark != Mark::Point))
     {
         return Err(render_error(
-            encoding_path("color").field("scale"),
-            "continuous colour scales are not supported yet; declare a band colour scale",
+            encoding_path("shape"),
+            "shape channel is supported on point marks",
         ));
     }
     if effective.encoding.size.is_some() && effective.mark != Mark::Point {
@@ -2290,11 +2603,34 @@ fn build_scene_with_impl(
                 ));
             }
         }
-        Mark::Line | Mark::Area => {
+        Mark::Line => {
+            if !matches!(
+                effective.encoding.y.scale,
+                ScaleType::Linear | ScaleType::Log
+            ) {
+                return Err(render_error(
+                    encoding_path("y").field("scale"),
+                    "line requires a linear or log y scale",
+                ));
+            }
+            if let Some(color) = &effective.encoding.color {
+                let matches_series = effective
+                    .series
+                    .as_ref()
+                    .is_some_and(|series| series.field == color.field);
+                if !matches_series {
+                    return Err(render_error(
+                        encoding_path("color").field("field"),
+                        "line/area colour must use the declared series field",
+                    ));
+                }
+            }
+        }
+        Mark::Area => {
             if effective.encoding.y.scale != ScaleType::Linear {
                 return Err(render_error(
                     encoding_path("y").field("scale"),
-                    "line and area require a linear y scale",
+                    "area requires a linear y scale",
                 ));
             }
             if let Some(color) = &effective.encoding.color {
@@ -2362,13 +2698,17 @@ fn build_scene_with_impl(
         }
     }
 
+    let has_bar =
+        effective.mark == Mark::Bar || mark_overrides.values().any(|mark| *mark == Mark::Bar);
+    let has_area =
+        effective.mark == Mark::Area || mark_overrides.values().any(|mark| *mark == Mark::Area);
     let include_zero_y = !cartesian
-        || effective.mark == Mark::Area
-        || (effective.mark == Mark::Bar
+        || has_area
+        || (has_bar
             && effective.encoding.x.scale == ScaleType::Band
             && effective.encoding.y.scale == ScaleType::Linear);
     let include_zero_x = cartesian
-        && effective.mark == Mark::Bar
+        && has_bar
         && effective.encoding.x.scale == ScaleType::Linear
         && effective.encoding.y.scale == ScaleType::Band;
     let (x_range, y_range) = if cartesian {
@@ -2435,12 +2775,117 @@ fn build_scene_with_impl(
         Vec::new()
     };
 
+    let color_scale = ColorScale::build(&effective, &all_rows, style)?;
+    let mut shapes: BTreeMap<String, Shape> = BTreeMap::new();
+    let mut shape_entries: Vec<ShapeEntry> = Vec::new();
+    if let Some(channel) = &effective.encoding.shape {
+        let path = encoding_path("shape").field("field");
+        let palette = [
+            Shape::Circle,
+            Shape::Square,
+            Shape::Triangle,
+            Shape::Diamond,
+        ];
+        let mut labels: Vec<String> = Vec::new();
+        for row in &all_rows {
+            let label = field_required(row, &channel.field, &path)?.label();
+            if !labels.contains(&label) {
+                labels.push(label);
+            }
+        }
+        if labels.len() > palette.len() {
+            return Err(render_error(
+                path,
+                "shape scale supports at most 4 distinct values in this revision",
+            ));
+        }
+        for (index, label) in labels.iter().enumerate() {
+            let shape = palette[index];
+            shapes.insert(label.clone(), shape);
+            shape_entries.push(ShapeEntry {
+                label: label.clone(),
+                shape,
+            });
+        }
+    }
+
+    let mut mark_groups: Vec<(Mark, Vec<DataRow>)> = Vec::new();
+    for row in &visible_rows {
+        let label = series_label(effective.series.as_ref(), row)?;
+        let row_mark = label
+            .as_deref()
+            .and_then(|label| mark_overrides.get(label).copied())
+            .unwrap_or(effective.mark);
+        if let Some((_, rows)) = mark_groups.iter_mut().find(|(mark, _)| *mark == row_mark) {
+            rows.push(row.clone());
+        } else {
+            mark_groups.push((row_mark, vec![row.clone()]));
+        }
+    }
+
     let mut scales = vec![scale_info("x", &x_scale), scale_info("y", &y_scale)];
     if let Some(color) = &effective.encoding.color {
+        let (domain, ticks) = match color_scale.as_ref() {
+            Some(ColorScale::Continuous { min, max, log, .. }) => {
+                if *log {
+                    let scale = LogScale::new(*min, *max, 0.0, 1.0);
+                    (
+                        Domain::Continuous {
+                            min: scale.min,
+                            max: scale.max,
+                        },
+                        scale
+                            .ticks()
+                            .into_iter()
+                            .map(|(value, label)| TickInfo {
+                                value: Some(value),
+                                label,
+                                position: scale.map(value),
+                            })
+                            .collect(),
+                    )
+                } else {
+                    let scale = LinearScale::new(*min, *max, 0.0, 1.0);
+                    (
+                        Domain::Continuous {
+                            min: scale.min,
+                            max: scale.max,
+                        },
+                        scale
+                            .ticks()
+                            .into_iter()
+                            .map(|(value, label)| TickInfo {
+                                value: Some(value),
+                                label,
+                                position: scale.map(value),
+                            })
+                            .collect(),
+                    )
+                }
+            }
+            _ => (
+                Domain::Discrete(color_domain(&color.field, &all_rows)),
+                Vec::new(),
+            ),
+        };
         scales.push(ScaleInfo {
             channel: "color".to_string(),
             scale: color.scale,
-            domain: Domain::Discrete(color_domain(&color.field, &all_rows)),
+            domain,
+            range: None,
+            ticks,
+        });
+    }
+    if let Some(shape) = &effective.encoding.shape {
+        scales.push(ScaleInfo {
+            channel: "shape".to_string(),
+            scale: shape.scale,
+            domain: Domain::Discrete(
+                shape_entries
+                    .iter()
+                    .map(|entry| entry.label.clone())
+                    .collect(),
+            ),
             range: None,
             ticks: Vec::new(),
         });
@@ -2502,45 +2947,54 @@ fn build_scene_with_impl(
         Vec::new()
     };
 
-    let render_ctx = RenderCtx {
-        spec: &effective,
-        rows: &visible_rows,
-        x_scale: &x_scale,
-        y_scale: &y_scale,
-        style,
-        overrides: &color_overrides,
-        stack: stack_segments.as_ref(),
-        selection: &selection_set,
-        hover: hover_row.as_deref(),
-        dodge: dodge_layout.as_ref(),
-        plot,
-    };
     let mut marks = Vec::new();
-    if cartesian {
-        match effective.mark {
-            Mark::Bar => render_bar(&render_ctx, &mut elements, &mut marks)?,
-            Mark::Point => render_point(&render_ctx, &mut elements, &mut marks)?,
-            Mark::Line | Mark::Area => render_path(&render_ctx, &mut elements, &mut marks)?,
+    for (group_mark, group_rows) in &mark_groups {
+        if group_rows.is_empty() {
+            continue;
         }
-    } else {
-        match (effective.coordinate, effective.mark) {
-            (Coordinate::Theta, Mark::Bar) => {
-                render_theta_bar(&render_ctx, &mut elements, &mut marks)?
+        let mut group_spec = effective.clone();
+        group_spec.mark = *group_mark;
+        let render_ctx = RenderCtx {
+            spec: &group_spec,
+            rows: group_rows,
+            x_scale: &x_scale,
+            y_scale: &y_scale,
+            style,
+            overrides: &color_overrides,
+            stack: stack_segments.as_ref(),
+            selection: &selection_set,
+            hover: hover_row.as_deref(),
+            dodge: dodge_layout.as_ref(),
+            color_scale: color_scale.as_ref(),
+            shapes: &shapes,
+            plot,
+        };
+        if cartesian {
+            match *group_mark {
+                Mark::Bar => render_bar(&render_ctx, &mut elements, &mut marks)?,
+                Mark::Point => render_point(&render_ctx, &mut elements, &mut marks)?,
+                Mark::Line | Mark::Area => render_path(&render_ctx, &mut elements, &mut marks)?,
             }
-            (Coordinate::Polar, Mark::Bar) => {
-                render_polar_bar(&render_ctx, &mut elements, &mut marks)?
-            }
-            (Coordinate::Polar, Mark::Point) => {
-                render_polar_point(&render_ctx, &mut elements, &mut marks)?
-            }
-            (Coordinate::Polar, Mark::Line | Mark::Area) => {
-                render_polar_path(&render_ctx, &mut elements, &mut marks)?
-            }
-            _ => {
-                return Err(render_error(
-                    Path::new().field("mark"),
-                    "unsupported coordinate and mark combination",
-                ));
+        } else {
+            match (effective.coordinate, *group_mark) {
+                (Coordinate::Theta, Mark::Bar) => {
+                    render_theta_bar(&render_ctx, &mut elements, &mut marks)?
+                }
+                (Coordinate::Polar, Mark::Bar) => {
+                    render_polar_bar(&render_ctx, &mut elements, &mut marks)?
+                }
+                (Coordinate::Polar, Mark::Point) => {
+                    render_polar_point(&render_ctx, &mut elements, &mut marks)?
+                }
+                (Coordinate::Polar, Mark::Line | Mark::Area) => {
+                    render_polar_path(&render_ctx, &mut elements, &mut marks)?
+                }
+                _ => {
+                    return Err(render_error(
+                        Path::new().field("mark"),
+                        "unsupported coordinate and mark combination",
+                    ));
+                }
             }
         }
     }
@@ -2607,6 +3061,7 @@ fn build_scene_with_impl(
         encoding: effective.encoding.clone(),
         series_field,
         coordinate: effective.coordinate,
+        shapes: shape_entries,
     })
 }
 

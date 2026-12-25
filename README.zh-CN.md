@@ -52,10 +52,11 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 项目处于创立阶段；总账是 [PLAN.md](PLAN.md)，裁决拆分在 [docs/decisions/](docs/decisions/) 下。
 
 - M1 已落地：类型化 spec（内联 `data.rows`；mark 为 `bar`/`line`/`area`/`point`；笛卡尔坐标；`linear`/`band`/`point` scale；封闭 transform 集合；显式 series），带路径的校验诊断，以及 `schema` feature 下的 JSON Schema 导出（ADR 0007）。
-- M2 已落地：transform 执行（`filter`、`sort`、`aggregate`）、scale 与刻度、坐标轴与标签、mark 几何、带 scale/axis/mark 读数的 scene graph、SVG 后端与 PNG 后端（`tiny-skia` + `ab_glyph`，feature `png`；`to_png(scene, font_bytes)`）（ADR 0008）。`shape` 与连续颜色 scale 仍然明确拒绝；`stack` 在 M3 作为布局状态处理。
+- M2 已落地：transform 执行（`filter`、`sort`、`aggregate`）、scale 与刻度、坐标轴与标签、mark 几何、带 scale/axis/mark 读数的 scene graph、SVG 后端与 PNG 后端（`tiny-skia` + `ab_glyph`，feature `png`；`to_png(scene, font_bytes)`）（ADR 0008）。`shape` 与连续颜色 scale 在 M7 之前明确拒绝（ADR 0013）；`stack` 在 M3 作为布局状态处理。
 - M3 已落地：按 id 的原子行增量（`DataDelta` append/update/remove）、spec 上的 `Presentation` 声明（读者可切换的坐标、mark、堆叠模式）、`ReaderState`（坐标、mark、堆叠、隐藏 series、逐 series 颜色覆盖）与规范构建 `build_scene_with(spec, data, state, view, style)`；scene 导出 `controls` 读数（可用切换、当前选择、legend 项）；竖向/横向柱状堆叠（ADR 0009）。
 - M4 已落地：spec 上的 `interaction` 声明（单选/多选、悬停、线性轴 range brush）、`ReaderState` 的选中/悬停/刷选及按 data 裁剪规则、scene hit testing（`hit_test`/`hit_test_all`）与线性 data↔pixel 映射、`events(scene, pointer, state)` 为悬停/离开/点击/刷选产出带 row 身份的 event、mark 的 selected/hovered 标记及可选高亮 style token（ADR 0010）。
 - M5 已落地：`crates/fof-wasm` wasm 载体与 canvas 2D 后端（`mount`/`apply`/`update`/`resize`/`unmount`、按 DPR 缩放绘制 paint list、经 `events` 接指针事件、`host.send` 上行），以及薄的 fluxen Addon 模块（`assets/modules/fof`，示例 `34.fof.addon.yaml`）；在无头 Chromium 中按 bar、line-series、aggregate 三个示例做过像素/增量/指针一致性检查（ADR 0011）。
-- M6 已落地：acc 二进制载体（`acc-carrier`，`AccWire` 帧 + 开放行记录走 acc 值层）与 JSON 文本载体（`json`）；`theta`/`polar` 坐标（饼图/玫瑰柱、径向点/线/面积、wedge 几何与 hit testing）；smooth 移动平均、dodge、面积堆叠与负值柱堆叠；small multiples 组合与 `to_svg`/`to_png`（ADR 0012）。极坐标网格/轴装饰与 acc 直转桥仍开放；跨图联动是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
+- M6 已落地：acc 二进制载体（`acc-carrier`，`AccWire` 帧 + 开放行记录走 acc 值层）与 JSON 文本载体（`json`）；`theta`/`polar` 坐标（饼图/玫瑰柱、径向点/线/面积、wedge 几何与 hit testing）；smooth 移动平均、dodge、面积堆叠与负值柱堆叠；small multiples 组合与 `to_svg`/`to_png`（ADR 0012）。
+- M7 已落地：`log` scale（x/y/连续颜色，正值校验，十的幂刻度）、基于 `Style.series_colors` 的连续线形/对数颜色渐变、point 的 `shape` 通道（circle/square/triangle/diamond 映射，导出 `Scene.shapes`）、逐 series 混合 mark 覆盖与按 mark 的 scale 校验（ADR 0013）。仍开放：time scale、`rect`/`rule`/`text` mark 词汇、显式顺序色板 token；极坐标网格/轴装饰与 acc 直转桥仍开放；跨图联动是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

@@ -98,6 +98,7 @@ pub enum Code {
     UnknownRowId,
     ConflictingDeltaRow,
     BrushRequiresLinear,
+    ScaleRequiresPositive,
 }
 
 impl Code {
@@ -129,6 +130,7 @@ impl Code {
             Code::UnknownRowId => "unknown_row_id",
             Code::ConflictingDeltaRow => "conflicting_delta_row",
             Code::BrushRequiresLinear => "brush_requires_linear",
+            Code::ScaleRequiresPositive => "scale_requires_positive",
         }
     }
 }
@@ -215,6 +217,7 @@ struct Profile {
     present: usize,
     nulls: usize,
     non_numeric: usize,
+    non_positive: usize,
     total: usize,
 }
 
@@ -227,11 +230,16 @@ impl Profile {
         self.non_numeric == 0
     }
 
+    fn positive_all(&self) -> bool {
+        self.non_numeric == 0 && self.non_positive == 0
+    }
+
     fn numeric(total: usize) -> Self {
         Self {
             present: total,
             nulls: 0,
             non_numeric: 0,
+            non_positive: 0,
             total,
         }
     }
@@ -241,6 +249,7 @@ impl Profile {
             present: total,
             nulls: 0,
             non_numeric: total,
+            non_positive: 0,
             total,
         }
     }
@@ -331,14 +340,28 @@ fn validate_rows(data: &Data, ck: &mut Checker) -> Schema {
                 present: 0,
                 nulls: 0,
                 non_numeric: 0,
+                non_positive: 0,
                 total,
             });
             profile.present += 1;
             match value {
                 Value::Null => profile.nulls += 1,
                 Value::Str(_) | Value::Bool(_) => profile.non_numeric += 1,
-                Value::Int(_) | Value::Uint(_) => {}
-                Value::Float(_) => {}
+                Value::Int(i) => {
+                    if *i <= 0 {
+                        profile.non_positive += 1;
+                    }
+                }
+                Value::Uint(u) => {
+                    if *u == 0 {
+                        profile.non_positive += 1;
+                    }
+                }
+                Value::Float(f) => {
+                    if *f <= 0.0 {
+                        profile.non_positive += 1;
+                    }
+                }
                 Value::Bytes(_) | Value::List(_) | Value::Map(_) => profile.non_numeric += 1,
             }
         }
@@ -595,6 +618,7 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
 fn scale_name(scale: ScaleType) -> &'static str {
     match scale {
         ScaleType::Linear => "linear",
+        ScaleType::Log => "log",
         ScaleType::Band => "band",
         ScaleType::Point => "point",
     }
@@ -603,7 +627,7 @@ fn scale_name(scale: ScaleType) -> &'static str {
 fn channel_allows(channel: &str, scale: ScaleType) -> bool {
     match channel {
         "x" | "y" => true,
-        "color" => matches!(scale, ScaleType::Linear | ScaleType::Band),
+        "color" => matches!(scale, ScaleType::Linear | ScaleType::Log | ScaleType::Band),
         "size" => matches!(scale, ScaleType::Linear),
         "shape" => matches!(scale, ScaleType::Band),
         _ => false,
@@ -627,12 +651,23 @@ fn validate_channel(ck: &mut Checker, name: &str, channel: &Channel, schema: &Sc
         );
         return;
     }
-    if channel.scale == ScaleType::Linear && !profile.numeric_all() {
+    if matches!(channel.scale, ScaleType::Linear | ScaleType::Log) && !profile.numeric_all() {
         ck.error(
             base.clone().field("field"),
             Code::ScaleRequiresNumeric,
             format!(
-                "linear scale on channel {name} requires numeric values in field {:?}",
+                "{} scale on channel {name} requires numeric values in field {:?}",
+                scale_name(channel.scale),
+                channel.field
+            ),
+        );
+    }
+    if channel.scale == ScaleType::Log && !profile.positive_all() {
+        ck.error(
+            base.clone().field("field"),
+            Code::ScaleRequiresPositive,
+            format!(
+                "log scale on channel {name} requires positive values in field {:?}",
                 channel.field
             ),
         );

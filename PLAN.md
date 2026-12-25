@@ -8,7 +8,9 @@ Decisions split out: `0001` positioning, `0002` departures from GoG, `0003` gram
 transforms, `0004` external interface, `0005` encoding and carriers, `0006` kernels and
 implementation split, `0007` typed spec grammar, `0008` scales, scene graph and SVG, `0009` data
 deltas, reader state and canonical build, `0010` hit testing, interaction events and reader
-interaction state, `0011` wasm carrier, canvas 2D backend and fluxen Addon module.
+interaction state, `0011` wasm carrier, canvas 2D backend and fluxen Addon module, `0012` carriers,
+non-cartesian coordinates, layout polish and small multiples, `0013` log scales, continuous
+colour, shape channel and per-series mark overrides.
 
 ## 0. The name
 
@@ -195,15 +197,15 @@ The core works on typed Rust values; serialization lives outside the core.
   native tests. Done (2026-12-24): transform evaluation (filter/sort/aggregate), linear ticks,
   band/point scales, mark geometry (bar, line, area, point), axes and labels, scene readouts
   (scales, axes, marks, readout counters), SVG backend and PNG backend (`tiny-skia` + `ab_glyph`,
-  feature `png`); ADR 0008. Still open: layout transforms (dodge/smooth; basic stack landed in
-  M3), shape channel and continuous colour scales.
+  feature `png`); ADR 0008. Still open: layout transforms (dodge/smooth; landed in M6), shape
+  channel and continuous colour scales (landed in M7).
 - **M3** — data rows by id and deltas; reader state (coordinate, mark, stack, hidden, overrides);
   canonical build from (spec, data, state). Done (2026-12-24): atomic `DataDelta`
   (append/update/remove by id), `Presentation` declarations on the spec, `ReaderState` with
   coordinate/mark/stack/hidden_series/overrides, `build_scene_with(spec, data, state, view, style)`
   and exported `Scene.controls` (available switches, current choices, legend); bar stacking on x
-  or y. Still open: per-series mark overrides, stacking for line/area, layout transforms
-  (dodge/smooth) — ADR 0009.
+  or y. Still open: per-series mark overrides (landed in M7), stacking for line/area, layout
+  transforms (dodge/smooth) — ADR 0009.
 - **M4** — interaction: hit testing, selection/hover/brush; events with row identity; state in/out.
   Done (2026-12-24): `Spec.interaction` declarations (select single/multi, hover, linear brush
   axis), `ReaderState` selection/hover/brush with `retain_rows` pruning rule, scene hit testing
@@ -225,7 +227,15 @@ The core works on typed Rust values; serialization lives outside the core.
   smooth per-series moving average, dodge, stacked area and negative bar stacks, and
   `small_multiples` composition with SVG/PNG paint-list reuse — ADR 0012. Still open: polar
   grid/axis chrome and theta label placement/donut inner radius, acc's direct JSON text converter
-  bridge (descriptor → `typed::Spec`), per-series mark overrides, cross-chart linkage, animation.
+  bridge (descriptor → `typed::Spec`), per-series mark overrides (landed in M7), cross-chart
+  linkage, animation.
+- **M7** — mapping depth: log scales, continuous colour, shape channel, per-series mark overrides.
+  Done (2026-12-24): `ScaleType::Log` (x/y/continuous colour, positive validation, power-of-ten
+  ticks, linear-only geometry rules kept), continuous linear/log colour gradients over
+  `Style.series_colors`, point `shape` channel (four-shape first-appearance mapping exported as
+  `Scene.shapes`, more than four refused), mixed per-series mark overrides with per-mark scale
+  checks (stacking/non-cartesian combinations refused) — ADR 0013. Still open: time scales, the
+  `rect`/`rule`/`text` mark vocabulary, explicit sequential colour palette token.
 
 ## 9. Open questions
 
