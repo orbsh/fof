@@ -265,6 +265,14 @@ pub enum Transform {
     Dedupe {
         fields: Vec<String>,
     },
+    /// Fill null or missing numeric values with a constant (ADR 0079).
+    Fill {
+        field: String,
+        value: f64,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
 }
 
 /// A row predicate for `filter`.

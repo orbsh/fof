@@ -1092,6 +1092,43 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                 }
                 rows = kept;
             }
+            Transform::Fill {
+                field,
+                value,
+                output,
+            } => {
+                if !value.is_finite() {
+                    return Err(render_error(
+                        base.clone().field("value"),
+                        "fill value must be finite",
+                    ));
+                }
+                let mut updates: Vec<(usize, f64)> = Vec::with_capacity(rows.len());
+                for (row_index, row) in rows.iter().enumerate() {
+                    let result = match row.get(field) {
+                        Some(Datum::Number(value)) if value.is_finite() => *value,
+                        Some(Datum::Null) | None => *value,
+                        Some(Datum::Number(_)) => {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("fill requires finite numeric values in field {field:?}"),
+                            ));
+                        }
+                        _ => {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("fill requires numeric values in field {field:?}"),
+                            ));
+                        }
+                    };
+                    updates.push((row_index, result));
+                }
+                for (row_index, result) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(result));
+                }
+            }
             Transform::Limit { count, offset } => {
                 if *count == 0 {
                     return Err(render_error(

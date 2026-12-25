@@ -143,6 +143,10 @@ pub enum Code {
     DuplicateClampOutput,
     EmptyDedupeFields,
     DuplicateDedupeField,
+    FillRequiresNumeric,
+    InvalidFillValue,
+    EmptyFillOutput,
+    DuplicateFillOutput,
 }
 
 impl Code {
@@ -219,6 +223,10 @@ impl Code {
             Code::DuplicateClampOutput => "duplicate_clamp_output",
             Code::EmptyDedupeFields => "empty_dedupe_fields",
             Code::DuplicateDedupeField => "duplicate_dedupe_field",
+            Code::FillRequiresNumeric => "fill_requires_numeric",
+            Code::InvalidFillValue => "invalid_fill_value",
+            Code::EmptyFillOutput => "empty_fill_output",
+            Code::DuplicateFillOutput => "duplicate_fill_output",
         }
     }
 }
@@ -1009,6 +1017,55 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         Code::InvalidLimitCount,
                         "limit count must be at least 1",
                     );
+                }
+            }
+            Transform::Fill {
+                field,
+                value,
+                output,
+            } => {
+                if field.is_empty() {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::EmptyFieldName,
+                        "field name is empty",
+                    );
+                } else if let Some(profile) = schema.get(field).copied() {
+                    if profile.non_numeric > 0 {
+                        ck.error(
+                            base.clone().field("field"),
+                            Code::FillRequiresNumeric,
+                            format!("fill requires numeric values in field {field:?}"),
+                        );
+                    }
+                } else {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::UnknownField,
+                        format!("unknown field {field:?}"),
+                    );
+                }
+                if !value.is_finite() {
+                    ck.error(
+                        base.clone().field("value"),
+                        Code::InvalidFillValue,
+                        "fill value must be finite",
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyFillOutput,
+                        "fill output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateFillOutput,
+                        format!("fill output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
             Transform::Dedupe { fields } => {

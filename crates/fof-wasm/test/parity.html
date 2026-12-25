@@ -1579,6 +1579,45 @@ async function run() {
     badLimit,
   );
 
+  const fillSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: null } },
+      { id: "c", fields: { month: "Mar" } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "fill", field: "sales", value: 0, as: "sales" }],
+  };
+  const fillId = wasm.mount(el6, { spec: fillSpec }, hooks6, { style, margin });
+  const fillSnap = wasm.scene_json(fillId);
+  check(
+    "fill transform snapshot",
+    fillSnap.rows.map((row) => row.fields.sales).join(",") === "10,0,0"
+      && fillSnap.rows.map((row) => row.id).join(",") === "a,b,c",
+    fillSnap.rows,
+  );
+  wasm.unmount(fillId);
+  const badFill = wasm.validate({
+    ...fillSpec,
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "label", scale: "linear" },
+    },
+    data: { rows: [{ id: "a", fields: { month: "Jan", label: "x" } }] },
+    transforms: [{ type: "fill", field: "label", value: 0, as: "label" }],
+  });
+  check(
+    "fill validation numeric diagnostic",
+    badFill.ok === false
+      && badFill.diagnostics.some((item) => item.code === "fill_requires_numeric"),
+    badFill,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
