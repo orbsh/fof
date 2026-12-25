@@ -23,7 +23,7 @@
 //! `DataDelta` (ADR 0027). M22: time-string interpolation (ADR 0028). M23: acc direct JSON
 //! bridge (ADR 0029). M24: inferred transition baselines (ADR 0030). M25: geometry path
 //! morphing (ADR 0031). M26: cross-mark scene morphing (ADR 0032). M27: `MorphTransition`
-//! cross-spec transition wrapper (ADR 0033).
+//! cross-spec transition wrapper (ADR 0033). M28: fluxen container wasm build step (ADR 0034).
 
 #![cfg_attr(
     test,

@@ -77,6 +77,7 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M24 landed: automatic transition baselines from scene geometry (`TransitionBaselines::from_scene` uses continuous x/y/size domain minima for numeric fields; skips discrete scales and time strings) (ADR 0030).
 - M25 landed: geometry path morphing primitive (`Geometry::morph` across Rect/Circle/Wedge/Text/Polyline/Polygon, arc-length resampling for differing point counts, cross-variant polygon morphing) (ADR 0031).
 - M26 landed: cross-mark scene morphing (`Element::morph` and `Scene::morph` pair marks/elements, morph geometry and paint, adopt target metadata, refuse mismatched dimensions/counts) (ADR 0032).
-- M27 landed: `MorphTransition` wrapper for different non-data specs (shared timing/easing helpers, exact endpoint frames, early morphability validation) (ADR 0033). Still open: the fluxen container build step for the wasm artifacts remains open.
+- M27 landed: `MorphTransition` wrapper for different non-data specs (shared timing/easing helpers, exact endpoint frames, early morphability validation) (ADR 0033).
+- M28 landed: fluxen container wasm build step (Dockerfile builds `fof-wasm` from pinned FoF commit `e945c69` with sha256-checked tarball and matching wasm-bindgen 0.2.130 CLI; deployed copies gitignored) (ADR 0034). All planned milestones M1–M28 landed.
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

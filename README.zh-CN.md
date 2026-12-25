@@ -77,6 +77,7 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M24 已落地：由场景几何自动推断过渡基线（`TransitionBaselines::from_scene` 对数值字段取连续 x/y/size 域下界；跳过离散 scale 与时间字符串）（ADR 0030）。
 - M25 已落地：几何路径变形原语（`Geometry::morph` 支持 Rect/Circle/Wedge/Text/Polyline/Polygon，点数不同按弧长重采样，跨变体按闭合多边形变形）（ADR 0031）。
 - M26 已落地：跨 mark 场景变形（`Element::morph` 与 `Scene::morph` 按序配对 marks/elements，变形几何与绘制，采用目标元数据，尺寸或数量不匹配时拒绝）（ADR 0032）。
-- M27 已落地：`MorphTransition` 不同非数据 spec 的过渡包装（共用缓动/计时辅助，端点帧精确，构造时校验可变形性）（ADR 0033）。仍开放：fluxen 容器镜像里构建 wasm 产物的步骤仍开放。
+- M27 已落地：`MorphTransition` 不同非数据 spec 的过渡包装（共用缓动/计时辅助，端点帧精确，构造时校验可变形性）（ADR 0033）。
+- M28 已落地：fluxen 容器 wasm 构建步骤（Dockerfile 从固定 FoF commit `e945c69` 构建 `fof-wasm`，tarball 校验 sha256，配套 wasm-bindgen 0.2.130 CLI；部署产物目录 gitignore）（ADR 0034）。所有计划里程碑 M1–M28 已落地。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

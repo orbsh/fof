@@ -43,5 +43,5 @@ M20 adds explicit per-field numeric baselines while keeping zero as the default.
 - Geometry path morphing landed as a primitive in M25 (ADR 0031); cross-mark scene morphing
   landed in M26 (ADR 0032); `MorphTransition` landed in M27 (ADR 0033); a timeout/force-finish
   convenience remains open; time-string interpolation landed in M22 (ADR 0028); automatic
-  baseline inference from geometry landed in M24 (ADR 0030); the fluxen wasm build step also
-  remains open.
+  baseline inference from geometry landed in M24 (ADR 0030); the fluxen wasm build step landed
+  in M28 (ADR 0034).

@@ -36,4 +36,4 @@ so entering points and lines can start at the plot's low domain edge instead of 
   entering-row transition (127 native tests total); wasm parity remains 75 checks.
 - Geometry path morphing landed as a primitive in M25 (ADR 0031); cross-mark scene morphing
   landed in M26 (ADR 0032); `MorphTransition` landed in M27 (ADR 0033); the fluxen wasm build
-  step remains open.
+  step landed in M28 (ADR 0034).

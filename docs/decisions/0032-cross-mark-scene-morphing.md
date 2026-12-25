@@ -40,4 +40,5 @@ two built scenes.
 - `tests/m26.rs` covers bar→point scene morphing, error paths for dimension/mark/element
   mismatches, element-level same-kind/cross-kind morphing and identical-scene stability
   (136 native tests total); wasm parity remains 75 checks.
-- `MorphTransition` landed in M27 (ADR 0033); the fluxen wasm build step remains open.
+- `MorphTransition` landed in M27 (ADR 0033); the fluxen wasm build step landed in M28
+  (ADR 0034).

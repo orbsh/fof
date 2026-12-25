@@ -39,4 +39,4 @@ different point counts.
   closing-vertex normalisation, rect→circle cross-variant morphing and wedge/text cross-variant
   participation (132 native tests total); wasm parity is unchanged (75 checks).
 - Cross-mark scene morphing landed in M26 (ADR 0032); `MorphTransition` landed in M27 (ADR 0033);
-  the fluxen wasm build step remains open.
+  the fluxen wasm build step landed in M28 (ADR 0034).

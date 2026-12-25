@@ -43,4 +43,4 @@ or remove rows could not animate. M14 extends the row interpolation contract to 
   in M25 (ADR 0031); cross-mark scene morphing landed in M26 (ADR 0032); the `MorphTransition`
   cross-spec wrapper landed in M27 (ADR 0033).
 - Remaining open items overall: acc direct text bridge, wasm JS linkage binding (landed M15) and
-  transition binding (landed M16), fluxen wasm build step.
+  transition binding (landed M16), fluxen wasm build step (landed M28, ADR 0034).

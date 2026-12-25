@@ -35,4 +35,4 @@ to build scenes or compute progress themselves.
 - `tests/m27.rs` covers endpoint clamping, exact mid-frame equivalence to `Scene::morph`, easing
   and zero duration, timing/elapsed error paths and incompatible endpoint refusal (140 native
   tests total); wasm parity remains 75 checks.
-- The fluxen wasm build step remains open.
+- The fluxen wasm build step landed in M28 (ADR 0034).

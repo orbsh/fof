@@ -18,7 +18,7 @@ linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tupl
 transition timer wrapper, `0025` persistent linkage slot text, `0026` transition field
 baselines, `0027` transition from delta, `0028` time-string interpolation, `0029` acc direct
 JSON bridge, `0030` inferred transition baselines, `0031` geometry path morphing, `0032`
-cross-mark scene morphing, `0033` `MorphTransition` wrapper.
+cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm build step.
 
 ## 0. The name
 
@@ -340,6 +340,10 @@ The core works on typed Rust values; serialization lives outside the core.
 - **M27** — `MorphTransition`: cross-spec scene transition wrapper around `Scene::morph` with
   shared timing/easing/zero-duration/clamping helpers; validates endpoint morphability at
   construction; exact endpoint frames — ADR 0033. Still open: fluxen wasm build step.
+- **M28** — fluxen container wasm build step: Dockerfile builds `fof-wasm` from FoF commit
+  `e945c69` (sha256-checked tarball, CLI 0.2.130 beside the shared 0.2.131), copies
+  `index.js`/`fof_wasm.js`/`fof_wasm_bg.wasm` into the served assets, `.dockerignore` excludes
+  local deployed copies — ADR 0034. All planned milestones M1–M28 landed.
 
 ## 9. Open questions
 
