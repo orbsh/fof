@@ -89,5 +89,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M36 landed: accessible data table readout (`AccessibleTable` / `Scene::accessible_table` columns/rows/row_ids/summary; wasm `accessible_table(ctx)`; parity 120 checks) (ADR 0042).
 - M37 landed: `bin` data transform (`Transform::Bin { field, step, as }` lower bin edges into output field; validation codes; parity 122 checks) (ADR 0043).
 - M38 landed: `fold` data transform (`Transform::Fold { fields, key, value }` wide-to-long rows with `row:field` ids and combined value profile; validation codes; parity 124 checks) (ADR 0044).
+- M39 landed: `window` data transform (`Transform::Window { field, size, op, as }` per-series rolling sum/mean/min/max/count; validation codes; parity 126 checks) (ADR 0045).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

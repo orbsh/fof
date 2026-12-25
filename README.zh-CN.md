@@ -89,5 +89,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M36 已落地：无障碍数据表读取（`AccessibleTable` / `Scene::accessible_table` 的 columns/rows/row_ids/summary；wasm `accessible_table(ctx)`；parity 120 项）（ADR 0042）。
 - M37 已落地：`bin` 数据变换（`Transform::Bin { field, step, as }` 数值下界分箱写入输出字段；校验错误码；parity 122 项）（ADR 0043）。
 - M38 已落地：`fold` 数据变换（`Transform::Fold { fields, key, value }` 宽表转长表，行 id 为 `row:field`，合并值字段 profile；校验错误码；parity 124 项）（ADR 0044）。
+- M39 已落地：`window` 数据变换（`Transform::Window { field, size, op, as }` 按系列滚动 sum/mean/min/max/count；校验错误码；parity 126 项）（ADR 0045）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

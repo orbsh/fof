@@ -177,6 +177,15 @@ pub enum Transform {
         key: String,
         value: String,
     },
+    /// Rolling window aggregate within each series (ADR 0045).
+    Window {
+        field: String,
+        size: f64,
+        op: AggregateKind,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
 }
 
 /// A row predicate for `filter`.

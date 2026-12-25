@@ -347,6 +347,40 @@ async function run() {
   );
   wasm.unmount(foldId);
 
+  const windowSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "B", sales: 20 } },
+      { id: "c", fields: { month: "C", sales: 30 } },
+      { id: "d", fields: { month: "D", sales: 40 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "avg", scale: "linear" },
+    },
+    transforms: [{ type: "window", field: "sales", size: 2, op: "mean", as: "avg" }],
+  };
+  const windowId = wasm.mount(el6, { spec: windowSpec }, hooks6, { style, margin });
+  const windowSnap = wasm.scene_json(windowId);
+  check(
+    "window transform snapshot",
+    windowSnap.rows.length === 4
+      && windowSnap.rows.map((row) => row.fields.avg).join(",") === "10,15,25,35"
+      && windowSnap.rows.map((row) => row.fields.sales).join(",") === "10,20,30,40",
+    windowSnap.rows,
+  );
+  const windowTable = wasm.accessible_table(windowId);
+  check(
+    "window transform accessible table",
+    windowTable.columns.join(",") === "id,avg,month,sales"
+      && windowTable.rows[0].join("|") === "a|10|A|10"
+      && windowTable.rows[3].join("|") === "d|35|D|40",
+    windowTable,
+  );
+  wasm.unmount(windowId);
+
   // Transition binding: fixed 0..40 domain (row c) so the bar top moves through the transition.
   const transFrom = {
     coordinate: "cartesian",

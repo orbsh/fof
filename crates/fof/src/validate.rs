@@ -109,6 +109,10 @@ pub enum Code {
     DuplicateFoldField,
     EmptyFoldOutput,
     FoldOutputCollision,
+    InvalidWindowSize,
+    EmptyWindowOutput,
+    DuplicateWindowOutput,
+    WindowRequiresNumeric,
 }
 
 impl Code {
@@ -151,6 +155,10 @@ impl Code {
             Code::DuplicateFoldField => "duplicate_fold_field",
             Code::EmptyFoldOutput => "empty_fold_output",
             Code::FoldOutputCollision => "fold_output_collision",
+            Code::InvalidWindowSize => "invalid_window_size",
+            Code::EmptyWindowOutput => "empty_window_output",
+            Code::DuplicateWindowOutput => "duplicate_window_output",
+            Code::WindowRequiresNumeric => "window_requires_numeric",
         }
     }
 }
@@ -782,6 +790,45 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         out.insert(value.clone(), combined);
                     }
                     schema = out;
+                }
+            }
+            Transform::Window {
+                field,
+                size,
+                op: _,
+                output,
+            } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::WindowRequiresNumeric,
+                        format!("window requires numeric values in field {field:?}"),
+                    );
+                }
+                if !size.is_finite() || *size < 1.0 || size.fract() != 0.0 {
+                    ck.error(
+                        base.clone().field("size"),
+                        Code::InvalidWindowSize,
+                        "window size must be a positive integer",
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyWindowOutput,
+                        "window output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateWindowOutput,
+                        format!("window output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
         }

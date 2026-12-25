@@ -370,6 +370,98 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                 }
                 rows = out;
             }
+            Transform::Window {
+                field,
+                size,
+                op,
+                output,
+            } => {
+                if !size.is_finite() || *size < 1.0 || size.fract() != 0.0 {
+                    return Err(render_error(
+                        base.clone().field("size"),
+                        "window size must be a positive integer",
+                    ));
+                }
+                let mut groups: Vec<(Option<String>, Vec<usize>)> = Vec::new();
+                for (index, row) in rows.iter().enumerate() {
+                    let key = match spec.series.as_ref() {
+                        Some(series) => {
+                            let datum =
+                                datum_for(row, &series.field, &base.clone().field("series"))?;
+                            Some(datum.label())
+                        }
+                        None => None,
+                    };
+                    if let Some((_, indices)) =
+                        groups.iter_mut().find(|(existing, _)| existing == &key)
+                    {
+                        indices.push(index);
+                    } else {
+                        groups.push((key, vec![index]));
+                    }
+                }
+                let mut updates: Vec<(usize, f64)> = Vec::new();
+                for (_, indices) in &groups {
+                    for (position, &row_index) in indices.iter().enumerate() {
+                        let start = if *size >= indices.len() as f64 {
+                            0
+                        } else {
+                            position.saturating_sub(*size as usize - 1)
+                        };
+                        let window = &indices[start..=position];
+                        let mut sum = 0.0;
+                        let mut count = 0usize;
+                        let mut min = f64::INFINITY;
+                        let mut max = f64::NEG_INFINITY;
+                        for &member in window {
+                            let value = match rows[member].get(field) {
+                                Some(Datum::Number(value)) => *value,
+                                _ => {
+                                    return Err(render_error(
+                                        base.clone().field("field"),
+                                        format!(
+                                            "window requires numeric values in field {field:?}"
+                                        ),
+                                    ));
+                                }
+                            };
+                            sum += value;
+                            count += 1;
+                            if value < min {
+                                min = value;
+                            }
+                            if value > max {
+                                max = value;
+                            }
+                        }
+                        let result = match op {
+                            AggregateKind::Count => count as f64,
+                            AggregateKind::Sum => sum,
+                            AggregateKind::Mean => {
+                                if count == 0 {
+                                    0.0
+                                } else {
+                                    sum / count as f64
+                                }
+                            }
+                            AggregateKind::Min => min,
+                            AggregateKind::Max => max,
+                        };
+                        if !result.is_finite() {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("window result is not finite for field {field:?}"),
+                            ));
+                        }
+                        updates.push((row_index, result));
+                    }
+                }
+                for (row_index, result) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(result));
+                }
+            }
             Transform::Smooth { field } => {
                 let values: Vec<f64> = rows
                     .iter()
