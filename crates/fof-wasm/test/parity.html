@@ -1433,6 +1433,46 @@ async function run() {
       && wrappedState.hidden_series.join(",") === "C",
     { wrappedClick, wrappedState },
   );
+  const wrappedSvg = wasm.svg_legend_wrapped(wrappedLegendId, 0, 0, 60);
+  check(
+    "wrapped legend SVG export rows",
+    wrappedSvg.includes('<text x="18" y="54" font-size="12"')
+      && wrappedSvg.includes(">C</text>")
+      && wrappedSvg.includes(">D</text>"),
+    wrappedSvg.slice(-500),
+  );
+  const pngFont = decodeBase64(PNG_TEST_FONT_B64);
+  const wrappedPng = wasm.png_legend_wrapped(wrappedLegendId, pngFont, 0, 0, 60);
+  const wrappedPngView = new DataView(wrappedPng.buffer, wrappedPng.byteOffset, wrappedPng.byteLength);
+  const wrappedPngSize = [
+    wrappedPngView.getUint32(16, false),
+    wrappedPngView.getUint32(20, false),
+  ];
+  const wrappedScaledPng = wasm.png_legend_wrapped_scaled(
+    wrappedLegendId,
+    pngFont,
+    0,
+    0,
+    60,
+    2,
+  );
+  const wrappedScaledView = new DataView(
+    wrappedScaledPng.buffer,
+    wrappedScaledPng.byteOffset,
+    wrappedScaledPng.byteLength,
+  );
+  const wrappedScaledSize = [
+    wrappedScaledView.getUint32(16, false),
+    wrappedScaledView.getUint32(20, false),
+  ];
+  check(
+    "wrapped legend PNG exports scale",
+    wrappedPng[0] === 137 && wrappedPng[1] === 80
+      && wrappedPngSize[0] === 400 && wrappedPngSize[1] === 300
+      && wrappedScaledPng[0] === 137
+      && wrappedScaledSize[0] === 800 && wrappedScaledSize[1] === 600,
+    { wrappedPngSize, wrappedScaledSize },
+  );
   wasm.unmount(wrappedLegendId);
 
   const clampSpec = {

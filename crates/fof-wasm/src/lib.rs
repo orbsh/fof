@@ -1242,6 +1242,60 @@ pub fn png_scaled(id: u32, font_data: &[u8], scale: f64) -> Result<js_sys::Uint8
     }
 }
 
+/// Rasterize the current scene to PNG bytes with its wrapped horizontal legend appended at
+/// `(origin_x, origin_y)` within `max_width` pixels (M71, ADR 0077).
+#[wasm_bindgen]
+pub fn png_legend_wrapped(
+    id: u32,
+    font_data: &[u8],
+    origin_x: f64,
+    origin_y: f64,
+    max_width: f64,
+) -> Result<js_sys::Uint8Array, JsValue> {
+    match with_context(id, |context| {
+        fof::to_png_with_legend_wrapped(
+            &context.scene,
+            &context.doc.style,
+            font_data,
+            (origin_x, origin_y),
+            max_width,
+        )
+        .map_err(|error| error.to_string())
+    }) {
+        Some(Ok(bytes)) => Ok(js_sys::Uint8Array::from(bytes.as_slice())),
+        Some(Err(message)) => Err(err(format!("fof: {message}"))),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Rasterize the current scene to PNG bytes with its wrapped horizontal legend at
+/// `(origin_x, origin_y)` within `max_width` pixels, scaled by `scale` (M71, ADR 0077).
+#[wasm_bindgen]
+pub fn png_legend_wrapped_scaled(
+    id: u32,
+    font_data: &[u8],
+    origin_x: f64,
+    origin_y: f64,
+    max_width: f64,
+    scale: f64,
+) -> Result<js_sys::Uint8Array, JsValue> {
+    match with_context(id, |context| {
+        fof::to_png_with_legend_wrapped_scaled(
+            &context.scene,
+            &context.doc.style,
+            font_data,
+            (origin_x, origin_y),
+            max_width,
+            scale,
+        )
+        .map_err(|error| error.to_string())
+    }) {
+        Some(Ok(bytes)) => Ok(js_sys::Uint8Array::from(bytes.as_slice())),
+        Some(Err(message)) => Err(err(format!("fof: {message}"))),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Rasterize the current scene to PNG bytes with its series legend appended at
 /// `(origin_x, origin_y)` and scaled by `scale`. Mirrors core `to_png_with_legend_scaled`
 /// (ADR 0059); invalid scale, invalid font or unknown context rejects.
@@ -1329,6 +1383,28 @@ pub fn svg_legend(
             &context.doc.style,
             (origin_x, origin_y),
             orientation,
+        )
+    }) {
+        Some(text) => Ok(text),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Export the current scene as SVG with its wrapped horizontal legend appended at
+/// `(origin_x, origin_y)` within `max_width` pixels (M71, ADR 0077).
+#[wasm_bindgen]
+pub fn svg_legend_wrapped(
+    id: u32,
+    origin_x: f64,
+    origin_y: f64,
+    max_width: f64,
+) -> Result<String, JsValue> {
+    match with_context(id, |context| {
+        fof::to_svg_with_legend_wrapped(
+            &context.scene,
+            &context.doc.style,
+            (origin_x, origin_y),
+            max_width,
         )
     }) {
         Some(text) => Ok(text),

@@ -44,7 +44,8 @@
 //! (ADR 0068). M63: window alignment (ADR 0069). M64: mode aggregate and window op (ADR 0070).
 //! M65: select data transform (ADR 0071). M66: wasm effective state export (ADR 0072). M67:
 //! drop data transform (ADR 0073). M68: wrapped horizontal legend layout (ADR 0074). M69: clamp
-//! data transform (ADR 0075). M70: dedupe data transform (ADR 0076).
+//! data transform (ADR 0075). M70: dedupe data transform (ADR 0076). M71: static exports with
+//! wrapped legend layout (ADR 0077).
 
 #![cfg_attr(
     test,
@@ -99,12 +100,15 @@ pub use spec::{
     SortKey, SortOrder, Spec, StackMode, Tooltip, Transform, Value, WindowAlign,
 };
 pub use state::{Brush, ReaderState, SeriesOverride};
-pub use svg::{to_svg, to_svg_with_legend};
+pub use svg::{to_svg, to_svg_with_legend, to_svg_with_legend_wrapped};
 pub use tooltip::{TooltipEntry, TooltipLayout, TooltipSide, tooltip_layout};
 pub use validate::{Code, Diagnostic, Path, PathSegment, ValidationErrors, validate};
 
 #[cfg(feature = "png")]
-pub use png::{PngError, to_png, to_png_scaled, to_png_with_legend, to_png_with_legend_scaled};
+pub use png::{
+    PngError, to_png, to_png_scaled, to_png_with_legend, to_png_with_legend_scaled,
+    to_png_with_legend_wrapped, to_png_with_legend_wrapped_scaled,
+};
 
 #[cfg(feature = "png")]
 mod png;

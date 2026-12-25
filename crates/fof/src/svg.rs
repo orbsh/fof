@@ -87,6 +87,19 @@ pub fn to_svg_with_legend(
     elements_to_svg(scene.width, scene.height, &elements, style)
 }
 
+/// Render the scene as SVG with the wrapped horizontal legend appended at `origin` within
+/// `max_width` pixels (ADR 0077).
+pub fn to_svg_with_legend_wrapped(
+    scene: &Scene,
+    style: &Style,
+    origin: (f64, f64),
+    max_width: f64,
+) -> String {
+    let mut elements = scene.elements.clone();
+    elements.extend(scene.legend_elements_wrapped(style, origin, max_width));
+    elements_to_svg(scene.width, scene.height, &elements, style)
+}
+
 /// Render a paint list as an SVG document of the given size.
 pub fn elements_to_svg(width: f64, height: f64, elements: &[Element], style: &Style) -> String {
     let mut out = String::new();

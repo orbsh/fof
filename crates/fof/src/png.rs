@@ -400,6 +400,45 @@ pub fn to_png_with_legend(
     elements_to_png(scene.width, scene.height, &elements, font_data)
 }
 
+/// Rasterize the scene with its wrapped horizontal legend appended at `origin` within
+/// `max_width` pixels (ADR 0077).
+pub fn to_png_with_legend_wrapped(
+    scene: &Scene,
+    style: &Style,
+    font_data: &[u8],
+    origin: (f64, f64),
+    max_width: f64,
+) -> Result<Vec<u8>, PngError> {
+    let mut elements = scene.elements.clone();
+    elements.extend(scene.legend_elements_wrapped(style, origin, max_width));
+    elements_to_png(scene.width, scene.height, &elements, font_data)
+}
+
+/// Rasterize the scene with its wrapped horizontal legend appended at `origin` within
+/// `max_width` pixels, scaled by `scale` (ADR 0077).
+pub fn to_png_with_legend_wrapped_scaled(
+    scene: &Scene,
+    style: &Style,
+    font_data: &[u8],
+    origin: (f64, f64),
+    max_width: f64,
+    scale: f64,
+) -> Result<Vec<u8>, PngError> {
+    let scale = sanitize_scale(scale)?;
+    let mut elements = scene.elements.clone();
+    elements.extend(scene.legend_elements_wrapped(style, origin, max_width));
+    let elements: Vec<Element> = elements
+        .iter()
+        .map(|element| element.scaled(scale))
+        .collect();
+    elements_to_png(
+        scene.width * scale,
+        scene.height * scale,
+        &elements,
+        font_data,
+    )
+}
+
 /// Rasterize a paint list to PNG bytes of the given size.
 pub fn elements_to_png(
     width: f64,

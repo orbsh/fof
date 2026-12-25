@@ -40,10 +40,13 @@ legend_click_wrapped(ctx, x, y, origin_x, origin_y, max_width, tolerance) -> leg
 key(ctx, key, extend) -> ()
 svg(ctx) -> string
 svg_legend(ctx, origin_x, origin_y, horizontal) -> string
+svg_legend_wrapped(ctx, origin_x, origin_y, max_width) -> string
 png(ctx, fontData) -> Uint8Array
 png_scaled(ctx, fontData, scale) -> Uint8Array
 png_legend(ctx, fontData, origin_x, origin_y, horizontal) -> Uint8Array
 png_legend_scaled(ctx, fontData, origin_x, origin_y, horizontal, scale) -> Uint8Array
+png_legend_wrapped(ctx, fontData, origin_x, origin_y, max_width) -> Uint8Array
+png_legend_wrapped_scaled(ctx, fontData, origin_x, origin_y, max_width, scale) -> Uint8Array
 validate(spec) -> { ok, diagnostics }
 spec_schema() -> string
 state_schema() -> string
@@ -155,6 +158,10 @@ await promise; // true when finished, false when cancelled
   `png_legend_scaled(ctx, fontData, origin_x, origin_y, horizontal, scale)` multiply every
   paint coordinate/length/stroke/text size and output dimensions by `scale`; scale must be
   finite and positive (M53, ADR 0059).
+- Static export: `svg(ctx)` / `png(ctx, font_data)` export the scene; `svg_legend`,
+  `png_legend`/`png_legend_scaled` append the unwrapped legend and `svg_legend_wrapped`/
+  `png_legend_wrapped`/`png_legend_wrapped_scaled` append the wrapped horizontal legend at
+  `max_width` pixels (M71, ADR 0077).
 - State export: `state_json(ctx)` returns the current effective `ReaderState` JSON with default
   fields omitted (`{}` when default); unknown contexts throw like other queries (M66, ADR 0072).
 - Schema export: `spec_schema()` and `state_schema()` return the core `Spec` and `ReaderState`
