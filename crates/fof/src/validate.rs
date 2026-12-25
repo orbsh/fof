@@ -654,6 +654,7 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                             | AggregateKind::Median
                             | AggregateKind::Variance
                             | AggregateKind::StdDev
+                            | AggregateKind::Range
                     ) && let Some(profile) = input
                         && !profile.numeric_all()
                         && let Some(field) = &op.field
@@ -693,7 +694,8 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         | AggregateKind::Median
                         | AggregateKind::Variance
                         | AggregateKind::StdDev
-                        | AggregateKind::CountDistinct => true,
+                        | AggregateKind::CountDistinct
+                        | AggregateKind::Range => true,
                         AggregateKind::Min
                         | AggregateKind::Max
                         | AggregateKind::First

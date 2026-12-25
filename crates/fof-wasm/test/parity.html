@@ -1732,6 +1732,60 @@ async function run() {
   );
   wasm.unmount(reverseLimitId);
 
+  const rangeAggregateSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Jan", sales: 30 } },
+      { id: "c", fields: { month: "Feb", sales: 5 } },
+      { id: "d", fields: { month: "Feb", sales: 25 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "spread", scale: "linear" },
+    },
+    transforms: [{ type: "aggregate", group_by: ["month"], ops: [
+      { op: "range", field: "sales", as: "spread" },
+    ] }],
+  };
+  const rangeAggregateId = wasm.mount(
+    el6,
+    { spec: rangeAggregateSpec },
+    hooks6,
+    { style, margin },
+  );
+  const rangeAggregateSnap = wasm.scene_json(rangeAggregateId);
+  check(
+    "range aggregate snapshot",
+    rangeAggregateSnap.rows.map((row) => row.fields.spread).join(",") === "20,20",
+    rangeAggregateSnap.rows,
+  );
+  wasm.unmount(rangeAggregateId);
+  const rangeWindowSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: 20 } },
+      { id: "c", fields: { month: "Mar", sales: 40 } },
+      { id: "d", fields: { month: "Apr", sales: 25 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "spread", scale: "linear" },
+    },
+    transforms: [{ type: "window", field: "sales", size: 2, op: "range", as: "spread" }],
+  };
+  const rangeWindowId = wasm.mount(el6, { spec: rangeWindowSpec }, hooks6, { style, margin });
+  const rangeWindowSnap = wasm.scene_json(rangeWindowId);
+  check(
+    "range window snapshot",
+    rangeWindowSnap.rows.map((row) => row.fields.spread).join(",") === "0,10,20,15",
+    rangeWindowSnap.rows,
+  );
+  wasm.unmount(rangeWindowId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

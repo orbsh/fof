@@ -336,6 +336,25 @@ fn aggregate_rows(
                         variance
                     })
                 }
+                AggregateKind::Range => {
+                    let field = op.field.as_deref().unwrap_or("");
+                    let mut min = f64::INFINITY;
+                    let mut max = f64::NEG_INFINITY;
+                    let mut count = 0usize;
+                    for row in members {
+                        let value = datum_for(row, field, &op_path.clone().field("field"))?
+                            .as_number()
+                            .unwrap_or(0.0);
+                        if value < min {
+                            min = value;
+                        }
+                        if value > max {
+                            max = value;
+                        }
+                        count += 1;
+                    }
+                    Datum::Number(if count == 0 { 0.0 } else { max - min })
+                }
                 AggregateKind::Min | AggregateKind::Max => {
                     let field = op.field.as_deref().unwrap_or("");
                     let mut best: Option<Datum> = None;
@@ -606,6 +625,13 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                             }
                             AggregateKind::Min => min,
                             AggregateKind::Max => max,
+                            AggregateKind::Range => {
+                                if count == 0 {
+                                    0.0
+                                } else {
+                                    max - min
+                                }
+                            }
                         };
                         if !result.is_finite() {
                             return Err(render_error(
