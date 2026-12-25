@@ -23,7 +23,7 @@ orthogonal.
   `lag` (M55, ADR 0061), `rename` (M62, ADR 0068), `select` (M65, ADR 0071), `drop` (M67, ADR 0073), `clamp` (M69, ADR 0075), `dedupe` (M70, ADR 0076), `fill` (M73, ADR 0079), `drop_null` (M75, ADR 0081), `reverse` (M76, ADR 0082), `sample` (M79, ADR 0085), plus the
   layout-class `stack`, `dodge` and `smooth`. Further
   transforms would be a later grammar decision. Each transform's semantics is written down and
-  testable. Aggregate/window ops include `range` (M77, ADR 0083). Filter predicates include
+  testable. Aggregate/window ops include `range` (M77, ADR 0083) and `product` (M80, ADR 0086). Filter predicates include
   `is_null`/`not_null` (M78, ADR 0084).
 - **Facets and small multiples** are not in the grammar at first: several charts are composed in a
   layout (the way fluxen's radar example composes several charts).

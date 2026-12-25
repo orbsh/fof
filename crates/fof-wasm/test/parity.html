@@ -1864,6 +1864,58 @@ async function run() {
     badSample,
   );
 
+  const productAggregateSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", factor: 2 } },
+      { id: "b", fields: { month: "Jan", factor: 3 } },
+      { id: "c", fields: { month: "Feb", factor: 4 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "compound", scale: "linear" },
+    },
+    transforms: [{ type: "aggregate", group_by: ["month"], ops: [
+      { op: "product", field: "factor", as: "compound" },
+    ] }],
+  };
+  const productAggregateId = wasm.mount(
+    el6,
+    { spec: productAggregateSpec },
+    hooks6,
+    { style, margin },
+  );
+  const productAggregateSnap = wasm.scene_json(productAggregateId);
+  check(
+    "product aggregate snapshot",
+    productAggregateSnap.rows.map((row) => row.fields.compound).join(",") === "6,4",
+    productAggregateSnap.rows,
+  );
+  wasm.unmount(productAggregateId);
+  const productWindowSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", factor: 2 } },
+      { id: "b", fields: { month: "Feb", factor: 3 } },
+      { id: "c", fields: { month: "Mar", factor: 4 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "compound", scale: "linear" },
+    },
+    transforms: [{ type: "window", field: "factor", size: 2, op: "product", as: "compound" }],
+  };
+  const productWindowId = wasm.mount(el6, { spec: productWindowSpec }, hooks6, { style, margin });
+  const productWindowSnap = wasm.scene_json(productWindowId);
+  check(
+    "product window snapshot",
+    productWindowSnap.rows.map((row) => row.fields.compound).join(",") === "2,6,12",
+    productWindowSnap.rows,
+  );
+  wasm.unmount(productWindowId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

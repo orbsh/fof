@@ -49,6 +49,7 @@
 //! (ADR 0079). M74: accessible table CSV export (ADR 0080). M75: drop_null data transform
 //! (ADR 0081). M76: reverse data transform (ADR 0082). M77: range aggregate and window op
 //! (ADR 0083). M78: null filter predicates (ADR 0084). M79: sample data transform (ADR 0085).
+//! M80: product aggregate and window op (ADR 0086).
 
 #![cfg_attr(
     test,

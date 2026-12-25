@@ -338,6 +338,16 @@ fn aggregate_rows(
                         variance
                     })
                 }
+                AggregateKind::Product => {
+                    let field = op.field.as_deref().unwrap_or("");
+                    let mut product = 1.0;
+                    for row in members {
+                        product *= datum_for(row, field, &op_path.clone().field("field"))?
+                            .as_number()
+                            .unwrap_or(0.0);
+                    }
+                    Datum::Number(product)
+                }
                 AggregateKind::Range => {
                     let field = op.field.as_deref().unwrap_or("");
                     let mut min = f64::INFINITY;
@@ -563,6 +573,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                             continue;
                         }
                         let mut sum = 0.0;
+                        let mut product = 1.0;
                         let mut count = 0usize;
                         let mut values: Vec<f64> = Vec::with_capacity(window.len());
                         let mut min = f64::INFINITY;
@@ -580,6 +591,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                                 }
                             };
                             sum += value;
+                            product *= value;
                             count += 1;
                             values.push(value);
                             if value < min {
@@ -632,6 +644,13 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                                     0.0
                                 } else {
                                     max - min
+                                }
+                            }
+                            AggregateKind::Product => {
+                                if count == 0 {
+                                    1.0
+                                } else {
+                                    product
                                 }
                             }
                         };
