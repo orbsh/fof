@@ -140,5 +140,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M87 已落地：`in` 过滤谓词（`Predicate::In`，标量成员列表；parity 236 项）（ADR 0093）。
 - M88 已落地：`like` 过滤谓词（`Predicate::Like`，锚定 `*`/`?` 通配符匹配；parity 238 项）（ADR 0094）。
 - M89 已落地：`smooth` 显式 `group_by` 分区（可选分组字段与 series 组合；parity 240 项）（ADR 0095）。
+- M90 已落地：`between` 数值范围过滤谓词（`Predicate::Between`，含端点上下界；parity 242 项）（ADR 0096）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

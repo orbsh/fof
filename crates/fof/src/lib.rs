@@ -54,7 +54,7 @@
 //! M84: cumulative group_by partitions (ADR 0090). M85: accessible table Markdown export
 //! (ADR 0091). M86: diff/lag group_by partitions (ADR 0092). M87: in filter predicate
 //! (ADR 0093). M88: like wildcard filter predicate (ADR 0094). M89: smooth group_by partitions
-//! (ADR 0095).
+//! (ADR 0095). M90: between numeric range filter predicate (ADR 0096).
 
 #![cfg_attr(
     test,

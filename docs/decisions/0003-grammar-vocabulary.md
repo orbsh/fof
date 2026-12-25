@@ -24,7 +24,7 @@ orthogonal.
   layout-class `stack`, `dodge` and `smooth`. Further
   transforms would be a later grammar decision. Each transform's semantics is written down and
   testable. Aggregate/window ops include `range` (M77, ADR 0083) and `product` (M80, ADR 0086). Filter predicates include
-  `is_null`/`not_null` (M78, ADR 0084) `in` (M87, ADR 0093) and `like` (M88, ADR 0094). `window` accepts optional `group_by` partitions
+  `is_null`/`not_null` (M78, ADR 0084) `in` (M87, ADR 0093) and `like` (M88, ADR 0094) and `between` (M90, ADR 0096). `window` accepts optional `group_by` partitions
   (M83, ADR 0089); cumulative transforms do too (M84, ADR 0090); `diff`/`lag` accept
   optional `group_by` as well (M86, ADR 0092) and `smooth` does too (M89, ADR 0095).
 - **Facets and small multiples** are not in the grammar at first: several charts are composed in a

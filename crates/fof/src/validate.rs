@@ -94,6 +94,8 @@ pub enum Code {
     AggregateRequiresNumeric,
     EmptyPredicateClauses,
     EmptyPredicateValues,
+    BetweenRequiresNumeric,
+    InvalidBetweenRange,
     LiteralNotScalar,
     TransformAxisScale,
     UnknownRowId,
@@ -187,6 +189,8 @@ impl Code {
             Code::AggregateRequiresNumeric => "aggregate_requires_numeric",
             Code::EmptyPredicateClauses => "empty_predicate_clauses",
             Code::EmptyPredicateValues => "empty_predicate_values",
+            Code::BetweenRequiresNumeric => "between_requires_numeric",
+            Code::InvalidBetweenRange => "invalid_between_range",
             Code::LiteralNotScalar => "literal_not_scalar",
             Code::TransformAxisScale => "transform_axis_scale",
             Code::UnknownRowId => "unknown_row_id",
@@ -635,6 +639,25 @@ fn validate_predicate(ck: &mut Checker, schema: &Schema, predicate: &Predicate, 
         }
         Predicate::Like { field, .. } => {
             require_field(ck, schema, field, path.clone().field("field"));
+        }
+        Predicate::Between { field, low, high } => {
+            let field_path = path.clone().field("field");
+            if let Some(profile) = require_field(ck, schema, field, field_path.clone())
+                && !profile.numeric_all()
+            {
+                ck.error(
+                    field_path,
+                    Code::BetweenRequiresNumeric,
+                    format!("between requires numeric values in field {field:?}"),
+                );
+            }
+            if !low.is_finite() || !high.is_finite() || low > high {
+                ck.error(
+                    path.clone(),
+                    Code::InvalidBetweenRange,
+                    "between requires finite low <= high",
+                );
+            }
         }
         Predicate::IsNull { field } | Predicate::NotNull { field } => {
             if field.is_empty() {

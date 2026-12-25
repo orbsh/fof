@@ -2310,6 +2310,46 @@ async function run() {
     badSmoothGroup,
   );
 
+  const betweenSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 5, value: 1 } },
+      { id: "b", fields: { month: "Feb", sales: 10, value: 1 } },
+      { id: "c", fields: { month: "Mar", sales: 20, value: 1 } },
+      { id: "d", fields: { month: "Apr", sales: 30, value: 1 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "value", scale: "linear" },
+    },
+    transforms: [{
+      type: "filter",
+      predicate: { op: "between", field: "sales", low: 10, high: 20 },
+    }],
+  };
+  const betweenId = wasm.mount(el6, { spec: betweenSpec }, hooks6, { style, margin });
+  const betweenSnap = wasm.scene_json(betweenId);
+  check(
+    "between predicate snapshot",
+    betweenSnap.rows.map((row) => row.id).join(",") === "b,c",
+    betweenSnap.rows,
+  );
+  wasm.unmount(betweenId);
+  const badBetween = wasm.validate({
+    ...betweenSpec,
+    transforms: [{
+      type: "filter",
+      predicate: { op: "between", field: "sales", low: 20, high: 10 },
+    }],
+  });
+  check(
+    "between predicate validation range diagnostic",
+    badBetween.ok === false
+      && badBetween.diagnostics.some((item) => item.code === "invalid_between_range"),
+    badBetween,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

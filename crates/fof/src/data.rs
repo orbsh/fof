@@ -183,6 +183,10 @@ fn eval_predicate(predicate: &Predicate, row: &DataRow) -> bool {
             Some(Datum::Str(text)) => wildcard_match(pattern, text),
             _ => false,
         },
+        Predicate::Between { field, low, high } => row
+            .get(field)
+            .and_then(Datum::as_number)
+            .is_some_and(|number| number >= *low && number <= *high),
     }
 }
 

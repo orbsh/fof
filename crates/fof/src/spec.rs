@@ -370,6 +370,12 @@ pub enum Predicate {
         field: String,
         pattern: String,
     },
+    /// Match numeric fields within an inclusive `low..=high` range (ADR 0096).
+    Between {
+        field: String,
+        low: f64,
+        high: f64,
+    },
 }
 
 /// Comparison operators for `filter`.
