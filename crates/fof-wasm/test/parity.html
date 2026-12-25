@@ -887,6 +887,67 @@ async function run() {
   );
   wasm.unmount(spreadWindowId);
 
+  const distinctAggSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", region: "east", sales: 10 } },
+      { id: "b", fields: { month: "A", region: "east", sales: 10 } },
+      { id: "c", fields: { month: "A", region: "west", sales: 20 } },
+      { id: "d", fields: { month: "B", region: "west", sales: 5 } },
+      { id: "e", fields: { month: "B", region: "north", sales: 5 } },
+      { id: "f", fields: { month: "B", region: "south", sales: 6 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "regions", scale: "linear" },
+    },
+    transforms: [{
+      type: "aggregate",
+      group_by: ["month"],
+      ops: [{ op: "count_distinct", field: "region", as: "regions" }],
+    }],
+  };
+  const distinctAggId = wasm.mount(el6, { spec: distinctAggSpec }, hooks6, { style, margin });
+  const distinctAggSnap = wasm.scene_json(distinctAggId);
+  check(
+    "aggregate count_distinct snapshot",
+    distinctAggSnap.rows.length === 2
+      && distinctAggSnap.rows.map((row) => row.fields.regions).join(",") === "2,3",
+    distinctAggSnap.rows,
+  );
+  wasm.unmount(distinctAggId);
+
+  const distinctWindowSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", region: "east" } },
+      { id: "b", fields: { month: "B", region: "east" } },
+      { id: "c", fields: { month: "C", region: "west" } },
+      { id: "d", fields: { month: "D", region: "west" } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "distinct_regions", scale: "linear" },
+    },
+    transforms: [{
+      type: "window",
+      field: "region",
+      size: 2,
+      op: "count_distinct",
+      as: "distinct_regions",
+    }],
+  };
+  const distinctWindowId = wasm.mount(el6, { spec: distinctWindowSpec }, hooks6, { style, margin });
+  const distinctWindowSnap = wasm.scene_json(distinctWindowId);
+  check(
+    "window count_distinct snapshot",
+    distinctWindowSnap.rows.map((row) => row.fields.distinct_regions).join(",") === "1,1,2,1",
+    distinctWindowSnap.rows,
+  );
+  wasm.unmount(distinctWindowId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

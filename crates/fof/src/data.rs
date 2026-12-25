@@ -273,6 +273,16 @@ fn aggregate_rows(
                     values.sort_by(|left, right| left.total_cmp(right));
                     Datum::Number(median_sorted(&values))
                 }
+                AggregateKind::CountDistinct => {
+                    let field = op.field.as_deref().unwrap_or("");
+                    let mut seen: std::collections::BTreeSet<String> =
+                        std::collections::BTreeSet::new();
+                    for row in members {
+                        let datum = datum_for(row, field, &op_path.clone().field("field"))?;
+                        seen.insert(datum.label());
+                    }
+                    Datum::Number(seen.len() as f64)
+                }
                 AggregateKind::First | AggregateKind::Last => {
                     let field = op.field.as_deref().unwrap_or("");
                     let member = if matches!(op.op, AggregateKind::First) {
@@ -480,6 +490,21 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                             position.saturating_sub(*size as usize - 1)
                         };
                         let window = &indices[start..=position];
+                        if matches!(op, AggregateKind::CountDistinct) {
+                            let mut seen: std::collections::BTreeSet<String> =
+                                std::collections::BTreeSet::new();
+                            for &member in window {
+                                let datum = rows[member].get(field).ok_or_else(|| {
+                                    render_error(
+                                        base.clone().field("field"),
+                                        format!("window field {field:?} is missing"),
+                                    )
+                                })?;
+                                seen.insert(datum.label());
+                            }
+                            updates.push((row_index, seen.len() as f64));
+                            continue;
+                        }
                         let mut sum = 0.0;
                         let mut count = 0usize;
                         let mut values: Vec<f64> = Vec::with_capacity(window.len());
@@ -531,6 +556,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                                     variance
                                 }
                             }
+                            AggregateKind::CountDistinct => 0.0,
                             AggregateKind::Min => min,
                             AggregateKind::Max => max,
                         };

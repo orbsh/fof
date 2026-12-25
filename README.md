@@ -108,5 +108,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M55 landed: `lag` data transform (`Transform::Lag { field, offset, as }` per-series earlier-row value; validation codes; parity 167 checks) (ADR 0061).
 - M56 landed: `first`/`last` aggregate and window ops (`AggregateKind::First`/`Last`, any scalar in aggregate and numeric trailing window edges; parity 169 checks) (ADR 0062).
 - M57 landed: `variance`/`std_dev` aggregate and window ops (`AggregateKind::Variance`/`StdDev`, population denominator; parity 171 checks) (ADR 0063).
+- M58 landed: `count_distinct` aggregate and window op (`AggregateKind::CountDistinct`, distinct scalar labels; window accepts non-numeric only for this op; parity 173 checks) (ADR 0064).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

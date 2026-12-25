@@ -27,7 +27,8 @@ export, `0048` focus highlight painting, `0049` cumsum transform, `0050` wasm sc
 `0051` wasm PNG export, `0052` wasm validation export, `0053` normalize transform, `0054` diff
 transform, `0055` accessible table interaction state, `0056` static legend painting, `0057`
 limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median aggregate,
-`0061` lag transform, `0062` first/last aggregate ops, `0063` variance/std_dev ops.
+`0061` lag transform, `0062` first/last aggregate ops, `0063` variance/std_dev ops, `0064`
+count_distinct op.
 
 ## 0. The name
 
@@ -422,6 +423,8 @@ The core works on typed Rust values; serialization lives outside the core.
   and window semantics plus parity checks — ADR 0062.
 - **M57** — variance/std_dev aggregate and window ops: population denominator, numeric
   validation and parity checks — ADR 0063.
+- **M58** — count_distinct aggregate and window op: distinct scalar labels per group/window,
+  the only op allowing non-numeric window input — ADR 0064.
 
 ## 9. Open questions
 

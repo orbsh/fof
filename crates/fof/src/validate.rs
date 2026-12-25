@@ -654,7 +654,8 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         | AggregateKind::Mean
                         | AggregateKind::Median
                         | AggregateKind::Variance
-                        | AggregateKind::StdDev => true,
+                        | AggregateKind::StdDev
+                        | AggregateKind::CountDistinct => true,
                         AggregateKind::Min
                         | AggregateKind::Max
                         | AggregateKind::First
@@ -843,11 +844,12 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
             Transform::Window {
                 field,
                 size,
-                op: _,
+                op,
                 output,
             } => {
                 let input = require_field(ck, &schema, field, base.clone().field("field"));
-                if let Some(profile) = input
+                if !matches!(op, AggregateKind::CountDistinct)
+                    && let Some(profile) = input
                     && !profile.numeric_all()
                 {
                     ck.error(

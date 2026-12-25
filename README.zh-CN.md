@@ -108,5 +108,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M55 已落地：`lag` 数据变换（`Transform::Lag { field, offset, as }` 按系列取前第 offset 行值；校验错误码；parity 167 项）（ADR 0061）。
 - M56 已落地：`first`/`last` 聚合与窗口算子（`AggregateKind::First`/`Last`，aggregate 支持任意标量、window 取尾部窗口首尾值；parity 169 项）（ADR 0062）。
 - M57 已落地：`variance`/`std_dev` 聚合与窗口算子（`AggregateKind::Variance`/`StdDev`，总体方差分母；parity 171 项）（ADR 0063）。
+- M58 已落地：`count_distinct` 聚合与窗口算子（`AggregateKind::CountDistinct`，统计不同标量标签数；window 仅此算子允许非数值输入；parity 173 项）（ADR 0064）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。
