@@ -1136,6 +1136,37 @@ pub fn accessible_table(id: u32) -> Result<JsValue, JsValue> {
     }
 }
 
+/// Validate a spec object against the grammar without mounting it. Returns
+/// `{ ok: bool, diagnostics: [{ path, code, message }] }` in deterministic order; malformed
+/// spec values reject with a `spec: ...` error.
+#[wasm_bindgen]
+pub fn validate(spec: JsValue) -> Result<JsValue, JsValue> {
+    let parsed: Spec = from_js(&spec, "spec").map_err(err)?;
+    match fof::validate(&parsed) {
+        Ok(()) => Ok(json_to_js(&serde_json::json!({
+            "ok": true,
+            "diagnostics": [],
+        }))),
+        Err(errors) => {
+            let diagnostics: Vec<serde_json::Value> = errors
+                .into_vec()
+                .into_iter()
+                .map(|diagnostic| {
+                    serde_json::json!({
+                        "path": diagnostic.path.to_string(),
+                        "code": diagnostic.code.as_str(),
+                        "message": diagnostic.message,
+                    })
+                })
+                .collect();
+            Ok(json_to_js(&serde_json::json!({
+                "ok": false,
+                "diagnostics": diagnostics,
+            })))
+        }
+    }
+}
+
 /// JSON Schema of the `Spec` grammar as a JSON string (mirrors core `spec_schema()`).
 #[wasm_bindgen]
 pub fn spec_schema() -> Result<String, JsValue> {

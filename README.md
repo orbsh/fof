@@ -96,5 +96,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M43 landed: `cumsum` data transform (`Transform::Cumsum { field, as }` per-series running sum; validation codes; parity 138 checks) (ADR 0049).
 - M44 landed: wasm schema export (`spec_schema() -> string`, `state_schema() -> string` over core schemars; parity 140 checks) (ADR 0050).
 - M45 landed: wasm PNG export (`png(ctx, fontData) -> Uint8Array` over core `to_png`, caller-supplied font bytes; parity 143 checks) (ADR 0051).
+- M46 landed: wasm validation export (`validate(spec) -> { ok, diagnostics }` over core `validate`; parity 146 checks) (ADR 0052).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

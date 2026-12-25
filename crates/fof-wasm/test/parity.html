@@ -212,6 +212,40 @@ async function run() {
   let badPngContext = false;
   try { wasm.png(999999, decodeBase64(PNG_TEST_FONT_B64)); } catch (error) { badPngContext = String(error).includes("unknown context"); }
   check("png export unknown context rejects", badPngContext);
+  const validValidation = wasm.validate({
+    coordinate: "cartesian",
+    data: { rows: [{ id: "r1", fields: { month: "Jan", sales: 10 } }] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+  });
+  check(
+    "validate valid spec",
+    validValidation.ok === true && validValidation.diagnostics.length === 0,
+    validValidation,
+  );
+  const invalidValidation = wasm.validate({
+    coordinate: "cartesian",
+    data: { rows: [{ id: "", fields: { month: "A", sales: 10 } }] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "total", scale: "linear" },
+    },
+    transforms: [{ type: "cumsum", field: "month", as: "total" }],
+  });
+  check(
+    "validate invalid diagnostics",
+    invalidValidation.ok === false
+      && invalidValidation.diagnostics.some((d) => d.path === "transforms[0].field" && d.code === "cumsum_requires_numeric")
+      && invalidValidation.diagnostics.some((d) => d.path === "data.rows[0].id" && d.code === "empty_row_id"),
+    invalidValidation,
+  );
+  let badValidationShape = false;
+  try { wasm.validate({ mark: "pie" }); } catch (error) { badValidationShape = String(error).includes("spec:"); }
+  check("validate malformed spec rejects", badValidationShape);
 
   // Full update to aggregate (sort leaves Feb first, Jan second; 18 and 20).
   const aggregate = await (await fetch("/examples/aggregate.json")).json();

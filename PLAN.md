@@ -24,7 +24,7 @@ cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm 
 navigation, `0041` scene snapshot JSON, `0042` accessible table readout, `0043` bin transform,
 `0044` fold transform, `0045` window transform, `0046` legend click toggle, `0047` wasm SVG
 export, `0048` focus highlight painting, `0049` cumsum transform, `0050` wasm schema export,
-`0051` wasm PNG export.
+`0051` wasm PNG export, `0052` wasm validation export.
 
 ## 0. The name
 
@@ -394,6 +394,8 @@ The core works on typed Rust values; serialization lives outside the core.
   schemars, with parity checks — ADR 0050.
 - **M45** — wasm PNG export: `png(ctx, fontData)` returning PNG bytes over core `to_png`, with
   error and parity checks — ADR 0051.
+- **M46** — wasm validation export: `validate(spec)` returning `{ ok, diagnostics }` over core
+  `validate`, with parity checks — ADR 0052.
 
 ## 9. Open questions
 

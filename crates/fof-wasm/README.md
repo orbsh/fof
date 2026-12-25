@@ -31,6 +31,7 @@ legend_click(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { type, se
 key(ctx, key, extend) -> ()
 svg(ctx) -> string
 png(ctx, fontData) -> Uint8Array
+validate(spec) -> { ok, diagnostics }
 spec_schema() -> string
 state_schema() -> string
 scene_json(ctx) -> { width, height, scales, shapes, axes, polar_axes, marks, elements, controls, readout, rows, encoding, series_field, coordinate }
@@ -122,6 +123,9 @@ await promise; // true when finished, false when cancelled
 - Schema export: `spec_schema()` and `state_schema()` return the core `Spec` and `ReaderState`
   JSON Schema documents as strings, matching `fof::spec_schema()` / `fof::state_schema()` (M44,
   ADR 0050).
+- Validation export: `validate(spec)` runs core `validate` without mounting and returns
+  `{ ok, diagnostics: [{ path, code, message }] }`; malformed spec values reject with
+  `spec: ...` (M46, ADR 0052).
 - Accessible table: `accessible_table(ctx)` returns `{ columns, rows, row_ids, summary }` for the
   visible rows (id, series field, sorted remaining fields; plain labels; hidden series counted in
   the deterministic structural summary) (M36, ADR 0042).
