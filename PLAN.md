@@ -23,7 +23,7 @@ cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm 
 `0038` tooltip declaration/layout, `0039` axis and legend hit testing, `0040` keyboard
 navigation, `0041` scene snapshot JSON, `0042` accessible table readout, `0043` bin transform,
 `0044` fold transform, `0045` window transform, `0046` legend click toggle, `0047` wasm SVG
-export, `0048` focus highlight painting, `0049` cumsum transform.
+export, `0048` focus highlight painting, `0049` cumsum transform, `0050` wasm schema export.
 
 ## 0. The name
 
@@ -389,6 +389,8 @@ The core works on typed Rust values; serialization lives outside the core.
   selection > hover > focus precedence and parity checks — ADR 0048.
 - **M43** — cumsum data transform: per-series running sum into `as`, validation codes and parity
   checks — ADR 0049.
+- **M44** — wasm schema export: `spec_schema()` and `state_schema()` JSON strings over core
+  schemars, with parity checks — ADR 0050.
 
 ## 9. Open questions
 

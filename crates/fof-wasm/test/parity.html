@@ -172,6 +172,23 @@ async function run() {
   let badSvg = false;
   try { wasm.svg(999999); } catch (_) { badSvg = true; }
   check("svg export unknown context rejects", badSvg);
+  const specSchemaText = wasm.spec_schema();
+  const specSchema = JSON.parse(specSchemaText);
+  const stateSchemaText = wasm.state_schema();
+  const stateSchema = JSON.parse(stateSchemaText);
+  check(
+    "spec schema export",
+    specSchema.properties && specSchema.properties.transforms && specSchema.properties.encoding
+      && specSchemaText.includes("\"cumsum\"") && specSchemaText.includes("\"window\"")
+      && specSchemaText.includes("\"fold\"") && specSchemaText.includes("\"bin\""),
+    specSchemaText.slice(0, 120),
+  );
+  check(
+    "state schema export",
+    stateSchema.properties && stateSchema.properties.focus && stateSchema.properties.hidden_series
+      && stateSchema.properties.overrides && stateSchema.properties.selection,
+    Object.keys(stateSchema.properties || {}),
+  );
 
   // Full update to aggregate (sort leaves Feb first, Jan second; 18 and 20).
   const aggregate = await (await fetch("/examples/aggregate.json")).json();

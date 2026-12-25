@@ -1136,6 +1136,18 @@ pub fn accessible_table(id: u32) -> Result<JsValue, JsValue> {
     }
 }
 
+/// JSON Schema of the `Spec` grammar as a JSON string (mirrors core `spec_schema()`).
+#[wasm_bindgen]
+pub fn spec_schema() -> Result<String, JsValue> {
+    serde_json::to_string(&fof::spec_schema()).map_err(|error| err(format!("fof: {error}")))
+}
+
+/// JSON Schema of `ReaderState` as a JSON string (mirrors core `state_schema()`).
+#[wasm_bindgen]
+pub fn state_schema() -> Result<String, JsValue> {
+    serde_json::to_string(&fof::state_schema()).map_err(|error| err(format!("fof: {error}")))
+}
+
 /// Export the current scene as a self-contained SVG document using the stored style (font
 /// family token). Mirrors core `to_svg(scene, style)`; unknown context rejects.
 #[wasm_bindgen]

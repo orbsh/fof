@@ -94,5 +94,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M41 landed: wasm SVG export (`svg(ctx) -> string` over core `to_svg`, reflecting current state/style; escaping and parity 134 checks) (ADR 0047).
 - M42 landed: focus highlight painting (`Style.focus_color` optional token, `MarkGeometry.focused`, selection > hover > focus precedence; parity 136 checks) (ADR 0048).
 - M43 landed: `cumsum` data transform (`Transform::Cumsum { field, as }` per-series running sum; validation codes; parity 138 checks) (ADR 0049).
+- M44 landed: wasm schema export (`spec_schema() -> string`, `state_schema() -> string` over core schemars; parity 140 checks) (ADR 0050).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

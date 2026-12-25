@@ -30,6 +30,8 @@ legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, ser
 legend_click(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { type, series, hidden, hidden_series } | null
 key(ctx, key, extend) -> ()
 svg(ctx) -> string
+spec_schema() -> string
+state_schema() -> string
 scene_json(ctx) -> { width, height, scales, shapes, axes, polar_axes, marks, elements, controls, readout, rows, encoding, series_field, coordinate }
 accessible_table(ctx) -> { columns, rows, row_ids, summary }
 ```
@@ -114,6 +116,9 @@ await promise; // true when finished, false when cancelled
 - SVG export: `svg(ctx)` returns the current scene and style as a self-contained SVG document
   (same paint list as the canvas, including selection/hover/hidden-series state; escaping follows
   the core writer) (M41, ADR 0047).
+- Schema export: `spec_schema()` and `state_schema()` return the core `Spec` and `ReaderState`
+  JSON Schema documents as strings, matching `fof::spec_schema()` / `fof::state_schema()` (M44,
+  ADR 0050).
 - Accessible table: `accessible_table(ctx)` returns `{ columns, rows, row_ids, summary }` for the
   visible rows (id, series field, sorted remaining fields; plain labels; hidden series counted in
   the deterministic structural summary) (M36, ADR 0042).

@@ -94,5 +94,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M41 已落地：wasm SVG 导出（`svg(ctx) -> string`，基于核心 `to_svg`，反映当前状态与样式；转义与 parity 134 项）（ADR 0047）。
 - M42 已落地：焦点高亮绘制（可选 `Style.focus_color`、`MarkGeometry.focused`、selection > hover > focus 优先级；parity 136 项）（ADR 0048）。
 - M43 已落地：`cumsum` 数据变换（`Transform::Cumsum { field, as }` 按系列累计求和；校验错误码；parity 138 项）（ADR 0049）。
+- M44 已落地：wasm schema 导出（`spec_schema() -> string`、`state_schema() -> string`，基于核心 schemars；parity 140 项）（ADR 0050）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。
