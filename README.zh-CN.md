@@ -105,5 +105,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M52 已落地：`rank` 数据变换（`Transform::Rank { field, order, group_by, as }` 分组序数排名；校验错误码；parity 160 项）（ADR 0058）。
 - M53 已落地：缩放 PNG 导出（`Element::scaled`、`to_png_scaled`、`to_png_with_legend_scaled`、wasm `png_scaled`/`png_legend_scaled`；parity 163 项）（ADR 0059）。
 - M54 已落地：`median` 聚合/窗口算子（`AggregateKind::Median` 用于 `aggregate` 与 `window`；数值校验；parity 165 项）（ADR 0060）。
+- M55 已落地：`lag` 数据变换（`Transform::Lag { field, offset, as }` 按系列取前第 offset 行值；校验错误码；parity 167 项）（ADR 0061）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

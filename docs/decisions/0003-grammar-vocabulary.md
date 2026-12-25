@@ -20,8 +20,9 @@ orthogonal.
 - **Transforms** are a closed small set: `filter`, `sort`, `aggregate`, `bin` (M37, ADR 0043),
   `fold` (M38, ADR 0044), `window` (M39, ADR 0045), `cumsum` (M43, ADR 0049), `normalize`
   (M47, ADR 0053), `diff` (M48, ADR 0054), `limit` (M51, ADR 0057), `rank` (M52, ADR 0058),
-  plus the layout-class `stack`, `dodge` and `smooth`. Further transforms would be a later
-  grammar decision. Each transform's semantics is written down and testable.
+  `lag` (M55, ADR 0061), plus the layout-class `stack`, `dodge` and `smooth`. Further
+  transforms would be a later grammar decision. Each transform's semantics is written down and
+  testable.
 - **Facets and small multiples** are not in the grammar at first: several charts are composed in a
   layout (the way fluxen's radar example composes several charts).
 

@@ -223,6 +223,14 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Value from an earlier row within each series (ADR 0061).
+    Lag {
+        field: String,
+        offset: f64,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
 }
 
 /// A row predicate for `filter`.

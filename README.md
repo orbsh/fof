@@ -105,5 +105,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M52 landed: `rank` data transform (`Transform::Rank { field, order, group_by, as }` per-group ordinal ranks; validation codes; parity 160 checks) (ADR 0058).
 - M53 landed: scaled PNG export (`Element::scaled`, `to_png_scaled`, `to_png_with_legend_scaled`, wasm `png_scaled`/`png_legend_scaled`; parity 163 checks) (ADR 0059).
 - M54 landed: `median` aggregate/window op (`AggregateKind::Median` in `aggregate` and `window`; numeric validation; parity 165 checks) (ADR 0060).
+- M55 landed: `lag` data transform (`Transform::Lag { field, offset, as }` per-series earlier-row value; validation codes; parity 167 checks) (ADR 0061).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

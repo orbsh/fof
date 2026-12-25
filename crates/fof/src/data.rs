@@ -722,6 +722,66 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
+            Transform::Lag {
+                field,
+                offset,
+                output,
+            } => {
+                if !offset.is_finite() || *offset < 1.0 || offset.fract() != 0.0 {
+                    return Err(render_error(
+                        base.clone().field("offset"),
+                        "lag offset must be a positive integer",
+                    ));
+                }
+                let offset = *offset as usize;
+                let mut groups: Vec<(Option<String>, Vec<usize>)> = Vec::new();
+                for (index, row) in rows.iter().enumerate() {
+                    let key = match spec.series.as_ref() {
+                        Some(series) => {
+                            let datum =
+                                datum_for(row, &series.field, &base.clone().field("series"))?;
+                            Some(datum.label())
+                        }
+                        None => None,
+                    };
+                    if let Some((_, indices)) =
+                        groups.iter_mut().find(|(existing, _)| existing == &key)
+                    {
+                        indices.push(index);
+                    } else {
+                        groups.push((key, vec![index]));
+                    }
+                }
+                let mut updates: Vec<(usize, f64)> = Vec::new();
+                for (_, indices) in &groups {
+                    let mut values: Vec<f64> = Vec::with_capacity(indices.len());
+                    for &row_index in indices {
+                        let value = match rows[row_index].get(field) {
+                            Some(Datum::Number(value)) => *value,
+                            _ => {
+                                return Err(render_error(
+                                    base.clone().field("field"),
+                                    format!("lag requires numeric values in field {field:?}"),
+                                ));
+                            }
+                        };
+                        values.push(value);
+                    }
+                    for (position, &row_index) in indices.iter().enumerate() {
+                        let result = if position >= offset {
+                            values[position - offset]
+                        } else {
+                            0.0
+                        };
+                        updates.push((row_index, result));
+                    }
+                }
+                for (row_index, result) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(result));
+                }
+            }
             Transform::Limit { count } => {
                 if *count == 0 {
                     return Err(render_error(

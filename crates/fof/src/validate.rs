@@ -126,6 +126,10 @@ pub enum Code {
     EmptyRankOutput,
     DuplicateRankOutput,
     RankRequiresNumeric,
+    InvalidLagOffset,
+    EmptyLagOutput,
+    DuplicateLagOutput,
+    LagRequiresNumeric,
 }
 
 impl Code {
@@ -185,6 +189,10 @@ impl Code {
             Code::EmptyRankOutput => "empty_rank_output",
             Code::DuplicateRankOutput => "duplicate_rank_output",
             Code::RankRequiresNumeric => "rank_requires_numeric",
+            Code::InvalidLagOffset => "invalid_lag_offset",
+            Code::EmptyLagOutput => "empty_lag_output",
+            Code::DuplicateLagOutput => "duplicate_lag_output",
+            Code::LagRequiresNumeric => "lag_requires_numeric",
         }
     }
 }
@@ -962,6 +970,44 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         Code::InvalidLimitCount,
                         "limit count must be at least 1",
                     );
+                }
+            }
+            Transform::Lag {
+                field,
+                output,
+                offset,
+            } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::LagRequiresNumeric,
+                        format!("lag requires numeric values in field {field:?}"),
+                    );
+                }
+                if !offset.is_finite() || *offset < 1.0 || offset.fract() != 0.0 {
+                    ck.error(
+                        base.clone().field("offset"),
+                        Code::InvalidLagOffset,
+                        "lag offset must be a positive integer",
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyLagOutput,
+                        "lag output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateLagOutput,
+                        format!("lag output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
             Transform::Rank {

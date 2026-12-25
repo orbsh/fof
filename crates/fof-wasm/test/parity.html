@@ -723,6 +723,44 @@ async function run() {
   );
   wasm.unmount(medianWindowId);
 
+  const lagSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10, region: "east" } },
+      { id: "b", fields: { month: "B", sales: 20, region: "east" } },
+      { id: "c", fields: { month: "C", sales: 35, region: "east" } },
+      { id: "d", fields: { month: "D", sales: 100, region: "west" } },
+      { id: "e", fields: { month: "E", sales: 80, region: "west" } },
+    ] },
+    series: { field: "region" },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "previous", scale: "linear" },
+      color: { field: "region", scale: "band" },
+    },
+    transforms: [{ type: "lag", field: "sales", offset: 1, as: "previous" }],
+  };
+  const lagId = wasm.mount(el6, { spec: lagSpec }, hooks6, { style, margin });
+  const lagSnap = wasm.scene_json(lagId);
+  check(
+    "lag transform snapshot",
+    lagSnap.rows.length === 5
+      && lagSnap.rows.map((row) => row.fields.previous).join(",") === "0,10,20,0,100"
+      && lagSnap.rows.map((row) => row.fields.sales).join(",") === "10,20,35,100,80"
+      && lagSnap.marks.length === 5,
+    lagSnap.rows,
+  );
+  const lagTable = wasm.accessible_table(lagId);
+  check(
+    "lag transform accessible table",
+    lagTable.columns.join(",") === "id,region,month,previous,sales"
+      && lagTable.rows[0].join("|") === "a|east|A|0|10"
+      && lagTable.rows[4].join("|") === "e|west|E|100|80",
+    lagTable,
+  );
+  wasm.unmount(lagId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
