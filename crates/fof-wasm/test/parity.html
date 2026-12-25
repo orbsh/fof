@@ -2615,6 +2615,47 @@ async function run() {
     badTopN,
   );
 
+  const logSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 1 } },
+      { id: "b", fields: { month: "Feb", sales: 2 } },
+      { id: "c", fields: { month: "Mar", sales: 4 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "log", field: "sales", as: "sales" }],
+  };
+  const logId = wasm.mount(el6, { spec: logSpec }, hooks6, { style, margin });
+  const logSnap = wasm.scene_json(logId);
+  const logValues = logSnap.rows.map((row) => row.fields.sales);
+  const ln2 = Math.log(2);
+  check(
+    "log transform snapshot",
+    logValues.length === 3
+      && Math.abs(logValues[0]) < 1e-12
+      && Math.abs(logValues[1] - ln2) < 1e-12
+      && Math.abs(logValues[2] - 2 * ln2) < 1e-12,
+    logValues,
+  );
+  wasm.unmount(logId);
+  const badLog = wasm.validate({
+    ...logSpec,
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 0 } },
+      { id: "b", fields: { month: "Feb", sales: -1 } },
+    ] },
+  });
+  check(
+    "log transform validation positive diagnostic",
+    badLog.ok === false
+      && badLog.diagnostics.some((item) => item.code === "log_requires_positive"),
+    badLog,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

@@ -149,5 +149,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M96 已落地：`percent` 变换（按 `group_by` 计算组内占比百分比；parity 252 项）（ADR 0102）。
 - M97 已落地：HTML 可访问表导出（`to_html` / wasm `html`；parity 254 项）（ADR 0103）。
 - M98 已落地：`top_n` 变换（按分区和字段取前 N 行；parity 256 项）（ADR 0104）。
+- M99 已落地：`log` 变换（正数值字段的自然对数；parity 258 项）（ADR 0105）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

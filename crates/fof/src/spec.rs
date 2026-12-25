@@ -370,6 +370,13 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Natural logarithm of a positive numeric field (ADR 0105).
+    Log {
+        field: String,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
     /// Drop rows where any listed field is null or missing (ADR 0081).
     DropNull {
         fields: Vec<String>,

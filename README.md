@@ -149,5 +149,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M96 landed: `percent` transform (percentage share of group sum per `group_by`; parity 252 checks) (ADR 0102).
 - M97 landed: HTML accessible-table export (`to_html` / wasm `html`; parity 254 checks) (ADR 0103).
 - M98 landed: `top_n` transform (per-partition top rows by field/order; parity 256 checks) (ADR 0104).
+- M99 landed: `log` transform (natural logarithm of a positive numeric field; parity 258 checks) (ADR 0105).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

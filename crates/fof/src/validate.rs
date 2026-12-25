@@ -166,6 +166,9 @@ pub enum Code {
     PercentRequiresNumeric,
     EmptyPercentOutput,
     DuplicatePercentOutput,
+    LogRequiresPositive,
+    EmptyLogOutput,
+    DuplicateLogOutput,
     EmptyClampOutput,
     DuplicateClampOutput,
     EmptyDedupeFields,
@@ -276,6 +279,9 @@ impl Code {
             Code::PercentRequiresNumeric => "percent_requires_numeric",
             Code::EmptyPercentOutput => "empty_percent_output",
             Code::DuplicatePercentOutput => "duplicate_percent_output",
+            Code::LogRequiresPositive => "log_requires_positive",
+            Code::EmptyLogOutput => "empty_log_output",
+            Code::DuplicateLogOutput => "duplicate_log_output",
             Code::EmptyClampOutput => "empty_clamp_output",
             Code::DuplicateClampOutput => "duplicate_clamp_output",
             Code::EmptyDedupeFields => "empty_dedupe_fields",
@@ -1444,6 +1450,33 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         Code::InvalidTopNCount,
                         "top_n count must be at least 1",
                     );
+                }
+            }
+            Transform::Log { field, output } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.positive_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::LogRequiresPositive,
+                        format!("log requires positive numeric values in field {field:?}"),
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyLogOutput,
+                        "log output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateLogOutput,
+                        format!("log output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
             Transform::DropNull { fields } => {
