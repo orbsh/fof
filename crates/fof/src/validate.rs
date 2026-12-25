@@ -134,6 +134,8 @@ pub enum Code {
     DuplicateRenameTarget,
     EmptySelectFields,
     DuplicateSelectField,
+    EmptyDropFields,
+    DuplicateDropField,
 }
 
 impl Code {
@@ -201,6 +203,8 @@ impl Code {
             Code::DuplicateRenameTarget => "duplicate_rename_target",
             Code::EmptySelectFields => "empty_select_fields",
             Code::DuplicateSelectField => "duplicate_select_field",
+            Code::EmptyDropFields => "empty_drop_fields",
+            Code::DuplicateDropField => "duplicate_drop_field",
         }
     }
 }
@@ -991,6 +995,30 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         Code::InvalidLimitCount,
                         "limit count must be at least 1",
                     );
+                }
+            }
+            Transform::Drop { fields } => {
+                if fields.is_empty() {
+                    ck.error(
+                        base.clone().field("fields"),
+                        Code::EmptyDropFields,
+                        "drop fields are empty",
+                    );
+                    continue;
+                }
+                let mut seen = std::collections::BTreeSet::new();
+                for (index, field) in fields.iter().enumerate() {
+                    let path = base.clone().field("fields").index(index);
+                    if !seen.insert(field.clone()) {
+                        ck.error(
+                            path,
+                            Code::DuplicateDropField,
+                            format!("duplicate dropped field {field:?}"),
+                        );
+                        continue;
+                    }
+                    require_field(ck, &schema, field, path);
+                    schema.remove(field);
                 }
             }
             Transform::Select { fields } => {

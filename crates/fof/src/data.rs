@@ -973,6 +973,33 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                     row.fields = kept;
                 }
             }
+            Transform::Drop { fields } => {
+                if fields.is_empty() {
+                    return Err(render_error(
+                        base.clone().field("fields"),
+                        "drop fields are empty",
+                    ));
+                }
+                let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+                for field in fields {
+                    if !seen.insert(field.as_str()) {
+                        return Err(render_error(
+                            base.clone().field("fields"),
+                            format!("duplicate dropped field {field:?}"),
+                        ));
+                    }
+                }
+                for row in &mut rows {
+                    for field in fields {
+                        if row.fields.remove(field).is_none() {
+                            return Err(render_error(
+                                base.clone().field("fields"),
+                                format!("dropped field {field:?} is missing"),
+                            ));
+                        }
+                    }
+                }
+            }
             Transform::Limit { count } => {
                 if *count == 0 {
                     return Err(render_error(

@@ -243,6 +243,10 @@ pub enum Transform {
     Select {
         fields: Vec<String>,
     },
+    /// Remove the listed fields from every row, preserving the remaining fields (ADR 0073).
+    Drop {
+        fields: Vec<String>,
+    },
 }
 
 /// A row predicate for `filter`.

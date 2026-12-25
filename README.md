@@ -117,5 +117,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M64 landed: `mode` aggregate and window op (`AggregateKind::Mode`, most frequent datum/value with earliest tie-breaking; parity 188 checks) (ADR 0070).
 - M65 landed: `select` data transform (`Transform::Select { fields }`, schema projection, validation codes; parity 190 checks) (ADR 0071).
 - M66 landed: wasm effective state export (`state_json(ctx)` returns current `ReaderState` JSON with defaults omitted; parity 193 checks) (ADR 0072).
+- M67 landed: `drop` data transform (`Transform::Drop { fields }`, field removal, schema pruning, validation codes; parity 195 checks) (ADR 0073).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

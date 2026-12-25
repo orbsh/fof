@@ -42,7 +42,8 @@
 //! exports (ADR 0065). M60: continuous-scale pixel/value mapping and wasm exports (ADR 0066).
 //! M61: discrete-scale category mapping and wasm exports (ADR 0067). M62: rename data transform
 //! (ADR 0068). M63: window alignment (ADR 0069). M64: mode aggregate and window op (ADR 0070).
-//! M65: select data transform (ADR 0071). M66: wasm effective state export (ADR 0072).
+//! M65: select data transform (ADR 0071). M66: wasm effective state export (ADR 0072). M67:
+//! drop data transform (ADR 0073).
 
 #![cfg_attr(
     test,

@@ -1336,6 +1336,39 @@ async function run() {
   );
   wasm.unmount(stateId);
 
+  const dropSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10, note: "drop", extra: 1 } },
+      { id: "b", fields: { month: "Feb", sales: 20, note: "drop", extra: 2 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "drop", fields: ["note", "extra"] }],
+  };
+  const dropId = wasm.mount(el6, { spec: dropSpec }, hooks6, { style, margin });
+  const dropSnap = wasm.scene_json(dropId);
+  check(
+    "drop transform snapshot",
+    dropSnap.rows.length === 2
+      && dropSnap.rows.every((row) => !("note" in row.fields) && !("extra" in row.fields))
+      && dropSnap.rows.map((row) => row.fields.sales).join(",") === "10,20"
+      && dropSnap.rows.map((row) => row.id).join(",") === "a,b",
+    dropSnap.rows,
+  );
+  const dropTable = wasm.accessible_table(dropId);
+  check(
+    "drop transform accessible table",
+    dropTable.columns.join(",") === "id,month,sales"
+      && dropTable.rows[0].join("|") === "a|Jan|10"
+      && dropTable.rows[1].join("|") === "b|Feb|20",
+    dropTable,
+  );
+  wasm.unmount(dropId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
