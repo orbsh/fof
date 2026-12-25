@@ -30,7 +30,9 @@ fluxen vocabulary into the core.
   y-brush interaction and a presentation mark/stack menu, and routes events to `fof/select`.
   `examples/walkthrough_fof.py` is the streaming walkthrough: a 15-day line grown by
   `row_delta.append` updates, a `top_n` bar chart and an `aggregate` + `percent` theta donut,
-  all three mounted through the same Addon module and reporting to `fof/select`.
+  all three mounted through the same Addon module and reporting to `fof/select`. Fluxen's main
+  `examples/walkthrough.py` also draws its trend line and three polar radars with FoF, building
+  the specs from the data lists in `examples/yaml/00.radar.yaml`.
 - **Deployment pin.** Fluxen's `Dockerfile` pins `FOF_COMMIT` to `6603244b50b558f6494f0981ed6a5ca1a5ae0a4c`
   (FoF M98) with tarball sha256 `16ceafae2e1d13b6ef5305a610e7d649235b334f7d27e65ebdaced5f5ad19919`;
   the deployed `crates/ui_leptos/assets/fof/` copy carries the current wasm/glue/adaptor.
