@@ -129,6 +129,346 @@ impl LogScale {
     }
 }
 
+/// A time axis scale over UTC milliseconds. Values may be given as ISO-8601 strings or as
+/// numeric Unix epoch milliseconds; labels are UTC.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimeScale {
+    pub min: f64,
+    pub max: f64,
+    pub start: f64,
+    pub end: f64,
+}
+
+const DAY_MS: f64 = 86_400_000.0;
+const HOUR_MS: f64 = 3_600_000.0;
+const MINUTE_MS: f64 = 60_000.0;
+
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (month as i64 + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (if month <= 2 { y + 1 } else { y }, month, day)
+}
+
+fn is_leap_year(year: i64) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+fn days_in_month(year: i64, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+/// Parse an ISO-8601 date (`YYYY-MM-DD`) or datetime (`YYYY-MM-DD[T ]HH:MM[:SS[.fff]][Z|±HH:MM]`)
+/// into UTC milliseconds since the Unix epoch. Missing timezone means UTC.
+pub fn parse_time_str(text: &str) -> Option<f64> {
+    if !text.is_ascii() {
+        return None;
+    }
+    let (date_part, rest) = match text.find(['T', ' ']) {
+        Some(index) => (&text[..index], Some(&text[index + 1..])),
+        None => (text, None),
+    };
+    if date_part.len() != 10 {
+        return None;
+    }
+    let bytes = date_part.as_bytes();
+    if bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    let year: i64 = date_part[0..4].parse().ok()?;
+    let month: u32 = date_part[5..7].parse().ok()?;
+    let day: u32 = date_part[8..10].parse().ok()?;
+    if !(1..=12).contains(&month) || day == 0 || day > days_in_month(year, month) {
+        return None;
+    }
+    let mut hour: u32 = 0;
+    let mut minute: u32 = 0;
+    let mut second: u32 = 0;
+    let mut millis: u32 = 0;
+    let mut offset_minutes: i64 = 0;
+    if let Some(time_part) = rest {
+        let (clock, zone) = split_zone(time_part)?;
+        let clock_bytes = clock.as_bytes();
+        if clock_bytes.len() < 5 || clock_bytes[2] != b':' {
+            return None;
+        }
+        hour = clock[0..2].parse().ok()?;
+        minute = clock[3..5].parse().ok()?;
+        let mut rest_clock = &clock[5..];
+        if let Some(after_colon) = rest_clock.strip_prefix(':') {
+            if after_colon.len() < 2 {
+                return None;
+            }
+            second = after_colon[0..2].parse().ok()?;
+            rest_clock = &after_colon[2..];
+        } else if rest_clock.is_empty() {
+            rest_clock = "";
+        } else {
+            return None;
+        }
+        if let Some(fraction) = rest_clock.strip_prefix('.') {
+            if fraction.is_empty() || !fraction.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let mut padded = fraction.to_string();
+            if padded.len() > 3 {
+                padded.truncate(3);
+            }
+            while padded.len() < 3 {
+                padded.push('0');
+            }
+            millis = padded.parse().ok()?;
+        } else if !rest_clock.is_empty() {
+            return None;
+        }
+        if hour > 23 || minute > 59 || second > 59 {
+            return None;
+        }
+        offset_minutes = parse_zone(zone)?;
+    }
+    let days = days_from_civil(year, month, day);
+    let ms = days as f64 * DAY_MS
+        + hour as f64 * HOUR_MS
+        + minute as f64 * MINUTE_MS
+        + second as f64 * 1000.0
+        + millis as f64
+        - offset_minutes as f64 * MINUTE_MS;
+    Some(ms)
+}
+
+fn split_zone(time: &str) -> Option<(&str, &str)> {
+    if let Some(clock) = time.strip_suffix('Z') {
+        return Some((clock, "Z"));
+    }
+    if let Some(index) = time.rfind(['+', '-']) {
+        return Some((&time[..index], &time[index..]));
+    }
+    Some((time, ""))
+}
+
+fn parse_zone(zone: &str) -> Option<i64> {
+    if zone.is_empty() || zone == "Z" || zone == "z" {
+        return Some(0);
+    }
+    let sign = match zone.as_bytes().first()? {
+        b'+' => 1,
+        b'-' => -1,
+        _ => return None,
+    };
+    let rest = &zone[1..];
+    let (hours, minutes) = match rest.find(':') {
+        Some(index) => (&rest[..index], &rest[index + 1..]),
+        None if rest.len() == 4 => (&rest[..2], &rest[2..]),
+        None => return None,
+    };
+    if hours.len() != 2 || minutes.len() != 2 {
+        return None;
+    }
+    let h: i64 = hours.parse().ok()?;
+    let m: i64 = minutes.parse().ok()?;
+    if h > 23 || m > 59 {
+        return None;
+    }
+    Some(sign * (h * 60 + m))
+}
+
+/// Interpret a datum as UTC milliseconds for a time scale.
+pub fn time_ms(datum: &Datum) -> Option<f64> {
+    match datum {
+        Datum::Number(n) if n.is_finite() => Some(*n),
+        Datum::Str(s) => parse_time_str(s),
+        _ => None,
+    }
+}
+
+fn time_parts(ms: f64) -> (i64, u32, u32, u32, u32) {
+    let total = ms.floor() as i64;
+    let days = total.div_euclid(86_400_000);
+    let rem = total.rem_euclid(86_400_000);
+    let (year, month, day) = civil_from_days(days);
+    let hour = (rem / 3_600_000) as u32;
+    let minute = (rem % 3_600_000 / 60_000) as u32;
+    (year, month, day, hour, minute)
+}
+
+fn time_label(ms: f64, granularity: TimeGranularity) -> String {
+    let (year, month, day, hour, minute) = time_parts(ms);
+    match granularity {
+        TimeGranularity::Year => format!("{year:04}"),
+        TimeGranularity::Month => format!("{year:04}-{month:02}"),
+        TimeGranularity::Day => format!("{year:04}-{month:02}-{day:02}"),
+        TimeGranularity::Hour => format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}"),
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum TimeGranularity {
+    Year,
+    Month,
+    Day,
+    Hour,
+}
+
+impl TimeScale {
+    /// Build a time scale. A zero-width domain expands by ±1 day.
+    pub fn new(mut min: f64, mut max: f64, start: f64, end: f64) -> Self {
+        if min > max {
+            std::mem::swap(&mut min, &mut max);
+        }
+        if min == max {
+            min -= DAY_MS;
+            max += DAY_MS;
+        }
+        Self {
+            min,
+            max,
+            start,
+            end,
+        }
+    }
+
+    /// Map epoch milliseconds to the range.
+    pub fn map(&self, value: f64) -> f64 {
+        let t = (value - self.min) / (self.max - self.min);
+        self.start + t * (self.end - self.start)
+    }
+
+    /// Calendar ticks inside the domain: hour/day/month/year steps chosen by span, ~5 target.
+    pub fn ticks(&self) -> Vec<(f64, String)> {
+        let low = self.min;
+        let high = self.max;
+        let span = high - low;
+        let mut ticks: Vec<(f64, String)> = Vec::new();
+        if span <= 2.0 * DAY_MS {
+            let steps = [
+                15.0 * MINUTE_MS,
+                30.0 * MINUTE_MS,
+                HOUR_MS,
+                2.0 * HOUR_MS,
+                3.0 * HOUR_MS,
+                6.0 * HOUR_MS,
+                12.0 * HOUR_MS,
+            ];
+            let step = steps
+                .iter()
+                .copied()
+                .find(|step| span / step <= 8.0)
+                .unwrap_or(12.0 * HOUR_MS);
+            let first = (low / step).ceil() as i64;
+            let last = (high / step).floor() as i64;
+            for index in first..=last {
+                let value = index as f64 * step;
+                if value >= low && value <= high {
+                    ticks.push((value, time_label(value, TimeGranularity::Hour)));
+                }
+            }
+        } else if span <= 90.0 * DAY_MS {
+            let steps = [
+                1.0 * DAY_MS,
+                2.0 * DAY_MS,
+                7.0 * DAY_MS,
+                14.0 * DAY_MS,
+                28.0 * DAY_MS,
+            ];
+            let step = steps
+                .iter()
+                .copied()
+                .find(|step| span / step <= 8.0)
+                .unwrap_or(28.0 * DAY_MS);
+            let first = (low / step).ceil() as i64;
+            let last = (high / step).floor() as i64;
+            for index in first..=last {
+                let value = index as f64 * step;
+                if value >= low && value <= high {
+                    ticks.push((value, time_label(value, TimeGranularity::Day)));
+                }
+            }
+        } else if span <= 3.0 * 365.0 * DAY_MS {
+            let month_step: u32 = if span <= 400.0 * DAY_MS {
+                1
+            } else if span <= 800.0 * DAY_MS {
+                3
+            } else {
+                6
+            };
+            let start_day = (low / DAY_MS).floor() as i64;
+            let (mut year, mut month, _) = civil_from_days(start_day);
+            let mut cursor = days_from_civil(year, month, 1) as f64 * DAY_MS;
+            while cursor < low {
+                month += 1;
+                if month > 12 {
+                    month = 1;
+                    year += 1;
+                }
+                cursor = days_from_civil(year, month, 1) as f64 * DAY_MS;
+            }
+            loop {
+                if cursor > high {
+                    break;
+                }
+                if ((month as i64 - 1) / month_step as i64) * month_step as i64 + 1 == month as i64
+                {
+                    ticks.push((cursor, time_label(cursor, TimeGranularity::Month)));
+                }
+                month += month_step;
+                while month > 12 {
+                    month -= 12;
+                    year += 1;
+                }
+                cursor = days_from_civil(year, month, 1) as f64 * DAY_MS;
+            }
+        } else {
+            let years_span = span / (365.25 * DAY_MS);
+            let step = [1_i64, 2, 5, 10, 20, 50, 100]
+                .iter()
+                .copied()
+                .find(|step| years_span / (*step as f64) <= 8.0)
+                .unwrap_or(100);
+            let start_day = (low / DAY_MS).floor() as i64;
+            let (mut year, _, _) = civil_from_days(start_day);
+            let mut cursor = days_from_civil(year, 1, 1) as f64 * DAY_MS;
+            while cursor < low || year.rem_euclid(step) != 0 {
+                year += 1;
+                cursor = days_from_civil(year, 1, 1) as f64 * DAY_MS;
+            }
+            while cursor <= high {
+                ticks.push((cursor, time_label(cursor, TimeGranularity::Year)));
+                year += step;
+                cursor = days_from_civil(year, 1, 1) as f64 * DAY_MS;
+            }
+        }
+        if ticks.is_empty() {
+            ticks.push((low, time_label(low, TimeGranularity::Day)));
+            if high != low {
+                ticks.push((high, time_label(high, TimeGranularity::Day)));
+            }
+        }
+        ticks
+    }
+}
+
 fn nice_step(span: f64, target: usize) -> f64 {
     let raw = span / target as f64;
     if !raw.is_finite() || raw <= 0.0 {

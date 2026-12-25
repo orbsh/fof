@@ -99,6 +99,7 @@ pub enum Code {
     ConflictingDeltaRow,
     BrushRequiresLinear,
     ScaleRequiresPositive,
+    ScaleRequiresTime,
 }
 
 impl Code {
@@ -131,6 +132,7 @@ impl Code {
             Code::ConflictingDeltaRow => "conflicting_delta_row",
             Code::BrushRequiresLinear => "brush_requires_linear",
             Code::ScaleRequiresPositive => "scale_requires_positive",
+            Code::ScaleRequiresTime => "scale_requires_time",
         }
     }
 }
@@ -218,6 +220,7 @@ struct Profile {
     nulls: usize,
     non_numeric: usize,
     non_positive: usize,
+    invalid_time: usize,
     total: usize,
 }
 
@@ -234,12 +237,17 @@ impl Profile {
         self.non_numeric == 0 && self.non_positive == 0
     }
 
+    fn time_all(&self) -> bool {
+        self.invalid_time == 0 && self.nulls == 0
+    }
+
     fn numeric(total: usize) -> Self {
         Self {
             present: total,
             nulls: 0,
             non_numeric: 0,
             non_positive: 0,
+            invalid_time: 0,
             total,
         }
     }
@@ -250,6 +258,7 @@ impl Profile {
             nulls: 0,
             non_numeric: total,
             non_positive: 0,
+            invalid_time: total,
             total,
         }
     }
@@ -341,12 +350,22 @@ fn validate_rows(data: &Data, ck: &mut Checker) -> Schema {
                 nulls: 0,
                 non_numeric: 0,
                 non_positive: 0,
+                invalid_time: 0,
                 total,
             });
             profile.present += 1;
             match value {
                 Value::Null => profile.nulls += 1,
-                Value::Str(_) | Value::Bool(_) => profile.non_numeric += 1,
+                Value::Str(s) => {
+                    profile.non_numeric += 1;
+                    if crate::scale::parse_time_str(s).is_none() {
+                        profile.invalid_time += 1;
+                    }
+                }
+                Value::Bool(_) => {
+                    profile.non_numeric += 1;
+                    profile.invalid_time += 1;
+                }
                 Value::Int(i) => {
                     if *i <= 0 {
                         profile.non_positive += 1;
@@ -358,11 +377,17 @@ fn validate_rows(data: &Data, ck: &mut Checker) -> Schema {
                     }
                 }
                 Value::Float(f) => {
-                    if *f <= 0.0 {
+                    if !f.is_finite() || *f <= 0.0 {
                         profile.non_positive += 1;
                     }
+                    if !f.is_finite() {
+                        profile.invalid_time += 1;
+                    }
                 }
-                Value::Bytes(_) | Value::List(_) | Value::Map(_) => profile.non_numeric += 1,
+                Value::Bytes(_) | Value::List(_) | Value::Map(_) => {
+                    profile.non_numeric += 1;
+                    profile.invalid_time += 1;
+                }
             }
         }
     }
@@ -619,6 +644,7 @@ fn scale_name(scale: ScaleType) -> &'static str {
     match scale {
         ScaleType::Linear => "linear",
         ScaleType::Log => "log",
+        ScaleType::Time => "time",
         ScaleType::Band => "band",
         ScaleType::Point => "point",
     }
@@ -669,6 +695,16 @@ fn validate_channel(ck: &mut Checker, name: &str, channel: &Channel, schema: &Sc
             Code::ScaleRequiresPositive,
             format!(
                 "log scale on channel {name} requires positive values in field {:?}",
+                channel.field
+            ),
+        );
+    }
+    if channel.scale == ScaleType::Time && !profile.time_all() {
+        ck.error(
+            base.clone().field("field"),
+            Code::ScaleRequiresTime,
+            format!(
+                "time scale on channel {name} requires ISO-8601 date strings or numeric epoch milliseconds in field {:?}",
                 channel.field
             ),
         );

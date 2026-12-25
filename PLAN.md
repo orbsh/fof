@@ -11,7 +11,7 @@ deltas, reader state and canonical build, `0010` hit testing, interaction events
 interaction state, `0011` wasm carrier, canvas 2D backend and fluxen Addon module, `0012` carriers,
 non-cartesian coordinates, layout polish and small multiples, `0013` log scales, continuous
 colour, shape channel and per-series mark overrides, `0014` cartesian grid, polar axes and theta
-donut hole, `0015` rect/rule/text marks and the text channel.
+donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales.
 
 ## 0. The name
 
@@ -249,6 +249,12 @@ The core works on typed Rust values; serialization lives outside the core.
   `Geometry::Text`, shared dispatch/overrides/dodge rules — ADR 0015. Still open: time scales,
   explicit sequential palette token, polar label collision handling, acc direct text bridge,
   cross-chart linkage, animation.
+- **M10** — time scales: ISO-8601/epoch-millisecond UTC time axis with calendar ticks.
+  Done (2026-12-24): `ScaleType::Time` on x/y (point/line/rule support, linear geometry rules
+  kept), `parse_time_str`/`time_ms` utilities, deterministic UTC tick rules (hour/day/month/year),
+  `scale_requires_time` validation, continuous ms readout — ADR 0016. Still open: explicit
+  sequential palette token, polar label collision handling, acc direct text bridge, cross-chart
+  linkage, animation.
 
 ## 9. Open questions
 

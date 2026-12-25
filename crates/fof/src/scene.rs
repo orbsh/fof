@@ -7,7 +7,7 @@
 //! SVG (and later PNG/canvas) backends consume.
 
 use crate::data::{DataRow, Datum, evaluate};
-use crate::scale::{BandScale, LinearScale, LogScale, PointScale};
+use crate::scale::{BandScale, LinearScale, LogScale, PointScale, TimeScale, time_ms};
 use crate::spec::{
     Channel, Coordinate, Data, Encoding, Interaction, LayoutAxis, Mark, ScaleType, Spec, StackMode,
     Transform,
@@ -395,6 +395,7 @@ struct Plot {
 enum BuiltScale {
     Linear(LinearScale),
     Log(LogScale),
+    Time(TimeScale),
     Band(BandScale),
     Point(PointScale),
 }
@@ -404,6 +405,7 @@ impl BuiltScale {
         match self {
             BuiltScale::Linear(_) => ScaleType::Linear,
             BuiltScale::Log(_) => ScaleType::Log,
+            BuiltScale::Time(_) => ScaleType::Time,
             BuiltScale::Band(_) => ScaleType::Band,
             BuiltScale::Point(_) => ScaleType::Point,
         }
@@ -419,6 +421,10 @@ impl BuiltScale {
                 min: scale.min,
                 max: scale.max,
             },
+            BuiltScale::Time(scale) => Domain::Continuous {
+                min: scale.min,
+                max: scale.max,
+            },
             BuiltScale::Band(scale) => Domain::Discrete(scale.labels.clone()),
             BuiltScale::Point(scale) => Domain::Discrete(scale.labels.clone()),
         }
@@ -428,6 +434,7 @@ impl BuiltScale {
         match self {
             BuiltScale::Linear(scale) => (scale.start, scale.end),
             BuiltScale::Log(scale) => (scale.start, scale.end),
+            BuiltScale::Time(scale) => (scale.start, scale.end),
             BuiltScale::Band(scale) => (scale.start, scale.end),
             BuiltScale::Point(scale) => (scale.start, scale.end),
         }
@@ -452,6 +459,15 @@ impl BuiltScale {
                 })
                 .collect(),
             BuiltScale::Log(scale) => scale
+                .ticks()
+                .into_iter()
+                .map(|(value, label)| TickInfo {
+                    value: Some(value),
+                    label,
+                    position: scale.map(value),
+                })
+                .collect(),
+            BuiltScale::Time(scale) => scale
                 .ticks()
                 .into_iter()
                 .map(|(value, label)| TickInfo {
@@ -498,17 +514,25 @@ impl BuiltScale {
                         format!("linear scale requires numeric values in field {field:?}"),
                     )
                 }),
-            BuiltScale::Log(scale) => {
-                datum
-                    .as_number()
-                    .map(|value| scale.map(value))
-                    .ok_or_else(|| {
-                        render_error(
-                            path.clone(),
-                            format!("log scale requires numeric values in field {field:?}"),
-                        )
-                    })
-            }
+            BuiltScale::Log(scale) => datum
+                .as_number()
+                .map(|value| scale.map(value))
+                .ok_or_else(|| {
+                    render_error(
+                        path.clone(),
+                        format!("log scale requires numeric values in field {field:?}"),
+                    )
+                }),
+            BuiltScale::Time(scale) => time_ms(datum)
+                .map(|value| scale.map(value))
+                .ok_or_else(|| {
+                    render_error(
+                        path.clone(),
+                        format!(
+                            "time scale requires ISO-8601 date strings or numeric epoch milliseconds in field {field:?}"
+                        ),
+                    )
+                }),
             BuiltScale::Band(scale) => scale.center(datum).ok_or_else(|| {
                 render_error(
                     path.clone(),
@@ -625,6 +649,30 @@ fn build_scale(
                 max = 1.0;
             }
             Ok(BuiltScale::Log(LogScale::new(min, max, range.0, range.1)))
+        }
+        ScaleType::Time => {
+            let mut min = f64::INFINITY;
+            let mut max = f64::NEG_INFINITY;
+            let mut seen = false;
+            for row in rows {
+                let datum = field_required(row, field, &path)?;
+                let Some(value) = time_ms(datum) else {
+                    return Err(render_error(
+                        path.clone(),
+                        format!(
+                            "time scale requires ISO-8601 date strings or numeric epoch milliseconds in field {field:?}"
+                        ),
+                    ));
+                };
+                seen = true;
+                min = min.min(value);
+                max = max.max(value);
+            }
+            if !seen {
+                min = 0.0;
+                max = 0.0;
+            }
+            Ok(BuiltScale::Time(TimeScale::new(min, max, range.0, range.1)))
         }
         ScaleType::Band => {
             let domain = unique_datums(rows.iter().filter_map(|row| row.get(field)));
@@ -1010,7 +1058,7 @@ fn dodge_offset(scale: &BuiltScale, slot: usize, count: usize) -> f64 {
     let span = match scale {
         BuiltScale::Band(band) => band.bandwidth(),
         BuiltScale::Point(point) => point.step(),
-        BuiltScale::Linear(_) | BuiltScale::Log(_) => return 0.0,
+        BuiltScale::Linear(_) | BuiltScale::Log(_) | BuiltScale::Time(_) => return 0.0,
     };
     ((slot as f64 + 0.5) / count as f64 - 0.5) * span
 }
@@ -1855,8 +1903,10 @@ fn render_rule(
     let overrides = ctx.overrides;
     let selection = ctx.selection;
     let hover = ctx.hover;
-    let horizontal = matches!(y_scale, BuiltScale::Linear(_) | BuiltScale::Log(_))
-        && matches!(x_scale, BuiltScale::Band(_) | BuiltScale::Point(_));
+    let horizontal = matches!(
+        y_scale,
+        BuiltScale::Linear(_) | BuiltScale::Log(_) | BuiltScale::Time(_)
+    ) && matches!(x_scale, BuiltScale::Band(_) | BuiltScale::Point(_));
     let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
     let fill_ctx = FillCtx {
         color_scale: ctx.color_scale,
@@ -2704,10 +2754,13 @@ fn check_mark_compat(mark: Mark, spec: &Spec, path: Path) -> Result<(), SceneErr
             Ok(())
         }
         Mark::Line => {
-            if !matches!(spec.encoding.y.scale, ScaleType::Linear | ScaleType::Log) {
+            if !matches!(
+                spec.encoding.y.scale,
+                ScaleType::Linear | ScaleType::Log | ScaleType::Time
+            ) {
                 return Err(render_error(
                     encoding_path("y").field("scale"),
-                    "line requires a linear or log y scale",
+                    "line requires a linear, log or time y scale",
                 ));
             }
             check_series_color(spec)
@@ -2732,14 +2785,19 @@ fn check_mark_compat(mark: Mark, spec: &Spec, path: Path) -> Result<(), SceneErr
             Ok(())
         }
         Mark::Rule => {
-            let horizontal = matches!(spec.encoding.y.scale, ScaleType::Linear | ScaleType::Log)
-                && matches!(spec.encoding.x.scale, ScaleType::Band | ScaleType::Point);
-            let vertical = matches!(spec.encoding.x.scale, ScaleType::Linear | ScaleType::Log)
-                && matches!(spec.encoding.y.scale, ScaleType::Band | ScaleType::Point);
+            let horizontal =
+                matches!(
+                    spec.encoding.y.scale,
+                    ScaleType::Linear | ScaleType::Log | ScaleType::Time
+                ) && matches!(spec.encoding.x.scale, ScaleType::Band | ScaleType::Point);
+            let vertical = matches!(
+                spec.encoding.x.scale,
+                ScaleType::Linear | ScaleType::Log | ScaleType::Time
+            ) && matches!(spec.encoding.y.scale, ScaleType::Band | ScaleType::Point);
             if !horizontal && !vertical {
                 return Err(render_error(
                     path,
-                    "rule requires one band or point axis and one linear or log value axis",
+                    "rule requires one band or point axis and one linear, log or time value axis",
                 ));
             }
             Ok(())
@@ -3083,11 +3141,11 @@ fn build_scene_with_impl(
         Mark::Line => {
             if !matches!(
                 effective.encoding.y.scale,
-                ScaleType::Linear | ScaleType::Log
+                ScaleType::Linear | ScaleType::Log | ScaleType::Time
             ) {
                 return Err(render_error(
                     encoding_path("y").field("scale"),
-                    "line requires a linear or log y scale",
+                    "line requires a linear, log or time y scale",
                 ));
             }
             if let Some(color) = &effective.encoding.color {

@@ -14,6 +14,7 @@
 //! polish, and small-multiples composition (ADR 0012). M7: log scales, continuous colour,
 //! shape channel, and per-series mark overrides (ADR 0013). M8: cartesian grid, polar axis/grid
 //! chrome and theta donut hole (ADR 0014). M9: rect/rule/text marks and the text channel (ADR 0015).
+//! M10: time scales (ADR 0016).
 
 #![cfg_attr(
     test,
@@ -42,7 +43,8 @@ pub use compose::{Composition, GridLayout, Panel, small_multiples};
 pub use data::{DataRow, Datum};
 pub use interact::{Event, EventRow, HIT_TOLERANCE, Hit, PointerEvent, events};
 pub use scale::{
-    BAND_OCCUPANCY, BandScale, LinearScale, LogScale, PointScale, TARGET_TICKS, linear_ticks,
+    BAND_OCCUPANCY, BandScale, LinearScale, LogScale, PointScale, TARGET_TICKS, TimeScale,
+    linear_ticks, parse_time_str, time_ms,
 };
 pub use scene::{
     AxisInfo, AxisTick, Color, Controls, Domain, Element, Geometry, LegendEntry, Margin,
