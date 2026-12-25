@@ -27,6 +27,7 @@ tooltip(ctx, row_id, x, y) -> { title, entries, anchor, x, y, width, height, sid
 axis_hit(ctx, x, y, tolerance) -> { channel, part, label, value, position } | null
 legend_layout(ctx, x, y, horizontal) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
 legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, series, hidden } | null
+legend_click(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { type, series, hidden, hidden_series } | null
 key(ctx, key, extend) -> ()
 scene_json(ctx) -> { width, height, scales, shapes, axes, polar_axes, marks, elements, controls, readout, rows, encoding, series_field, coordinate }
 accessible_table(ctx) -> { columns, rows, row_ids, summary }
@@ -97,7 +98,9 @@ await promise; // true when finished, false when cancelled
 - Axis/legend chrome: `axis_hit(ctx, x, y, tolerance)` tests baseline/tick/label boxes for the
   nearest-first axis hit (`part` `line`/`tick`/`label`); `legend_layout(ctx, x, y, horizontal)`
   lays out `Controls.legend` with fixed metrics and `legend_hit(...)` returns the entry hit
-  (`{ index, series, hidden }`) or `null` (M33, ADR 0039).
+  (`{ index, series, hidden }`) or `null`; `legend_click(...)` toggles that series in
+  `hidden_series`, repaints, emits `legend_toggle` and returns the same payload or `null`
+  (M40, ADR 0046).
 - Keyboard: `key(ctx, key, extend)` accepts DOM `KeyboardEvent.key` names (`ArrowRight`,
   `ArrowLeft`, `ArrowDown`, `ArrowUp`, `Home`, `End`, `Enter`, `Space`/`" "`, `Escape`), moves
   keyboard focus through visible rows, activates selection on Enter/Space, clears focus on
@@ -113,7 +116,7 @@ await promise; // true when finished, false when cancelled
   `pointermove` emits `brush_preview` events and updates the live brush/selection, and release
   commits `brush`; modifier keys (shift/ctrl/meta) set the multi-select `extend` flag. Events go
   up as `host.send(event, payload)` with `event` one of `hover`, `leave`, `select`, `brush`,
-  `brush_preview` (live during a brush drag), `focus`, `activate`, and the payload carrying row
+  `brush_preview` (live during a brush drag), `focus`, `activate`, `legend_toggle`, and the payload carrying row
   identity, series, field values, selection and pointer context.
 
 ## Build

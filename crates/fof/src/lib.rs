@@ -29,7 +29,8 @@
 //! declaration and layout (ADR 0038). M33: axis and legend hit testing (ADR 0039). M34:
 //! keyboard navigation and accessible row focus (ADR 0040). M35: scene snapshot JSON export
 //! (ADR 0041). M36: accessible table readout (ADR 0042). M37: bin data transform (ADR 0043).
-//! M38: fold data transform (ADR 0044). M39: window data transform (ADR 0045).
+//! M38: fold data transform (ADR 0044). M39: window data transform (ADR 0045). M40: legend
+//! click toggle (ADR 0046).
 
 #![cfg_attr(
     test,
@@ -64,7 +65,9 @@ pub use carrier::CarrierError;
 pub use chrome::{AxisHit, AxisPart, LegendHit, LegendItemLayout, LegendOrientation};
 pub use compose::{Composition, GridLayout, Panel, small_multiples};
 pub use data::{DataRow, Datum};
-pub use interact::{Event, EventRow, HIT_TOLERANCE, Hit, Key, PointerEvent, events, key_event};
+pub use interact::{
+    Event, EventRow, HIT_TOLERANCE, Hit, Key, PointerEvent, events, key_event, toggle_legend,
+};
 pub use link::{LinkSlot, link_slot_from_selection, linked_rows, state_with_link};
 pub use scale::{
     BAND_OCCUPANCY, BandScale, LinearScale, LogScale, PointScale, TARGET_TICKS, TimeScale,

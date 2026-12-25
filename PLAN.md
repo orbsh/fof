@@ -22,7 +22,7 @@ cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm 
 `0035` wasm morph transition binding, `0036` JS timeout/force-finish, `0037` brush drag preview,
 `0038` tooltip declaration/layout, `0039` axis and legend hit testing, `0040` keyboard
 navigation, `0041` scene snapshot JSON, `0042` accessible table readout, `0043` bin transform,
-`0044` fold transform, `0045` window transform.
+`0044` fold transform, `0045` window transform, `0046` legend click toggle.
 
 ## 0. The name
 
@@ -380,6 +380,8 @@ The core works on typed Rust values; serialization lives outside the core.
   validation codes and parity checks — ADR 0044.
 - **M39** — `window` data transform: per-series rolling sum/mean/min/max/count into `as`, with
   validation codes and parity checks — ADR 0045.
+- **M40** — legend click toggle: `toggle_legend` state/event rule, wasm `legend_click` with
+  `legend_toggle` event and parity checks — ADR 0046.
 
 ## 9. Open questions
 

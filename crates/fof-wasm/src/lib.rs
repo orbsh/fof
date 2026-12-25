@@ -20,7 +20,8 @@ use fof::{
     LinkSlot, Margin, MorphTransition, PointerEvent, ReaderState, Scene, SceneError, Spec, Style,
     TooltipSide, Transition, TransitionBaselines, TransitionTiming, build_scene_with, events,
     key_event, link_slot_from_json, link_slot_from_selection, link_slot_to_json,
-    linked_rows as fof_linked_rows, state_with_link, tooltip_layout as fof_tooltip_layout,
+    linked_rows as fof_linked_rows, state_with_link, toggle_legend,
+    tooltip_layout as fof_tooltip_layout,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -539,6 +540,19 @@ fn event_payload(event: &Event) -> (&'static str, serde_json::Value) {
                 "extend": extend,
             }),
         ),
+        Event::LegendToggle {
+            series,
+            hidden,
+            hidden_series,
+        } => (
+            "legend_toggle",
+            serde_json::json!({
+                "type": "legend_toggle",
+                "series": series,
+                "hidden": hidden,
+                "hidden_series": hidden_series,
+            }),
+        ),
     }
 }
 
@@ -576,6 +590,46 @@ fn pointer_input(context: &mut Context, pointer: PointerEvent) {
         Err(message) => {
             context.doc.state = previous;
             report_error(context, &message);
+        }
+    }
+}
+
+fn legend_click_input(
+    context: &mut Context,
+    x: f64,
+    y: f64,
+    origin: (f64, f64),
+    orientation: LegendOrientation,
+    tolerance: f64,
+) -> Option<Event> {
+    let (next_state, event) = toggle_legend(
+        &context.scene,
+        &context.doc.style,
+        origin,
+        orientation,
+        tolerance,
+        (x, y),
+        &context.doc.state,
+    );
+    let event = event?;
+    if next_state == context.doc.state {
+        return Some(event);
+    }
+    let previous = context.doc.state.clone();
+    context.doc.state = next_state;
+    match build(&context.doc) {
+        Ok(scene) => {
+            context.scene = scene;
+            context.transition = None;
+            clear_error(context);
+            paint_context(context);
+            send_event(&context.hooks, &event);
+            Some(event)
+        }
+        Err(message) => {
+            context.doc.state = previous;
+            report_error(context, &message);
+            None
         }
     }
 }
@@ -1169,6 +1223,37 @@ pub fn legend_layout(id: u32, x: f64, y: f64, horizontal: bool) -> Result<JsValu
     match result {
         Some(Ok(value)) => Ok(json_to_js(&value)),
         Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Toggle a series' hidden state by clicking the legend laid out at `(origin_x, origin_y)`.
+/// Returns the `legend_toggle` payload (`{ type, series, hidden, hidden_series }`) or `null`
+/// when no legend entry was hit; also emits the same event to the host and repaints.
+#[wasm_bindgen]
+pub fn legend_click(
+    id: u32,
+    x: f64,
+    y: f64,
+    origin_x: f64,
+    origin_y: f64,
+    horizontal: bool,
+    tolerance: f64,
+) -> Result<JsValue, JsValue> {
+    let orientation = if horizontal {
+        LegendOrientation::Horizontal
+    } else {
+        LegendOrientation::Vertical
+    };
+    let result = with_context(id, |context| {
+        legend_click_input(context, x, y, (origin_x, origin_y), orientation, tolerance)
+    });
+    match result {
+        Some(Some(event)) => {
+            let (_, payload) = event_payload(&event);
+            Ok(json_to_js(&payload))
+        }
+        Some(None) => Ok(JsValue::NULL),
         None => Err(err(format!("fof: unknown context {id}"))),
     }
 }

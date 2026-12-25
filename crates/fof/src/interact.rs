@@ -4,8 +4,9 @@
 //! next reader state plus the events to export. Hit testing is a scene query; events carry row
 //! identity, series and field values.
 
+use crate::chrome::LegendOrientation;
 use crate::data::{DataRow, Datum};
-use crate::scene::{Domain, Geometry, MarkGeometry, Scene};
+use crate::scene::{Domain, Geometry, MarkGeometry, Scene, Style};
 use crate::spec::{LayoutAxis, ScaleType, SelectMode};
 use crate::state::{Brush, ReaderState};
 use std::collections::BTreeMap;
@@ -113,6 +114,12 @@ pub enum Event {
         row: Option<EventRow>,
         selection: Vec<String>,
         extend: bool,
+    },
+    /// A legend entry click toggled one series' hidden state (ADR 0046).
+    LegendToggle {
+        series: String,
+        hidden: bool,
+        hidden_series: Vec<String>,
     },
 }
 
@@ -359,6 +366,36 @@ fn event_row(scene: &Scene, row: &DataRow) -> EventRow {
         series,
         fields: row.fields.clone(),
     }
+}
+
+/// Handle a legend click at view pixel `point`: hit test the legend laid out at `origin` with
+/// `orientation` and `tolerance`, toggle that series in `ReaderState.hidden_series`, and return
+/// the next state plus a `LegendToggle` event (or unchanged state / `None` when nothing was hit).
+pub fn toggle_legend(
+    scene: &Scene,
+    style: &Style,
+    origin: (f64, f64),
+    orientation: LegendOrientation,
+    tolerance: f64,
+    point: (f64, f64),
+    state: &ReaderState,
+) -> (ReaderState, Option<Event>) {
+    let Some(hit) = scene.hit_test_legend(point.0, point.1, style, origin, orientation, tolerance)
+    else {
+        return (state.clone(), None);
+    };
+    let hidden = !hit.hidden;
+    let mut next = state.clone();
+    next.hidden_series.retain(|name| name != &hit.series);
+    if hidden {
+        next.hidden_series.push(hit.series.clone());
+    }
+    let event = Event::LegendToggle {
+        series: hit.series,
+        hidden,
+        hidden_series: next.hidden_series.clone(),
+    };
+    (next, Some(event))
 }
 
 /// Apply a keyboard event: returns the next reader state and the events to export. Keyboard

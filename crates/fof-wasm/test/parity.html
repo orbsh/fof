@@ -381,6 +381,60 @@ async function run() {
   );
   wasm.unmount(windowId);
 
+  const legendSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a1", fields: { month: "Jan", sales: 10, region: "east" } },
+      { id: "a2", fields: { month: "Jan", sales: 14, region: "west" } },
+      { id: "a3", fields: { month: "Feb", sales: 12, region: "east" } },
+      { id: "a4", fields: { month: "Feb", sales: 16, region: "west" } },
+    ] },
+    series: { field: "region" },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "sales", scale: "linear" },
+      color: { field: "region", scale: "band" },
+    },
+  };
+  const hooksLegend = { events: [], send(event, value) { this.events.push({ event, value }); } };
+  const legendId = wasm.mount(el6, { spec: legendSpec }, hooksLegend, { style, margin });
+  const legendItems = wasm.legend_layout(legendId, 10, 10, true);
+  const legendCenter = {
+    x: legendItems[0].x + legendItems[0].width / 2,
+    y: legendItems[0].y + legendItems[0].height / 2,
+  };
+  const legendClick1 = wasm.legend_click(legendId, legendCenter.x, legendCenter.y, 10, 10, true, 2);
+  const legendSnap1 = wasm.scene_json(legendId);
+  check(
+    "legend click hides series",
+    legendClick1 && legendClick1.type === "legend_toggle" && legendClick1.series === "east"
+      && legendClick1.hidden === true && legendClick1.hidden_series.join(",") === "east"
+      && legendSnap1.marks.length === 1 && legendSnap1.marks[0].series === "west"
+      && legendSnap1.controls.legend[0].hidden === true,
+    { click: legendClick1, marks: legendSnap1.marks.length },
+  );
+  check(
+    "legend click event emitted",
+    hooksLegend.events.length === 1 && hooksLegend.events[0].event === "legend_toggle"
+      && hooksLegend.events[0].value.series === "east" && hooksLegend.events[0].value.hidden === true,
+    hooksLegend.events,
+  );
+  const legendClick2 = wasm.legend_click(legendId, legendCenter.x, legendCenter.y, 10, 10, true, 2);
+  const legendSnap2 = wasm.scene_json(legendId);
+  check(
+    "legend click restores series",
+    legendClick2 && legendClick2.hidden === false && legendClick2.hidden_series.length === 0
+      && legendSnap2.marks.length === 2 && legendSnap2.controls.legend[0].hidden === false,
+    { click: legendClick2, marks: legendSnap2.marks.length },
+  );
+  const legendMiss = wasm.legend_click(legendId, 390, 290, 10, 10, true, 0);
+  check("legend click miss null", legendMiss === null, legendMiss);
+  let badLegend = false;
+  try { wasm.legend_click(999999, 0, 0, 0, 0, true, 0); } catch (_) { badLegend = true; }
+  check("legend click unknown context rejects", badLegend);
+  wasm.unmount(legendId);
+
   // Transition binding: fixed 0..40 domain (row c) so the bar top moves through the transition.
   const transFrom = {
     coordinate: "cartesian",
