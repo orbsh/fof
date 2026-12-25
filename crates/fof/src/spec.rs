@@ -272,6 +272,14 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Round a numeric field to a fixed number of decimal digits (ADR 0098).
+    Round {
+        field: String,
+        digits: u32,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
     /// Ordinal rank within each group by a numeric field (ADR 0058).
     Rank {
         field: String,

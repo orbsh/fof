@@ -2350,6 +2350,40 @@ async function run() {
     badBetween,
   );
 
+  const roundSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 1.2345 } },
+      { id: "b", fields: { month: "Feb", sales: 2.3456 } },
+      { id: "c", fields: { month: "Mar", sales: 3.4567 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "rounded", scale: "linear" },
+    },
+    transforms: [{ type: "round", field: "sales", digits: 2, as: "rounded" }],
+  };
+  const roundId = wasm.mount(el6, { spec: roundSpec }, hooks6, { style, margin });
+  const roundSnap = wasm.scene_json(roundId);
+  check(
+    "round transform snapshot",
+    roundSnap.rows.map((row) => row.fields.rounded).join(",")
+      === "1.23,2.35,3.46",
+    roundSnap.rows,
+  );
+  wasm.unmount(roundId);
+  const badRound = wasm.validate({
+    ...roundSpec,
+    transforms: [{ type: "round", field: "sales", digits: 13, as: "rounded" }],
+  });
+  check(
+    "round transform validation digits diagnostic",
+    badRound.ok === false
+      && badRound.diagnostics.some((item) => item.code === "invalid_round_digits"),
+    badRound,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

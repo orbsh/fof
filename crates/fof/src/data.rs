@@ -851,6 +851,47 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
+            Transform::Round {
+                field,
+                digits,
+                output,
+            } => {
+                if *digits > 12 {
+                    return Err(render_error(
+                        base.clone().field("digits"),
+                        "round digits must be at most 12",
+                    ));
+                }
+                let scale = 10_f64.powi(*digits as i32);
+                let mut updates: Vec<f64> = Vec::with_capacity(rows.len());
+                for row in &rows {
+                    let value = match row.get(field) {
+                        Some(Datum::Number(value)) if value.is_finite() => *value,
+                        _ => {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("round requires numeric values in field {field:?}"),
+                            ));
+                        }
+                    };
+                    let scaled = value * scale;
+                    let rounded = if scaled.is_finite() {
+                        scaled.round() / scale
+                    } else {
+                        value
+                    };
+                    if !rounded.is_finite() {
+                        return Err(render_error(
+                            base.clone().field("field"),
+                            format!("round result is not finite for field {field:?}"),
+                        ));
+                    }
+                    updates.push(rounded);
+                }
+                for (row, value) in rows.iter_mut().zip(updates) {
+                    row.fields.insert(output.clone(), Datum::Number(value));
+                }
+            }
             Transform::Normalize {
                 field,
                 group_by,

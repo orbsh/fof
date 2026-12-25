@@ -142,5 +142,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M89 landed: `smooth` explicit `group_by` partitions (optional group_by combined with series; parity 240 checks) (ADR 0095).
 - M90 landed: `between` numeric range filter predicate (`Predicate::Between`, inclusive low/high; parity 242 checks) (ADR 0096).
 - M91 landed: fluxen integration (Addon module complete token/data/update/event mapping with streaming `row_delta` example; Dockerfile pinned to FoF M90) (ADR 0097).
+- M92 landed: `round` numeric transform (fixed decimal digits, in-place or separate output; parity 244 checks) (ADR 0098).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

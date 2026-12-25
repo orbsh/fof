@@ -55,7 +55,7 @@
 //! (ADR 0091). M86: diff/lag group_by partitions (ADR 0092). M87: in filter predicate
 //! (ADR 0093). M88: like wildcard filter predicate (ADR 0094). M89: smooth group_by partitions
 //! (ADR 0095). M90: between numeric range filter predicate (ADR 0096). M91: fluxen Addon
-//! integration (ADR 0097).
+//! integration (ADR 0097). M92: round numeric transform (ADR 0098).
 
 #![cfg_attr(
     test,

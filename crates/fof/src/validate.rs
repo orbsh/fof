@@ -151,6 +151,10 @@ pub enum Code {
     ClampRequiresNumeric,
     ClampRequiresBound,
     InvalidClampBounds,
+    RoundRequiresNumeric,
+    InvalidRoundDigits,
+    EmptyRoundOutput,
+    DuplicateRoundOutput,
     EmptyClampOutput,
     DuplicateClampOutput,
     EmptyDedupeFields,
@@ -246,6 +250,10 @@ impl Code {
             Code::ClampRequiresNumeric => "clamp_requires_numeric",
             Code::ClampRequiresBound => "clamp_requires_bound",
             Code::InvalidClampBounds => "invalid_clamp_bounds",
+            Code::RoundRequiresNumeric => "round_requires_numeric",
+            Code::InvalidRoundDigits => "invalid_round_digits",
+            Code::EmptyRoundOutput => "empty_round_output",
+            Code::DuplicateRoundOutput => "duplicate_round_output",
             Code::EmptyClampOutput => "empty_clamp_output",
             Code::DuplicateClampOutput => "duplicate_clamp_output",
             Code::EmptyDedupeFields => "empty_dedupe_fields",
@@ -1170,6 +1178,44 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         base.clone().field("as"),
                         Code::DuplicateCumulativeExtremeOutput,
                         format!("{name} output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
+            Transform::Round {
+                field,
+                digits,
+                output,
+            } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::RoundRequiresNumeric,
+                        format!("round requires numeric values in field {field:?}"),
+                    );
+                }
+                if *digits > 12 {
+                    ck.error(
+                        base.clone().field("digits"),
+                        Code::InvalidRoundDigits,
+                        "round digits must be at most 12",
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyRoundOutput,
+                        "round output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateRoundOutput,
+                        format!("round output {output:?} collides with an existing field"),
                     );
                 } else {
                     schema.insert(output.clone(), Profile::numeric(total));
