@@ -508,6 +508,41 @@ async function run() {
   );
   wasm.unmount(cumsumId);
 
+  const normalizeSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "A", sales: 30 } },
+      { id: "c", fields: { month: "B", sales: 20 } },
+      { id: "d", fields: { month: "B", sales: 20 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "share", scale: "linear" },
+    },
+    transforms: [{ type: "normalize", field: "sales", group_by: ["month"], as: "share" }],
+  };
+  const normalizeId = wasm.mount(el6, { spec: normalizeSpec }, hooks6, { style, margin });
+  const normalizeSnap = wasm.scene_json(normalizeId);
+  check(
+    "normalize transform snapshot",
+    normalizeSnap.rows.length === 4
+      && normalizeSnap.rows.map((row) => row.fields.share).join(",") === "0.25,0.75,0.5,0.5"
+      && normalizeSnap.rows.map((row) => row.fields.sales).join(",") === "10,30,20,20"
+      && normalizeSnap.marks.length === 4,
+    normalizeSnap.rows,
+  );
+  const normalizeTable = wasm.accessible_table(normalizeId);
+  check(
+    "normalize transform accessible table",
+    normalizeTable.columns.join(",") === "id,month,sales,share"
+      && normalizeTable.rows[0].join("|") === "a|A|10|0.25"
+      && normalizeTable.rows[3].join("|") === "d|B|20|0.5",
+    normalizeTable,
+  );
+  wasm.unmount(normalizeId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

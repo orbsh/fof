@@ -193,6 +193,15 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Divide a numeric field by the sum of its group (ADR 0053).
+    Normalize {
+        field: String,
+        /// Fields that define each denominator group (empty = whole table).
+        group_by: Vec<String>,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
 }
 
 /// A row predicate for `filter`.

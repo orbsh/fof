@@ -116,6 +116,9 @@ pub enum Code {
     EmptyCumsumOutput,
     DuplicateCumsumOutput,
     CumsumRequiresNumeric,
+    EmptyNormalizeOutput,
+    DuplicateNormalizeOutput,
+    NormalizeRequiresNumeric,
 }
 
 impl Code {
@@ -165,6 +168,9 @@ impl Code {
             Code::EmptyCumsumOutput => "empty_cumsum_output",
             Code::DuplicateCumsumOutput => "duplicate_cumsum_output",
             Code::CumsumRequiresNumeric => "cumsum_requires_numeric",
+            Code::EmptyNormalizeOutput => "empty_normalize_output",
+            Code::DuplicateNormalizeOutput => "duplicate_normalize_output",
+            Code::NormalizeRequiresNumeric => "normalize_requires_numeric",
         }
     }
 }
@@ -859,6 +865,45 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         base.clone().field("as"),
                         Code::DuplicateCumsumOutput,
                         format!("cumsum output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
+            Transform::Normalize {
+                field,
+                group_by,
+                output,
+            } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::NormalizeRequiresNumeric,
+                        format!("normalize requires numeric values in field {field:?}"),
+                    );
+                }
+                for (group_index, group_field) in group_by.iter().enumerate() {
+                    require_field(
+                        ck,
+                        &schema,
+                        group_field,
+                        base.clone().field("group_by").index(group_index),
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyNormalizeOutput,
+                        "normalize output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateNormalizeOutput,
+                        format!("normalize output {output:?} collides with an existing field"),
                     );
                 } else {
                     schema.insert(output.clone(), Profile::numeric(total));

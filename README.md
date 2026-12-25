@@ -97,5 +97,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M44 landed: wasm schema export (`spec_schema() -> string`, `state_schema() -> string` over core schemars; parity 140 checks) (ADR 0050).
 - M45 landed: wasm PNG export (`png(ctx, fontData) -> Uint8Array` over core `to_png`, caller-supplied font bytes; parity 143 checks) (ADR 0051).
 - M46 landed: wasm validation export (`validate(spec) -> { ok, diagnostics }` over core `validate`; parity 146 checks) (ADR 0052).
+- M47 landed: `normalize` data transform (`Transform::Normalize { field, group_by, as }` group-sum shares; validation codes; parity 148 checks) (ADR 0053).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

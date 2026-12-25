@@ -97,5 +97,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M44 已落地：wasm schema 导出（`spec_schema() -> string`、`state_schema() -> string`，基于核心 schemars；parity 140 项）（ADR 0050）。
 - M45 已落地：wasm PNG 导出（`png(ctx, fontData) -> Uint8Array`，基于核心 `to_png`，字体数据由调用方提供；parity 143 项）（ADR 0051）。
 - M46 已落地：wasm 校验导出（`validate(spec) -> { ok, diagnostics }`，基于核心 `validate`；parity 146 项）（ADR 0052）。
+- M47 已落地：`normalize` 数据变换（`Transform::Normalize { field, group_by, as }` 分组求和占比；校验错误码；parity 148 项）（ADR 0053）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

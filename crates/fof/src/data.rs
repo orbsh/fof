@@ -510,6 +510,77 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
+            Transform::Normalize {
+                field,
+                group_by,
+                output,
+            } => {
+                let mut groups: Vec<(Vec<String>, Vec<usize>)> = Vec::new();
+                for (index, row) in rows.iter().enumerate() {
+                    let mut key = Vec::with_capacity(group_by.len());
+                    for (group_index, group_field) in group_by.iter().enumerate() {
+                        let datum = datum_for(
+                            row,
+                            group_field,
+                            &base.clone().field("group_by").index(group_index),
+                        )?;
+                        key.push(datum.label());
+                    }
+                    if let Some((_, indices)) =
+                        groups.iter_mut().find(|(existing, _)| existing == &key)
+                    {
+                        indices.push(index);
+                    } else {
+                        groups.push((key, vec![index]));
+                    }
+                }
+                let mut updates: Vec<(usize, f64)> = Vec::new();
+                for (_, indices) in &groups {
+                    let mut sum = 0.0;
+                    for &row_index in indices {
+                        let value = match rows[row_index].get(field) {
+                            Some(Datum::Number(value)) => *value,
+                            _ => {
+                                return Err(render_error(
+                                    base.clone().field("field"),
+                                    format!("normalize requires numeric values in field {field:?}"),
+                                ));
+                            }
+                        };
+                        sum += value;
+                        if !sum.is_finite() {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("normalize sum is not finite for field {field:?}"),
+                            ));
+                        }
+                    }
+                    for &row_index in indices {
+                        let value = match rows[row_index].get(field) {
+                            Some(Datum::Number(value)) => *value,
+                            _ => {
+                                return Err(render_error(
+                                    base.clone().field("field"),
+                                    format!("normalize requires numeric values in field {field:?}"),
+                                ));
+                            }
+                        };
+                        let result = if sum == 0.0 { 0.0 } else { value / sum };
+                        if !result.is_finite() {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("normalize result is not finite for field {field:?}"),
+                            ));
+                        }
+                        updates.push((row_index, result));
+                    }
+                }
+                for (row_index, result) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(result));
+                }
+            }
             Transform::Smooth { field } => {
                 let values: Vec<f64> = rows
                     .iter()
