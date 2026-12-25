@@ -892,6 +892,53 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                     row.fields.insert(output.clone(), Datum::Number(value));
                 }
             }
+            Transform::Ewma {
+                field,
+                alpha,
+                output,
+                group_by,
+            } => {
+                if !alpha.is_finite() || *alpha <= 0.0 || *alpha > 1.0 {
+                    return Err(render_error(
+                        base.clone().field("alpha"),
+                        "ewma alpha must be finite and in (0, 1]",
+                    ));
+                }
+                let groups = partition_indices(spec, &rows, &base, group_by)?;
+                let mut updates: Vec<(usize, f64)> = Vec::new();
+                for (_, indices) in &groups {
+                    let mut running: Option<f64> = None;
+                    for &row_index in indices {
+                        let value = match rows[row_index].get(field) {
+                            Some(Datum::Number(value)) if value.is_finite() => *value,
+                            _ => {
+                                return Err(render_error(
+                                    base.clone().field("field"),
+                                    format!("ewma requires numeric values in field {field:?}"),
+                                ));
+                            }
+                        };
+                        let next = match running {
+                            None => value,
+                            Some(previous) => *alpha * value + (1.0 - *alpha) * previous,
+                        };
+                        if !next.is_finite() {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("ewma result is not finite for field {field:?}"),
+                            ));
+                        }
+                        running = Some(next);
+                        updates.push((row_index, next));
+                    }
+                }
+                updates.sort_by_key(|(row_index, _)| *row_index);
+                for (row_index, value) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(value));
+                }
+            }
             Transform::Normalize {
                 field,
                 group_by,

@@ -280,6 +280,17 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Exponential moving average within each series/group partition (ADR 0099).
+    Ewma {
+        field: String,
+        alpha: f64,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+        /// Extra partition fields combined with the declared `series` field (ADR 0099).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
+    },
     /// Ordinal rank within each group by a numeric field (ADR 0058).
     Rank {
         field: String,

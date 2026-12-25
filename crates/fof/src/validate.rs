@@ -155,6 +155,10 @@ pub enum Code {
     InvalidRoundDigits,
     EmptyRoundOutput,
     DuplicateRoundOutput,
+    EwmaRequiresNumeric,
+    InvalidEwmaAlpha,
+    EmptyEwmaOutput,
+    DuplicateEwmaOutput,
     EmptyClampOutput,
     DuplicateClampOutput,
     EmptyDedupeFields,
@@ -254,6 +258,10 @@ impl Code {
             Code::InvalidRoundDigits => "invalid_round_digits",
             Code::EmptyRoundOutput => "empty_round_output",
             Code::DuplicateRoundOutput => "duplicate_round_output",
+            Code::EwmaRequiresNumeric => "ewma_requires_numeric",
+            Code::InvalidEwmaAlpha => "invalid_ewma_alpha",
+            Code::EmptyEwmaOutput => "empty_ewma_output",
+            Code::DuplicateEwmaOutput => "duplicate_ewma_output",
             Code::EmptyClampOutput => "empty_clamp_output",
             Code::DuplicateClampOutput => "duplicate_clamp_output",
             Code::EmptyDedupeFields => "empty_dedupe_fields",
@@ -1216,6 +1224,46 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         base.clone().field("as"),
                         Code::DuplicateRoundOutput,
                         format!("round output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
+            Transform::Ewma {
+                field,
+                alpha,
+                output,
+                group_by,
+            } => {
+                validate_group_fields(ck, &schema, group_by, &base, Code::DuplicateGroupByField);
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::EwmaRequiresNumeric,
+                        format!("ewma requires numeric values in field {field:?}"),
+                    );
+                }
+                if !alpha.is_finite() || *alpha <= 0.0 || *alpha > 1.0 {
+                    ck.error(
+                        base.clone().field("alpha"),
+                        Code::InvalidEwmaAlpha,
+                        "ewma alpha must be finite and in (0, 1]",
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyEwmaOutput,
+                        "ewma output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateEwmaOutput,
+                        format!("ewma output {output:?} collides with an existing field"),
                     );
                 } else {
                     schema.insert(output.clone(), Profile::numeric(total));
