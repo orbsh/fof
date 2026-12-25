@@ -5,6 +5,7 @@
 //! two frames; non-numeric fields and row identities must match. The library never reads a clock:
 //! the caller passes elapsed milliseconds, and a zero duration always returns the target frame.
 
+use crate::scale::{format_time_ms, parse_time_str};
 use crate::scene::{Scene, SceneError, Style, View, build_scene_with};
 use crate::spec::{Data, DataDelta, Row, Spec, Value};
 use crate::state::ReaderState;
@@ -88,7 +89,23 @@ fn interpolate_value(from: &Value, to: &Value, t: f64) -> Result<Value, String> 
     match (numeric(from), numeric(to)) {
         (Some(a), Some(b)) => Ok(Value::Float(a + (b - a) * t)),
         _ if from == to => Ok(from.clone()),
-        _ => Err("non-numeric fields must match between frames".to_string()),
+        _ => match (from, to) {
+            (Value::Str(a), Value::Str(b)) => {
+                let (Some(a_ms), Some(b_ms)) = (parse_time_str(a), parse_time_str(b)) else {
+                    return Err(
+                        "non-numeric fields must match between frames or both be time strings"
+                            .to_string(),
+                    );
+                };
+                let ms = a_ms + (b_ms - a_ms) * t;
+                let text = format_time_ms(ms)
+                    .ok_or_else(|| "interpolated time is outside the calendar range".to_string())?;
+                Ok(Value::Str(text))
+            }
+            _ => Err(
+                "non-numeric fields must match between frames or both be time strings".to_string(),
+            ),
+        },
     }
 }
 

@@ -38,5 +38,5 @@ a transition directly, in the core and in the browser carrier.
   diagnostics with an untouched source, and zero duration; parity adds delta start/mid/done pixel
   checks, invalid-delta rejection, no-active check and timer-driven delta playback (75 checks
   total; 114 native tests total).
-- Non-numeric interpolation, geometry path morphing across different mark structures, the acc
-  direct text bridge and the fluxen wasm build step remain open.
+- Time-string interpolation landed in M22 (ADR 0028); geometry path morphing across different
+  mark structures, the acc direct text bridge and the fluxen wasm build step remain open.

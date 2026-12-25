@@ -20,7 +20,7 @@
 //! M16: wasm transition binding (ADR 0022). M17: multi-field linkage tuples (ADR 0023).
 //! M18: JS transition timer wrapper (ADR 0024). M19: persistent linkage slot text (ADR 0025).
 //! M20: per-field transition enter/exit baselines (ADR 0026). M21: transition from a
-//! `DataDelta` (ADR 0027).
+//! `DataDelta` (ADR 0027). M22: time-string interpolation (ADR 0028).
 
 #![cfg_attr(
     test,

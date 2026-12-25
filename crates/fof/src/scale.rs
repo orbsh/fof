@@ -303,6 +303,29 @@ pub fn time_ms(datum: &Datum) -> Option<f64> {
     }
 }
 
+/// Format epoch milliseconds as a UTC ISO-8601 timestamp with milliseconds. Returns `None` for
+/// non-finite values or years outside the four-digit calendar range accepted by
+/// [`parse_time_str`].
+pub(crate) fn format_time_ms(ms: f64) -> Option<String> {
+    if !ms.is_finite() {
+        return None;
+    }
+    let total = ms.floor() as i64;
+    let days = total.div_euclid(86_400_000);
+    let rem = total.rem_euclid(86_400_000);
+    let (year, month, day) = civil_from_days(days);
+    if !(0..=9999).contains(&year) {
+        return None;
+    }
+    let hour = rem / 3_600_000;
+    let minute = (rem % 3_600_000) / 60_000;
+    let second = (rem % 60_000) / 1_000;
+    let millis = rem % 1_000;
+    Some(format!(
+        "{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{millis:03}Z"
+    ))
+}
+
 fn time_parts(ms: f64) -> (i64, u32, u32, u32, u32) {
     let total = ms.floor() as i64;
     let days = total.div_euclid(86_400_000);

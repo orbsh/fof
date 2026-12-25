@@ -16,7 +16,7 @@ sequential palette token and polar label collision handling, `0018` row-driven t
 `0019` cross-chart linkage local slot, `0020` transition entering/exiting rows, `0021` wasm
 linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tuples, `0024` JS
 transition timer wrapper, `0025` persistent linkage slot text, `0026` transition field
-baselines, `0027` transition from delta.
+baselines, `0027` transition from delta, `0028` time-string interpolation.
 
 ## 0. The name
 
@@ -314,6 +314,10 @@ The core works on typed Rust values; serialization lives outside the core.
   { delta, duration_ms, easing?, baselines? })`, JS `playTransition` selects it for delta
   payloads; parity delta checks — ADR 0027. Still open: non-numeric interpolation, geometry path
   morphing, acc direct text bridge, fluxen wasm build step.
+- **M22** — time-string interpolation in transitions: common-row ISO time strings interpolate
+  in UTC milliseconds and emit canonical `...T..:..:..Z` mid-frames, endpoints exact, offsets
+  normalised, other non-numeric mismatches still refused — ADR 0028. Still open: automatic
+  baseline inference, geometry path morphing, acc direct text bridge, fluxen wasm build step.
 
 ## 9. Open questions
 
