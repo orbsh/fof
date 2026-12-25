@@ -83,10 +83,12 @@ await promise; // true when finished, false when cancelled
   `{ timeout_ms }` and the returned controller adds `finish()`; both force the target frame via
   `transition_at(ctx, duration_ms)` and resolve `true` (M30, ADR 0036).
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
-  → click or (drag ≥ 4 px with a declared brush) brush; modifier keys (shift/ctrl/meta) set the
+  → click or (drag ≥ 4 px with a declared brush) brush; while dragging with a declared brush,
+  `pointermove` emits `brush_preview` events and updates the live brush/selection, and release
+  commits `brush`; modifier keys (shift/ctrl/meta) set the
   multi-select `extend` flag. Events go up as `host.send(event, payload)` with `event` one of
-  `hover`, `leave`, `select`, `brush` and the payload carrying row identity, series, field values,
-  selection and pointer context.
+  `hover`, `leave`, `select`, `brush`, `brush_preview` (live during a brush drag) and the payload
+  carrying row identity, series, field values, selection and pointer context.
 
 ## Build
 

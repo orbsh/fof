@@ -25,7 +25,7 @@
 //! morphing (ADR 0031). M26: cross-mark scene morphing (ADR 0032). M27: `MorphTransition`
 //! cross-spec transition wrapper (ADR 0033). M28: fluxen container wasm build step (ADR 0034).
 //! M29: wasm/JS binding for `MorphTransition` (ADR 0035). M30: JS timer wrapper timeout and
-//! force-finish (ADR 0036).
+//! force-finish (ADR 0036). M31: in-progress brush drag preview (ADR 0037).
 
 #![cfg_attr(
     test,

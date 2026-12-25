@@ -81,5 +81,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M28 landed: fluxen container wasm build step (Dockerfile builds `fof-wasm` from pinned FoF commit `e945c69` with sha256-checked tarball and matching wasm-bindgen 0.2.130 CLI; deployed copies gitignored) (ADR 0034).
 - M29 landed: wasm/JS binding for `MorphTransition` (`morph_transition_start` export; `transition_at`/`transition_cancel` drive both transition kinds; JS `playTransition` accepts `{ morph: true, ... }` and strips the marker; parity 90 checks) (ADR 0035).
 - M30 landed: JS timer wrapper timeout/force-finish (`playTransition` `options.timeout_ms` and controller `finish()`; scheduler timeout pair or global fallback; all payload forms; parity 102 checks) (ADR 0036).
+- M31 landed: in-progress brush drag preview (`PointerEvent::BrushPreview`/`Event::BrushPreview` live state and `brush_preview` wasm event; 4 px wasm drag threshold, release commits `brush`) (ADR 0037).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

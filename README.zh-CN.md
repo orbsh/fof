@@ -81,5 +81,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M28 已落地：fluxen 容器 wasm 构建步骤（Dockerfile 从固定 FoF commit `e945c69` 构建 `fof-wasm`，tarball 校验 sha256，配套 wasm-bindgen 0.2.130 CLI；部署产物目录 gitignore）（ADR 0034）。
 - M29 已落地：`MorphTransition` 的 wasm/JS 绑定（新增 `morph_transition_start` 导出；`transition_at`/`transition_cancel` 同时驱动两类过渡；JS `playTransition` 接受 `{ morph: true, ... }` 并剥离标记；parity 90 项）（ADR 0035）。
 - M30 已落地：JS 计时器包装的超时/强制完成（`playTransition` 可选 `options.timeout_ms` 与控制器 `finish()`；支持调度器 timeout 对或全局回退；适用行/delta/morph 三类 payload；parity 102 项）（ADR 0036）。
+- M31 已落地：进行中的刷选拖拽预览（`PointerEvent::BrushPreview`/`Event::BrushPreview` 实时更新状态并发出 wasm `brush_preview` 事件；wasm 超过 4px 拖拽阈值即预览，松开提交 `brush`）（ADR 0037）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

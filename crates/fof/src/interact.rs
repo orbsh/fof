@@ -51,6 +51,11 @@ pub enum PointerEvent {
         start: (f64, f64),
         end: (f64, f64),
     },
+    /// An in-progress drag from `start` to `end` in pixels (brush preview live update).
+    BrushPreview {
+        start: (f64, f64),
+        end: (f64, f64),
+    },
 }
 
 /// An interaction event carrying data identity and pointer context.
@@ -69,6 +74,15 @@ pub enum Event {
         y: f64,
     },
     Brush {
+        axis: LayoutAxis,
+        min: f64,
+        max: f64,
+        rows: Vec<EventRow>,
+        start: (f64, f64),
+        end: (f64, f64),
+    },
+    /// Live brush range during a drag (committed as [`Event::Brush`] on release).
+    BrushPreview {
         axis: LayoutAxis,
         min: f64,
         max: f64,
@@ -397,7 +411,7 @@ pub fn events(
                 y: *y,
             });
         }
-        PointerEvent::Brush { start, end } => {
+        PointerEvent::Brush { start, end } | PointerEvent::BrushPreview { start, end } => {
             let Some(axis) = interaction.brush else {
                 return (next, out);
             };
@@ -433,14 +447,25 @@ pub fn events(
             }
             next.brush = Some(Brush { axis, min, max });
             next.selection = selection.clone();
-            out.push(Event::Brush {
-                axis,
-                min,
-                max,
-                rows,
-                start: *start,
-                end: *end,
-            });
+            if matches!(pointer, PointerEvent::BrushPreview { .. }) {
+                out.push(Event::BrushPreview {
+                    axis,
+                    min,
+                    max,
+                    rows,
+                    start: *start,
+                    end: *end,
+                });
+            } else {
+                out.push(Event::Brush {
+                    axis,
+                    min,
+                    max,
+                    rows,
+                    start: *start,
+                    end: *end,
+                });
+            }
         }
     }
     (next, out)

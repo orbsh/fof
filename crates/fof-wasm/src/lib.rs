@@ -499,6 +499,25 @@ fn event_payload(event: &Event) -> (&'static str, serde_json::Value) {
                 "end": [end.0, end.1],
             }),
         ),
+        Event::BrushPreview {
+            axis,
+            min,
+            max,
+            rows,
+            start,
+            end,
+        } => (
+            "brush_preview",
+            serde_json::json!({
+                "type": "brush_preview",
+                "axis": axis_json(*axis),
+                "min": min,
+                "max": max,
+                "rows": rows.iter().map(row_json).collect::<Vec<_>>(),
+                "start": [start.0, start.1],
+                "end": [end.0, end.1],
+            }),
+        ),
     }
 }
 
@@ -627,6 +646,19 @@ pub fn mount(
         let x = f64::from(event.offset_x());
         let y = f64::from(event.offset_y());
         with_context(id, |context| {
+            if let Some((start_x, start_y)) = context.drag_start
+                && context.scene.controls.interaction.brush.is_some()
+                && (x - start_x).hypot(y - start_y) >= 4.0
+            {
+                pointer_input(
+                    context,
+                    PointerEvent::BrushPreview {
+                        start: (start_x, start_y),
+                        end: (x, y),
+                    },
+                );
+                return;
+            }
             pointer_input(context, PointerEvent::Move { x, y });
         });
     });
