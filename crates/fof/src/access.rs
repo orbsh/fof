@@ -18,6 +18,18 @@ pub struct AccessibleTable {
     pub rows: Vec<Vec<String>>,
     /// Visible row ids in scene order.
     pub row_ids: Vec<String>,
+    /// Effective selected row ids (pruned to visible rows, in reader selection order).
+    #[serde(default)]
+    pub selected_row_ids: Vec<String>,
+    /// Effective hovered row id, if any.
+    #[serde(default)]
+    pub hovered_row_id: Option<String>,
+    /// Effective keyboard-focused row id, if any.
+    #[serde(default)]
+    pub focused_row_id: Option<String>,
+    /// Series labels currently hidden by the reader, in legend order.
+    #[serde(default)]
+    pub hidden_series: Vec<String>,
     /// One-line deterministic structural summary (mark, coordinate, row counts, channels, series).
     pub summary: String,
 }
@@ -107,10 +119,24 @@ impl Scene {
         if !channels.is_empty() {
             summary.push_str(&format!("; {}", channels.join(", ")));
         }
+        let selected_row_ids = self.controls.selection.clone();
+        let hovered_row_id = self.controls.hover.clone();
+        let focused_row_id = self.controls.focus.clone();
+        let hidden_series: Vec<String> = self
+            .controls
+            .legend
+            .iter()
+            .filter(|entry| entry.hidden)
+            .map(|entry| entry.series.clone())
+            .collect();
         AccessibleTable {
             columns,
             rows,
             row_ids,
+            selected_row_ids,
+            hovered_row_id,
+            focused_row_id,
+            hidden_series,
             summary,
         }
     }

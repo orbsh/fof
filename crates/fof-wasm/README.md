@@ -126,9 +126,10 @@ await promise; // true when finished, false when cancelled
 - Validation export: `validate(spec)` runs core `validate` without mounting and returns
   `{ ok, diagnostics: [{ path, code, message }] }`; malformed spec values reject with
   `spec: ...` (M46, ADR 0052).
-- Accessible table: `accessible_table(ctx)` returns `{ columns, rows, row_ids, summary }` for the
-  visible rows (id, series field, sorted remaining fields; plain labels; hidden series counted in
-  the deterministic structural summary) (M36, ADR 0042).
+- Accessible table: `accessible_table(ctx)` returns `{ columns, rows, row_ids, selected_row_ids,
+  hovered_row_id, focused_row_id, hidden_series, summary }` for the visible rows (id, series
+  field, sorted remaining fields; plain labels; effective interaction state; hidden series
+  counted in the deterministic structural summary) (M36, ADR 0042; state fields M49, ADR 0055).
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; while dragging with a declared brush,
   `pointermove` emits `brush_preview` events and updates the live brush/selection, and release

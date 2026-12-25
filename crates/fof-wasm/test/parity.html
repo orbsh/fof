@@ -620,6 +620,12 @@ async function run() {
       && hooksLegend.events[0].value.series === "east" && hooksLegend.events[0].value.hidden === true,
     hooksLegend.events,
   );
+  const legendTable = wasm.accessible_table(legendId);
+  check(
+    "accessible table hidden series",
+    legendTable.hidden_series.join(",") === "east" && legendTable.selected_row_ids.length === 0,
+    legendTable,
+  );
   const legendClick2 = wasm.legend_click(legendId, legendCenter.x, legendCenter.y, 10, 10, true, 2);
   const legendSnap2 = wasm.scene_json(legendId);
   check(
@@ -661,6 +667,13 @@ async function run() {
       && focusSnap.controls.focus === "r1" && focusRects.length === 1,
     { marks: focusSnap.marks.map((mark) => mark.focused), focus: focusSnap.controls.focus, focusRects: focusRects.length },
   );
+  const focusTable = wasm.accessible_table(focusId);
+  check(
+    "accessible table focus state",
+    focusTable.focused_row_id === "r1" && focusTable.selected_row_ids.length === 0
+      && focusTable.hovered_row_id == null,
+    focusTable,
+  );
   wasm.key(focusId, "Escape", false);
   const focusClearedSnap = wasm.scene_json(focusId);
   const focusClearedRects = focusClearedSnap.elements.filter(
@@ -672,6 +685,8 @@ async function run() {
       && focusClearedRects.length === 0,
     { marks: focusClearedSnap.marks.map((mark) => mark.focused), focus: focusClearedSnap.controls.focus, focusRects: focusClearedRects.length },
   );
+  const focusClearedTable = wasm.accessible_table(focusId);
+  check("accessible table clears focus state", focusClearedTable.focused_row_id == null, focusClearedTable);
   wasm.unmount(focusId);
 
   // Transition binding: fixed 0..40 domain (row c) so the bar top moves through the transition.

@@ -25,7 +25,7 @@ navigation, `0041` scene snapshot JSON, `0042` accessible table readout, `0043` 
 `0044` fold transform, `0045` window transform, `0046` legend click toggle, `0047` wasm SVG
 export, `0048` focus highlight painting, `0049` cumsum transform, `0050` wasm schema export,
 `0051` wasm PNG export, `0052` wasm validation export, `0053` normalize transform, `0054` diff
-transform.
+transform, `0055` accessible table interaction state.
 
 ## 0. The name
 
@@ -401,6 +401,8 @@ The core works on typed Rust values; serialization lives outside the core.
   checks — ADR 0053.
 - **M48** — diff data transform: per-series differences from the previous row into `as`,
   validation codes and parity checks — ADR 0054.
+- **M49** — accessible table interaction state: selected/hovered/focused row ids and hidden
+  series on `AccessibleTable`, with parity checks — ADR 0055.
 
 ## 9. Open questions
 
