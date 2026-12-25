@@ -1468,6 +1468,42 @@ async function run() {
     badClamp,
   );
 
+  const dedupeSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", region: "east", sales: 10 } },
+      { id: "b", fields: { month: "Jan", region: "west", sales: 20 } },
+      { id: "c", fields: { month: "Jan", region: "east", sales: 30 } },
+      { id: "d", fields: { month: "Feb", region: "east", sales: 40 } },
+      { id: "e", fields: { month: "Jan", region: "west", sales: 50 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "dedupe", fields: ["month", "region"] }],
+  };
+  const dedupeId = wasm.mount(el6, { spec: dedupeSpec }, hooks6, { style, margin });
+  const dedupeSnap = wasm.scene_json(dedupeId);
+  check(
+    "dedupe transform snapshot",
+    dedupeSnap.rows.map((row) => row.id).join(",") === "a,b,d"
+      && dedupeSnap.rows.map((row) => row.fields.sales).join(",") === "10,20,40",
+    dedupeSnap.rows,
+  );
+  wasm.unmount(dedupeId);
+  const badDedupe = wasm.validate({
+    ...dedupeSpec,
+    transforms: [{ type: "dedupe", fields: ["month", "month"] }],
+  });
+  check(
+    "dedupe validation duplicate diagnostic",
+    badDedupe.ok === false
+      && badDedupe.diagnostics.some((item) => item.code === "duplicate_dedupe_field"),
+    badDedupe,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

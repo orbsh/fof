@@ -30,7 +30,7 @@ limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median 
 `0061` lag transform, `0062` first/last aggregate ops, `0063` variance/std_dev ops, `0064`
 count_distinct op, `0065` wasm mark hit testing, `0066` continuous-scale pixel mapping, `0067` discrete-scale category mapping, `0068` rename
 transform, `0069` window alignment, `0070` mode aggregate op, `0071` select transform, `0072` wasm state
-export, `0073` drop transform, `0074` wrapped legend layout, `0075` clamp transform.
+export, `0073` drop transform, `0074` wrapped legend layout, `0075` clamp transform, `0076` dedupe transform.
 
 ## 0. The name
 
@@ -449,6 +449,8 @@ The core works on typed Rust values; serialization lives outside the core.
   exports for `max_width` wrapping with parity checks — ADR 0074.
 - **M69** — clamp data transform: optional min/max bounds on a numeric field with validation
   codes and parity checks — ADR 0075.
+- **M70** — dedupe data transform: keep the first row per key tuple with validation codes and
+  parity checks — ADR 0076.
 
 ## 9. Open questions
 

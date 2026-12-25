@@ -141,6 +141,8 @@ pub enum Code {
     InvalidClampBounds,
     EmptyClampOutput,
     DuplicateClampOutput,
+    EmptyDedupeFields,
+    DuplicateDedupeField,
 }
 
 impl Code {
@@ -215,6 +217,8 @@ impl Code {
             Code::InvalidClampBounds => "invalid_clamp_bounds",
             Code::EmptyClampOutput => "empty_clamp_output",
             Code::DuplicateClampOutput => "duplicate_clamp_output",
+            Code::EmptyDedupeFields => "empty_dedupe_fields",
+            Code::DuplicateDedupeField => "duplicate_dedupe_field",
         }
     }
 }
@@ -1005,6 +1009,29 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         Code::InvalidLimitCount,
                         "limit count must be at least 1",
                     );
+                }
+            }
+            Transform::Dedupe { fields } => {
+                if fields.is_empty() {
+                    ck.error(
+                        base.clone().field("fields"),
+                        Code::EmptyDedupeFields,
+                        "dedupe fields are empty",
+                    );
+                    continue;
+                }
+                let mut seen = std::collections::BTreeSet::new();
+                for (index, field) in fields.iter().enumerate() {
+                    let path = base.clone().field("fields").index(index);
+                    if !seen.insert(field.clone()) {
+                        ck.error(
+                            path,
+                            Code::DuplicateDedupeField,
+                            format!("duplicate dedupe field {field:?}"),
+                        );
+                        continue;
+                    }
+                    require_field(ck, &schema, field, path);
                 }
             }
             Transform::Drop { fields } => {

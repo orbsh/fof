@@ -1056,6 +1056,42 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                     }
                 }
             }
+            Transform::Dedupe { fields } => {
+                if fields.is_empty() {
+                    return Err(render_error(
+                        base.clone().field("fields"),
+                        "dedupe fields are empty",
+                    ));
+                }
+                let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+                for field in fields {
+                    if !seen.insert(field.as_str()) {
+                        return Err(render_error(
+                            base.clone().field("fields"),
+                            format!("duplicate dedupe field {field:?}"),
+                        ));
+                    }
+                }
+                let mut seen_keys: std::collections::BTreeSet<Vec<String>> =
+                    std::collections::BTreeSet::new();
+                let mut kept = Vec::with_capacity(rows.len());
+                for row in rows.drain(..) {
+                    let mut key = Vec::with_capacity(fields.len());
+                    for field in fields {
+                        let datum = row.get(field).ok_or_else(|| {
+                            render_error(
+                                base.clone().field("fields"),
+                                format!("dedupe field {field:?} is missing"),
+                            )
+                        })?;
+                        key.push(datum.label());
+                    }
+                    if seen_keys.insert(key.clone()) {
+                        kept.push(row);
+                    }
+                }
+                rows = kept;
+            }
             Transform::Limit { count } => {
                 if *count == 0 {
                     return Err(render_error(

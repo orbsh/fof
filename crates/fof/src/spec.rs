@@ -258,6 +258,10 @@ pub enum Transform {
     Drop {
         fields: Vec<String>,
     },
+    /// Keep the first row for each distinct tuple of listed fields (ADR 0076).
+    Dedupe {
+        fields: Vec<String>,
+    },
 }
 
 /// A row predicate for `filter`.

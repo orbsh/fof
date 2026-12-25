@@ -120,5 +120,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M67 已落地：`drop` 数据变换（`Transform::Drop { fields }`，删除指定字段并裁剪 schema 与校验错误码；parity 195 项）（ADR 0073）。
 - M68 已落地：水平图例换行布局（`legend_layout_wrapped`/`legend_elements_wrapped`/`hit_test_legend_wrapped`/`toggle_legend_wrapped` 及 wasm `legend_*_wrapped` 导出；parity 198 项）（ADR 0074）。
 - M69 已落地：`clamp` 数据变换（`Transform::Clamp { field, min, max, as }`，可选单边/双边边界与校验错误码；parity 200 项）（ADR 0075）。
+- M70 已落地：`dedupe` 数据变换（`Transform::Dedupe { fields }`，按字段元组保留首行与校验错误码；parity 202 项）（ADR 0076）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。
