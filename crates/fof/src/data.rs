@@ -864,6 +864,38 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
+            Transform::Rename { from, to } => {
+                if to.is_empty() {
+                    return Err(render_error(
+                        base.clone().field("to"),
+                        "rename target is empty",
+                    ));
+                }
+                if from != to && rows.iter().any(|row| row.get(to).is_some()) {
+                    return Err(render_error(
+                        base.clone().field("to"),
+                        format!("rename target {to:?} collides with an existing field"),
+                    ));
+                }
+                for row in &mut rows {
+                    if from == to {
+                        if row.get(from).is_none() {
+                            return Err(render_error(
+                                base.clone().field("from"),
+                                format!("rename source field {from:?} is missing"),
+                            ));
+                        }
+                        continue;
+                    }
+                    let datum = row.fields.remove(from).ok_or_else(|| {
+                        render_error(
+                            base.clone().field("from"),
+                            format!("rename source field {from:?} is missing"),
+                        )
+                    })?;
+                    row.fields.insert(to.clone(), datum);
+                }
+            }
             Transform::Limit { count } => {
                 if *count == 0 {
                     return Err(render_error(

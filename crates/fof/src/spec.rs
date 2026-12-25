@@ -231,6 +231,11 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Rename a field in place, preserving row ids and values (ADR 0068).
+    Rename {
+        from: String,
+        to: String,
+    },
 }
 
 /// A row predicate for `filter`.

@@ -40,7 +40,8 @@
 //! aggregate and window ops (ADR 0062). M57: variance/std_dev aggregate and window ops (ADR
 //! 0063). M58: count_distinct aggregate and window op (ADR 0064). M59: wasm mark hit testing
 //! exports (ADR 0065). M60: continuous-scale pixel/value mapping and wasm exports (ADR 0066).
-//! M61: discrete-scale category mapping and wasm exports (ADR 0067).
+//! M61: discrete-scale category mapping and wasm exports (ADR 0067). M62: rename data transform
+//! (ADR 0068).
 
 #![cfg_attr(
     test,

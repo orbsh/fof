@@ -130,6 +130,8 @@ pub enum Code {
     EmptyLagOutput,
     DuplicateLagOutput,
     LagRequiresNumeric,
+    EmptyRenameTarget,
+    DuplicateRenameTarget,
 }
 
 impl Code {
@@ -193,6 +195,8 @@ impl Code {
             Code::EmptyLagOutput => "empty_lag_output",
             Code::DuplicateLagOutput => "duplicate_lag_output",
             Code::LagRequiresNumeric => "lag_requires_numeric",
+            Code::EmptyRenameTarget => "empty_rename_target",
+            Code::DuplicateRenameTarget => "duplicate_rename_target",
         }
     }
 }
@@ -981,6 +985,27 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         Code::InvalidLimitCount,
                         "limit count must be at least 1",
                     );
+                }
+            }
+            Transform::Rename { from, to } => {
+                let profile = require_field(ck, &schema, from, base.clone().field("from"));
+                if to.is_empty() {
+                    ck.error(
+                        base.clone().field("to"),
+                        Code::EmptyRenameTarget,
+                        "rename target is empty",
+                    );
+                } else if to != from && schema.contains_key(to) {
+                    ck.error(
+                        base.clone().field("to"),
+                        Code::DuplicateRenameTarget,
+                        format!("rename target {to:?} collides with an existing field"),
+                    );
+                } else if to != from
+                    && let Some(profile) = profile
+                {
+                    schema.remove(from);
+                    schema.insert(to.clone(), profile);
                 }
             }
             Transform::Lag {

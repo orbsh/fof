@@ -1094,6 +1094,39 @@ async function run() {
   );
   wasm.unmount(categoryMapId);
 
+  const renameSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: 20 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "value", scale: "linear" },
+    },
+    transforms: [{ type: "rename", from: "sales", to: "value" }],
+  };
+  const renameId = wasm.mount(el6, { spec: renameSpec }, hooks6, { style, margin });
+  const renameSnap = wasm.scene_json(renameId);
+  check(
+    "rename transform snapshot",
+    renameSnap.rows.length === 2
+      && renameSnap.rows.map((row) => row.fields.value).join(",") === "10,20"
+      && renameSnap.rows.every((row) => !("sales" in row.fields))
+      && renameSnap.marks.length === 2,
+    renameSnap.rows,
+  );
+  const renameTable = wasm.accessible_table(renameId);
+  check(
+    "rename transform accessible table",
+    renameTable.columns.join(",") === "id,month,value"
+      && renameTable.rows[0].join("|") === "a|Jan|10"
+      && renameTable.rows[1].join("|") === "b|Feb|20",
+    renameTable,
+  );
+  wasm.unmount(renameId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
