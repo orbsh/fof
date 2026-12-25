@@ -33,6 +33,13 @@ const style = {
   hover_color: rgba(0, 255, 0),
   focus_color: rgba(0, 128, 255),
 };
+const PNG_TEST_FONT_B64 = "AAEAAAAHAEAAAgAwY21hcAAJAHYAAAEAAAAALGdseWbxy2aYAAABNAAAAFxoZWFk8jXd+AAAAHwAAAA2aGhlYQZhAMoAAAC0AAAAJGhtdHgEdABqAAAA+AAAAAhsb2NhAC4AFAAAASwAAAAGbWF4cAAFAAsAAADYAAAAIAABAAAAAQAA9ZwpRF8PPPUAAgPoAAAAALSS9AAAAAAA3C+mXAAGAAACWAK8AAAAAwACAAAAAAAAAAEAAAQA/nAAAAJYAAb//wJYAAEAAAAAAAAAAAAAAAAAAAACAAEAAAACAAsAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAACWABkAhwABgAAAAEAAAADAAAADAAEACAAAAAEAAQAAQAAAEH//wAAAEH////AAAEAAAAAAAAAFAAuAAAAAgBkAAACWAK8AAMABwAAMxEhESUhESFkAfT+NAGk/lwCvP1EKAJsAAIABgAAAh0CkAACAAoAABMzAwETMxMjJyMHrcRj/vjaYN1ZPu9CAQsBQP21ApD9cMjIAA=="; // tiny test font for rasterization checks (ttf-parser test fixture)
+function decodeBase64(text) {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
 const margin = { top: 20, right: 20, bottom: 40, left: 50 };
 const results = { checks: [], errors: [] };
 function check(name, ok, detail) {
@@ -189,6 +196,22 @@ async function run() {
       && stateSchema.properties.overrides && stateSchema.properties.selection,
     Object.keys(stateSchema.properties || {}),
   );
+  const pngBytes = wasm.png(id, decodeBase64(PNG_TEST_FONT_B64));
+  const pngView = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
+  const pngHeaderOk = pngBytes instanceof Uint8Array && pngBytes.length > 64
+    && pngBytes[0] === 137 && pngBytes[1] === 80 && pngBytes[2] === 78 && pngBytes[3] === 71
+    && pngBytes[12] === 73 && pngBytes[13] === 72 && pngBytes[14] === 68 && pngBytes[15] === 82
+    && pngView.getUint32(16) === 400 && pngView.getUint32(20) === 300;
+  check("png export bytes", pngHeaderOk, {
+    length: pngBytes.length,
+    header: Array.from(pngBytes.slice(0, 24)),
+  });
+  let badPngFont = false;
+  try { wasm.png(id, new Uint8Array([1, 2, 3, 4])); } catch (error) { badPngFont = String(error).includes("font"); }
+  check("png export invalid font rejects", badPngFont);
+  let badPngContext = false;
+  try { wasm.png(999999, decodeBase64(PNG_TEST_FONT_B64)); } catch (error) { badPngContext = String(error).includes("unknown context"); }
+  check("png export unknown context rejects", badPngContext);
 
   // Full update to aggregate (sort leaves Feb first, Jan second; 18 and 20).
   const aggregate = await (await fetch("/examples/aggregate.json")).json();

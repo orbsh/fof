@@ -30,6 +30,7 @@ legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, ser
 legend_click(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { type, series, hidden, hidden_series } | null
 key(ctx, key, extend) -> ()
 svg(ctx) -> string
+png(ctx, fontData) -> Uint8Array
 spec_schema() -> string
 state_schema() -> string
 scene_json(ctx) -> { width, height, scales, shapes, axes, polar_axes, marks, elements, controls, readout, rows, encoding, series_field, coordinate }
@@ -116,6 +117,8 @@ await promise; // true when finished, false when cancelled
 - SVG export: `svg(ctx)` returns the current scene and style as a self-contained SVG document
   (same paint list as the canvas, including selection/hover/hidden-series state; escaping follows
   the core writer) (M41, ADR 0047).
+- PNG export: `png(ctx, fontData)` rasterizes the current scene to PNG bytes (`Uint8Array`)
+  using caller-supplied font bytes; invalid font or unknown context rejects (M45, ADR 0051).
 - Schema export: `spec_schema()` and `state_schema()` return the core `Spec` and `ReaderState`
   JSON Schema documents as strings, matching `fof::spec_schema()` / `fof::state_schema()` (M44,
   ADR 0050).

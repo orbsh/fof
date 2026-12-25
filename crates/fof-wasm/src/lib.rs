@@ -1148,6 +1148,19 @@ pub fn state_schema() -> Result<String, JsValue> {
     serde_json::to_string(&fof::state_schema()).map_err(|error| err(format!("fof: {error}")))
 }
 
+/// Rasterize the current scene to PNG bytes using the caller-supplied font data.
+/// Mirrors core `to_png(scene, font_data)`; invalid font or unknown context rejects.
+#[wasm_bindgen]
+pub fn png(id: u32, font_data: &[u8]) -> Result<js_sys::Uint8Array, JsValue> {
+    match with_context(id, |context| {
+        fof::to_png(&context.scene, font_data).map_err(|error| error.to_string())
+    }) {
+        Some(Ok(bytes)) => Ok(js_sys::Uint8Array::from(bytes.as_slice())),
+        Some(Err(message)) => Err(err(format!("fof: {message}"))),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Export the current scene as a self-contained SVG document using the stored style (font
 /// family token). Mirrors core `to_svg(scene, style)`; unknown context rejects.
 #[wasm_bindgen]
