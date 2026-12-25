@@ -307,6 +307,38 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
             Transform::Dodge { .. } => {
                 // Dodging is a layout state applied by the scene builder.
             }
+            Transform::Bin {
+                field,
+                step,
+                output,
+            } => {
+                if !step.is_finite() || *step <= 0.0 {
+                    return Err(render_error(
+                        base.clone().field("step"),
+                        "bin step must be a finite positive number",
+                    ));
+                }
+                for row in &mut rows {
+                    let value = match row.get(field) {
+                        Some(Datum::Number(value)) => *value,
+                        _ => {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("bin requires numeric values in field {field:?}"),
+                            ));
+                        }
+                    };
+                    let lower = (value / step).floor() * step;
+                    if !lower.is_finite() {
+                        return Err(render_error(
+                            base.clone().field("field"),
+                            format!("bin result is not finite for field {field:?}"),
+                        ));
+                    }
+                    let lower = if lower == 0.0 { 0.0 } else { lower };
+                    row.fields.insert(output.clone(), Datum::Number(lower));
+                }
+            }
             Transform::Smooth { field } => {
                 let values: Vec<f64> = rows
                     .iter()

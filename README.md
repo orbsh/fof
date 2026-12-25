@@ -87,5 +87,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M34 landed: keyboard navigation and accessible row focus (`ReaderState.focus`/`Controls.focus`; `Key`/`key_event` navigation and Enter/Space activation; wasm `key(ctx, key, extend)` with `focus`/`activate` events; parity 115 checks) (ADR 0040).
 - M35 landed: scene snapshot JSON export (`Serialize` for scene/introspection types and plain scalar rows; `scene_to_json` behind `json`; wasm `scene_json(ctx)`; parity 118 checks) (ADR 0041).
 - M36 landed: accessible data table readout (`AccessibleTable` / `Scene::accessible_table` columns/rows/row_ids/summary; wasm `accessible_table(ctx)`; parity 120 checks) (ADR 0042).
+- M37 landed: `bin` data transform (`Transform::Bin { field, step, as }` lower bin edges into output field; validation codes; parity 122 checks) (ADR 0043).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

@@ -3,13 +3,14 @@
 <title>FoF wasm parity</title>
 <style>
   body { margin: 0; background: #fff; }
-  #host, #host2, #host3, #host4, #host5 { width: 400px; height: 300px; }
+  #host, #host2, #host3, #host4, #host5, #host6 { width: 400px; height: 300px; }
 </style>
 <div id="host"></div>
 <div id="host2"></div>
 <div id="host3"></div>
 <div id="host4"></div>
 <div id="host5"></div>
+<div id="host6"></div>
 <script type="module">
 import init, * as wasm from "../pkg/fof_wasm.js";
 import { playTransition } from "../js/transition.js";
@@ -275,6 +276,44 @@ async function run() {
   check("invalid key rejected", badKey);
   wasm.apply(id2, { state: { selection: ["r1"] } });
   hooks2.events.length = 0;
+
+  // Bin transform: histogram through bin + aggregate in the browser carrier.
+  const binSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: 14 } },
+      { id: "c", fields: { month: "Mar", sales: 12 } },
+      { id: "d", fields: { month: "Apr", sales: 16 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "bucket", scale: "band" },
+      y: { field: "n", scale: "linear" },
+    },
+    transforms: [
+      { type: "bin", field: "sales", step: 5, as: "bucket" },
+      { type: "aggregate", group_by: ["bucket"], ops: [{ op: "count", as: "n" }] },
+    ],
+  };
+  const el6 = document.getElementById("host6");
+  const hooks6 = { events: [], send(event, value) { this.events.push({ event, value }); } };
+  const id6 = wasm.mount(el6, { spec: binSpec }, hooks6, { style, margin });
+  const binSnap = wasm.scene_json(id6);
+  check(
+    "bin transform histogram snapshot",
+    binSnap.rows.length === 2 && binSnap.rows[0].fields.bucket === 10 && binSnap.rows[0].fields.n === 3
+      && binSnap.rows[1].fields.bucket === 15 && binSnap.rows[1].fields.n === 1 && binSnap.marks.length === 2,
+    binSnap.rows,
+  );
+  const binTable = wasm.accessible_table(id6);
+  check(
+    "bin transform accessible table",
+    binTable.columns.join(",") === "id,bucket,n" && binTable.row_ids.join(",") === "10,15"
+      && binTable.rows[0].join("|") === "10|10|3" && binTable.rows[1].join("|") === "15|15|1",
+    binTable,
+  );
+  wasm.unmount(id6);
 
   // Transition binding: fixed 0..40 domain (row c) so the bar top moves through the transition.
   const transFrom = {

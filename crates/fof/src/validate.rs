@@ -101,6 +101,10 @@ pub enum Code {
     ScaleRequiresPositive,
     ScaleRequiresTime,
     EmptyTooltipFields,
+    InvalidBinStep,
+    EmptyBinOutput,
+    DuplicateBinOutput,
+    BinRequiresNumeric,
 }
 
 impl Code {
@@ -135,6 +139,10 @@ impl Code {
             Code::ScaleRequiresPositive => "scale_requires_positive",
             Code::ScaleRequiresTime => "scale_requires_time",
             Code::EmptyTooltipFields => "empty_tooltip_fields",
+            Code::InvalidBinStep => "invalid_bin_step",
+            Code::EmptyBinOutput => "empty_bin_output",
+            Code::DuplicateBinOutput => "duplicate_bin_output",
+            Code::BinRequiresNumeric => "bin_requires_numeric",
         }
     }
 }
@@ -635,6 +643,44 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
             }
             Transform::Smooth { field } => {
                 require_field(ck, &schema, field, base.clone().field("field"));
+            }
+            Transform::Bin {
+                field,
+                step,
+                output,
+            } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::BinRequiresNumeric,
+                        format!("bin requires numeric values in field {field:?}"),
+                    );
+                }
+                if !step.is_finite() || *step <= 0.0 {
+                    ck.error(
+                        base.clone().field("step"),
+                        Code::InvalidBinStep,
+                        "bin step must be a finite positive number",
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyBinOutput,
+                        "bin output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateBinOutput,
+                        format!("bin output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
+                }
             }
         }
     }

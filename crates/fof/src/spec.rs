@@ -163,6 +163,14 @@ pub enum Transform {
     Smooth {
         field: String,
     },
+    /// Quantise a numeric field into lower bin edges written to `as` (ADR 0043).
+    Bin {
+        field: String,
+        step: f64,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
 }
 
 /// A row predicate for `filter`.

@@ -17,9 +17,9 @@ orthogonal.
 - **Channels** are `x`, `y`, `color`, `size`, `shape`, `text`.
 - **Scale types**: `linear`, `log`, `time`, `band` and `point`.
 - **Coordinates**: `cartesian` first; `theta` and `polar` added in M6 (ADR 0012).
-- **Transforms** are a closed small set: `filter`, `sort`, `aggregate`, plus the layout-class
-  `stack`, `dodge` and `smooth`. `bin`, `fold`, `window` and friends come later. Each transform's
-  semantics is written down and testable.
+- **Transforms** are a closed small set: `filter`, `sort`, `aggregate`, `bin` (M37, ADR 0043),
+  plus the layout-class `stack`, `dodge` and `smooth`. `fold`, `window` and friends come later.
+  Each transform's semantics is written down and testable.
 - **Facets and small multiples** are not in the grammar at first: several charts are composed in a
   layout (the way fluxen's radar example composes several charts).
 

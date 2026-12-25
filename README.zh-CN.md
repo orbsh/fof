@@ -87,5 +87,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M34 已落地：键盘导航与无障碍行焦点（`ReaderState.focus`/`Controls.focus`；`Key`/`key_event` 导航与 Enter/Space 激活；wasm `key(ctx, key, extend)` 与 `focus`/`activate` 事件；parity 115 项）（ADR 0040）。
 - M35 已落地：场景快照 JSON 导出（场景/内省类型 `Serialize` 与纯标量行字段；`json` feature 下 `scene_to_json`；wasm `scene_json(ctx)`；parity 118 项）（ADR 0041）。
 - M36 已落地：无障碍数据表读取（`AccessibleTable` / `Scene::accessible_table` 的 columns/rows/row_ids/summary；wasm `accessible_table(ctx)`；parity 120 项）（ADR 0042）。
+- M37 已落地：`bin` 数据变换（`Transform::Bin { field, step, as }` 数值下界分箱写入输出字段；校验错误码；parity 122 项）（ADR 0043）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。
