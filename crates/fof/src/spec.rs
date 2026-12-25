@@ -239,6 +239,10 @@ pub enum Transform {
         from: String,
         to: String,
     },
+    /// Keep only the listed fields in every row, preserving row ids and order (ADR 0071).
+    Select {
+        fields: Vec<String>,
+    },
 }
 
 /// A row predicate for `filter`.

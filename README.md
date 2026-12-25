@@ -115,5 +115,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M62 landed: `rename` data transform (`Transform::Rename { from, to }`, schema propagation, validation codes; parity 184 checks) (ADR 0068).
 - M63 landed: `window` alignment (`align`: trailing default / leading / centered on `Transform::Window`; parity 186 checks) (ADR 0069).
 - M64 landed: `mode` aggregate and window op (`AggregateKind::Mode`, most frequent datum/value with earliest tie-breaking; parity 188 checks) (ADR 0070).
+- M65 landed: `select` data transform (`Transform::Select { fields }`, schema projection, validation codes; parity 190 checks) (ADR 0071).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

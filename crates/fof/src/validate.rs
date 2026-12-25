@@ -132,6 +132,8 @@ pub enum Code {
     LagRequiresNumeric,
     EmptyRenameTarget,
     DuplicateRenameTarget,
+    EmptySelectFields,
+    DuplicateSelectField,
 }
 
 impl Code {
@@ -197,6 +199,8 @@ impl Code {
             Code::LagRequiresNumeric => "lag_requires_numeric",
             Code::EmptyRenameTarget => "empty_rename_target",
             Code::DuplicateRenameTarget => "duplicate_rename_target",
+            Code::EmptySelectFields => "empty_select_fields",
+            Code::DuplicateSelectField => "duplicate_select_field",
         }
     }
 }
@@ -988,6 +992,32 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         "limit count must be at least 1",
                     );
                 }
+            }
+            Transform::Select { fields } => {
+                if fields.is_empty() {
+                    ck.error(
+                        base.clone().field("fields"),
+                        Code::EmptySelectFields,
+                        "select fields are empty",
+                    );
+                    continue;
+                }
+                let mut selected = Schema::new();
+                for (index, field) in fields.iter().enumerate() {
+                    let path = base.clone().field("fields").index(index);
+                    if selected.contains_key(field) {
+                        ck.error(
+                            path,
+                            Code::DuplicateSelectField,
+                            format!("duplicate selected field {field:?}"),
+                        );
+                        continue;
+                    }
+                    if let Some(profile) = require_field(ck, &schema, field, path) {
+                        selected.insert(field.clone(), profile);
+                    }
+                }
+                schema = selected;
             }
             Transform::Rename { from, to } => {
                 let profile = require_field(ck, &schema, from, base.clone().field("from"));

@@ -943,6 +943,36 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                     row.fields.insert(to.clone(), datum);
                 }
             }
+            Transform::Select { fields } => {
+                if fields.is_empty() {
+                    return Err(render_error(
+                        base.clone().field("fields"),
+                        "select fields are empty",
+                    ));
+                }
+                let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+                for field in fields {
+                    if !seen.insert(field.as_str()) {
+                        return Err(render_error(
+                            base.clone().field("fields"),
+                            format!("duplicate selected field {field:?}"),
+                        ));
+                    }
+                }
+                for row in &mut rows {
+                    let mut kept = std::collections::BTreeMap::new();
+                    for field in fields {
+                        let datum = row.get(field).cloned().ok_or_else(|| {
+                            render_error(
+                                base.clone().field("fields"),
+                                format!("selected field {field:?} is missing"),
+                            )
+                        })?;
+                        kept.insert(field.clone(), datum);
+                    }
+                    row.fields = kept;
+                }
+            }
             Transform::Limit { count } => {
                 if *count == 0 {
                     return Err(render_error(

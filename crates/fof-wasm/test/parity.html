@@ -1250,6 +1250,39 @@ async function run() {
   );
   wasm.unmount(modeWindowId);
 
+  const selectSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10, note: "keep out" } },
+      { id: "b", fields: { month: "Feb", sales: 20, note: "drop me" } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "select", fields: ["month", "sales"] }],
+  };
+  const selectId = wasm.mount(el6, { spec: selectSpec }, hooks6, { style, margin });
+  const selectSnap = wasm.scene_json(selectId);
+  check(
+    "select transform snapshot",
+    selectSnap.rows.length === 2
+      && selectSnap.rows.every((row) => !("note" in row.fields))
+      && selectSnap.rows.map((row) => row.fields.sales).join(",") === "10,20"
+      && selectSnap.rows.map((row) => row.id).join(",") === "a,b",
+    selectSnap.rows,
+  );
+  const selectTable = wasm.accessible_table(selectId);
+  check(
+    "select transform accessible table",
+    selectTable.columns.join(",") === "id,month,sales"
+      && selectTable.rows[0].join("|") === "a|Jan|10"
+      && selectTable.rows[1].join("|") === "b|Feb|20",
+    selectTable,
+  );
+  wasm.unmount(selectId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
