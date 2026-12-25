@@ -42,5 +42,6 @@ time-parseable strings interpolate in their own right.
   refusal of non-time/non-numeric mismatches and entering-row behaviour (118 native tests total);
   the wasm parity suite is unchanged (75 checks) because no wasm surface changed.
 - Automatic baseline inference from geometry landed in M24 (ADR 0030); geometry path morphing
-  landed as a primitive in M25 (ADR 0031); cross-mark transition wiring and the fluxen wasm build
-  step remain open; the acc direct JSON bridge landed in M23 (ADR 0029).
+  landed as a primitive in M25 (ADR 0031); cross-mark scene morphing landed in M26 (ADR 0032);
+  a `Transition`-level cross-spec wrapper and the fluxen wasm build step remain open; the acc
+  direct JSON bridge landed in M23 (ADR 0029).

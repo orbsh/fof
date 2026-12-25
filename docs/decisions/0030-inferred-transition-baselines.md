@@ -34,5 +34,6 @@ so entering points and lines can start at the plot's low domain edge instead of 
   none.
 - `tests/m24.rs` covers point/bar/scatter/time-string cases and an end-to-end inferred-baseline
   entering-row transition (127 native tests total); wasm parity remains 75 checks.
-- Geometry path morphing landed as a primitive in M25 (ADR 0031); cross-mark transition wiring
-  and the fluxen wasm build step remain open.
+- Geometry path morphing landed as a primitive in M25 (ADR 0031); cross-mark scene morphing
+  landed in M26 (ADR 0032); a `Transition`-level cross-spec wrapper and the fluxen wasm build
+  step remain open.

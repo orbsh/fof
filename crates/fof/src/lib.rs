@@ -22,7 +22,7 @@
 //! M20: per-field transition enter/exit baselines (ADR 0026). M21: transition from a
 //! `DataDelta` (ADR 0027). M22: time-string interpolation (ADR 0028). M23: acc direct JSON
 //! bridge (ADR 0029). M24: inferred transition baselines (ADR 0030). M25: geometry path
-//! morphing (ADR 0031).
+//! morphing (ADR 0031). M26: cross-mark scene morphing (ADR 0032).
 
 #![cfg_attr(
     test,

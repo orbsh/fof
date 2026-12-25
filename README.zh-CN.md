@@ -75,6 +75,7 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M22 已落地：过渡中的时间字符串插值（ISO 时间字符串按 UTC 毫秒插值，中间帧输出规范字符串，端点保持原样，时区偏移归一到 UTC；其他非数值不匹配仍拒绝）（ADR 0028）。
 - M23 已落地：acc 直转 JSON 文本桥（`acc-carrier` 下 `acc_typed_from_descriptor`、`acc_typed_spec`、`acc_typed_state_spec`；枚举/元组/值区域映射为 `Variant`；`tests/m23.rs` 经 acc 直转转换器往返验证）（ADR 0029）。
 - M24 已落地：由场景几何自动推断过渡基线（`TransitionBaselines::from_scene` 对数值字段取连续 x/y/size 域下界；跳过离散 scale 与时间字符串）（ADR 0030）。
-- M25 已落地：几何路径变形原语（`Geometry::morph` 支持 Rect/Circle/Wedge/Text/Polyline/Polygon，点数不同按弧长重采样，跨变体按闭合多边形变形）（ADR 0031）。仍开放：将变形接入跨 mark 的渲染过渡与 fluxen 容器镜像里构建 wasm 产物的步骤仍开放。
+- M25 已落地：几何路径变形原语（`Geometry::morph` 支持 Rect/Circle/Wedge/Text/Polyline/Polygon，点数不同按弧长重采样，跨变体按闭合多边形变形）（ADR 0031）。
+- M26 已落地：跨 mark 场景变形（`Element::morph` 与 `Scene::morph` 按序配对 marks/elements，变形几何与绘制，采用目标元数据，尺寸或数量不匹配时拒绝）（ADR 0032）。仍开放：不同非数据 spec 的 `Transition` 级包装与 fluxen 容器镜像里构建 wasm 产物的步骤仍开放。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

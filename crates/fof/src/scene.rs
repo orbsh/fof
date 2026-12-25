@@ -157,6 +157,241 @@ pub enum Element {
     },
 }
 
+impl Element {
+    fn as_geometry(&self) -> Geometry {
+        match self {
+            Element::Rect {
+                x,
+                y,
+                width,
+                height,
+                ..
+            } => Geometry::Rect {
+                x: *x,
+                y: *y,
+                width: *width,
+                height: *height,
+            },
+            Element::Line { x1, y1, x2, y2, .. } => Geometry::Polyline {
+                points: vec![(*x1, *y1), (*x2, *y2)],
+            },
+            Element::Polyline { points, .. } => Geometry::Polyline {
+                points: points.clone(),
+            },
+            Element::Polygon { points, .. } => Geometry::Polygon {
+                points: points.clone(),
+            },
+            Element::Circle { cx, cy, r, .. } => Geometry::Circle {
+                cx: *cx,
+                cy: *cy,
+                r: *r,
+            },
+            Element::Text { x, y, .. } => Geometry::Text { x: *x, y: *y },
+        }
+    }
+
+    fn fill_color(&self) -> Color {
+        match self {
+            Element::Rect { fill, stroke, .. } => {
+                fill.or(*stroke).unwrap_or_else(|| Color::rgb(0, 0, 0))
+            }
+            Element::Line { stroke, .. } | Element::Polyline { stroke, .. } => *stroke,
+            Element::Polygon { fill, .. }
+            | Element::Circle { fill, .. }
+            | Element::Text { fill, .. } => *fill,
+        }
+    }
+
+    fn stroke_color(&self) -> Option<Color> {
+        match self {
+            Element::Rect { stroke, .. } => *stroke,
+            Element::Line { stroke, .. } | Element::Polyline { stroke, .. } => Some(*stroke),
+            Element::Polygon { .. } | Element::Circle { .. } | Element::Text { .. } => None,
+        }
+    }
+
+    fn stroke_width(&self) -> f64 {
+        match self {
+            Element::Rect { stroke_width, .. }
+            | Element::Line { stroke_width, .. }
+            | Element::Polyline { stroke_width, .. } => *stroke_width,
+            Element::Polygon { .. } | Element::Circle { .. } | Element::Text { .. } => 0.0,
+        }
+    }
+
+    /// Morph this paint element toward `other` at progress `t` (`0..=1`). Same-kind elements
+    /// interpolate their geometry; different kinds are converted to [`Geometry`] and morphed as
+    /// paths, then painted with `other`'s colour tokens. Text content, anchors and sizes always
+    /// come from `other`.
+    pub fn morph(&self, other: &Element, t: f64) -> Element {
+        let t = t.clamp(0.0, 1.0);
+        let lerp = |a: f64, b: f64| a + (b - a) * t;
+        match (self, other) {
+            (
+                Element::Rect {
+                    x: ax,
+                    y: ay,
+                    width: aw,
+                    height: ah,
+                    ..
+                },
+                Element::Rect {
+                    x: bx,
+                    y: by,
+                    width: bw,
+                    height: bh,
+                    fill,
+                    stroke,
+                    stroke_width,
+                },
+            ) => Element::Rect {
+                x: lerp(*ax, *bx),
+                y: lerp(*ay, *by),
+                width: lerp(*aw, *bw),
+                height: lerp(*ah, *bh),
+                fill: *fill,
+                stroke: *stroke,
+                stroke_width: *stroke_width,
+            },
+            (
+                Element::Line {
+                    x1: ax1,
+                    y1: ay1,
+                    x2: ax2,
+                    y2: ay2,
+                    ..
+                },
+                Element::Line {
+                    x1: bx1,
+                    y1: by1,
+                    x2: bx2,
+                    y2: by2,
+                    stroke,
+                    stroke_width,
+                },
+            ) => Element::Line {
+                x1: lerp(*ax1, *bx1),
+                y1: lerp(*ay1, *by1),
+                x2: lerp(*ax2, *bx2),
+                y2: lerp(*ay2, *by2),
+                stroke: *stroke,
+                stroke_width: *stroke_width,
+            },
+            (
+                Element::Polyline { points: a, .. },
+                Element::Polyline {
+                    points: b,
+                    stroke,
+                    stroke_width,
+                },
+            ) => {
+                let points = if a.len() == b.len() {
+                    lerp_points(a, b, t)
+                } else {
+                    let n = a.len().max(b.len()).clamp(2, 128);
+                    let pa = resample_open(a, n);
+                    let pb = resample_open(b, n);
+                    lerp_points(&pa, &pb, t)
+                };
+                Element::Polyline {
+                    points,
+                    stroke: *stroke,
+                    stroke_width: *stroke_width,
+                }
+            }
+            (Element::Polygon { points: a, .. }, Element::Polygon { points: b, fill }) => {
+                let pts = morph_closed_points(a, b, t, 3);
+                Element::Polygon {
+                    points: pts,
+                    fill: *fill,
+                }
+            }
+            (
+                Element::Circle {
+                    cx: ax,
+                    cy: ay,
+                    r: ar,
+                    ..
+                },
+                Element::Circle {
+                    cx: bx,
+                    cy: by,
+                    r: br,
+                    fill,
+                },
+            ) => Element::Circle {
+                cx: lerp(*ax, *bx),
+                cy: lerp(*ay, *by),
+                r: lerp(*ar, *br),
+                fill: *fill,
+            },
+            (
+                Element::Text { x: ax, y: ay, .. },
+                Element::Text {
+                    x: bx,
+                    y: by,
+                    text,
+                    anchor,
+                    size,
+                    fill,
+                },
+            ) => Element::Text {
+                x: lerp(*ax, *bx),
+                y: lerp(*ay, *by),
+                text: text.clone(),
+                anchor: *anchor,
+                size: *size,
+                fill: *fill,
+            },
+            _ => {
+                let geometry = self.as_geometry().morph(&other.as_geometry(), t);
+                let fill = other.fill_color();
+                let stroke = other.stroke_color();
+                let stroke_width = other.stroke_width();
+                match geometry {
+                    Geometry::Rect {
+                        x,
+                        y,
+                        width,
+                        height,
+                    } => Element::Rect {
+                        x,
+                        y,
+                        width,
+                        height,
+                        fill: Some(fill),
+                        stroke,
+                        stroke_width,
+                    },
+                    Geometry::Circle { cx, cy, r } => Element::Circle { cx, cy, r, fill },
+                    Geometry::Polyline { points } => Element::Polyline {
+                        points,
+                        stroke: stroke.unwrap_or(fill),
+                        stroke_width: if stroke_width > 0.0 {
+                            stroke_width
+                        } else {
+                            1.0
+                        },
+                    },
+                    Geometry::Polygon { points } => Element::Polygon { points, fill },
+                    Geometry::Text { x, y } => Element::Text {
+                        x,
+                        y,
+                        text: String::new(),
+                        anchor: TextAnchor::Start,
+                        size: 0.0,
+                        fill,
+                    },
+                    Geometry::Wedge { .. } => Element::Polygon {
+                        points: Vec::new(),
+                        fill,
+                    },
+                }
+            }
+        }
+    }
+}
+
 /// A scale's domain in the readout.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Domain {
@@ -636,6 +871,80 @@ pub struct Scene {
     pub series_field: Option<String>,
     /// Effective coordinate system of the scene.
     pub coordinate: Coordinate,
+}
+
+impl Scene {
+    /// Morph this scene toward `other` at progress `t` (`0..=1`) producing a renderable
+    /// cross-mark frame. Scenes must share dimensions and have the same number of marks and
+    /// elements (typically two mark structures over the same row count and axis chrome); the
+    /// result takes `other`'s metadata, marks and paint tokens, interpolating every mark
+    /// geometry and every paint element with [`Geometry::morph`]/[`Element::morph`].
+    pub fn morph(&self, other: &Scene, t: f64) -> Result<Scene, SceneError> {
+        let path = Path::new().field("morph");
+        if (self.width - other.width).abs() > f64::EPSILON
+            || (self.height - other.height).abs() > f64::EPSILON
+        {
+            return Err(render_error(
+                path,
+                "scenes must have the same width and height to morph",
+            ));
+        }
+        if self.marks.len() != other.marks.len() {
+            return Err(render_error(
+                path.clone().field("marks"),
+                format!(
+                    "scenes have different mark counts: {} and {}",
+                    self.marks.len(),
+                    other.marks.len()
+                ),
+            ));
+        }
+        if self.elements.len() != other.elements.len() {
+            return Err(render_error(
+                path.field("elements"),
+                format!(
+                    "scenes have different element counts: {} and {}",
+                    self.elements.len(),
+                    other.elements.len()
+                ),
+            ));
+        }
+        let elements = self
+            .elements
+            .iter()
+            .zip(&other.elements)
+            .map(|(from, to)| from.morph(to, t))
+            .collect();
+        let marks = other
+            .marks
+            .iter()
+            .zip(&self.marks)
+            .map(|(to, from)| MarkGeometry {
+                mark: to.mark,
+                rows: to.rows.clone(),
+                series: to.series.clone(),
+                geometry: from.geometry.morph(&to.geometry, t),
+                selected: to.selected,
+                hovered: to.hovered,
+            })
+            .collect();
+        Ok(Scene {
+            width: other.width,
+            height: other.height,
+            scales: other.scales.clone(),
+            shapes: other.shapes.clone(),
+            axes: other.axes.clone(),
+            polar_axes: other.polar_axes.clone(),
+            marks,
+            elements,
+            controls: other.controls.clone(),
+            readout: other.readout.clone(),
+            rows: other.rows.clone(),
+            encoding: other.encoding.clone(),
+            series_field: other.series_field.clone(),
+            coordinate: other.coordinate,
+        })
+    }
 }
 
 /// Why a scene could not be built.
