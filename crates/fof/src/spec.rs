@@ -362,6 +362,11 @@ pub enum Predicate {
         #[cfg_attr(feature = "schema", schemars(with = "Vec<serde_json::Value>"))]
         values: Vec<Value>,
     },
+    /// Match string fields against a wildcard pattern (`*`, `?`), anchored (ADR 0094).
+    Like {
+        field: String,
+        pattern: String,
+    },
 }
 
 /// Comparison operators for `filter`.

@@ -2224,6 +2224,49 @@ async function run() {
     badIn,
   );
 
+  const likeRows = [
+    { id: "a", fields: { name: "apple", value: 1 } },
+    { id: "b", fields: { name: "apricot", value: 1 } },
+    { id: "c", fields: { name: "banana", value: 1 } },
+    { id: "d", fields: { name: "berry", value: 1 } },
+  ];
+  const likePrefixSpec = {
+    coordinate: "cartesian",
+    data: { rows: likeRows },
+    mark: "bar",
+    encoding: {
+      x: { field: "name", scale: "band" },
+      y: { field: "value", scale: "linear" },
+    },
+    transforms: [{
+      type: "filter",
+      predicate: { op: "like", field: "name", pattern: "a*" },
+    }],
+  };
+  const likePrefixId = wasm.mount(el6, { spec: likePrefixSpec }, hooks6, { style, margin });
+  const likePrefixSnap = wasm.scene_json(likePrefixId);
+  check(
+    "like predicate prefix snapshot",
+    likePrefixSnap.rows.map((row) => row.id).join(",") === "a,b",
+    likePrefixSnap.rows,
+  );
+  wasm.unmount(likePrefixId);
+  const likeMiddleSpec = {
+    ...likePrefixSpec,
+    transforms: [{
+      type: "filter",
+      predicate: { op: "like", field: "name", pattern: "*an*" },
+    }],
+  };
+  const likeMiddleId = wasm.mount(el6, { spec: likeMiddleSpec }, hooks6, { style, margin });
+  const likeMiddleSnap = wasm.scene_json(likeMiddleId);
+  check(
+    "like predicate contain snapshot",
+    likeMiddleSnap.rows.map((row) => row.id).join(",") === "c",
+    likeMiddleSnap.rows,
+  );
+  wasm.unmount(likeMiddleId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

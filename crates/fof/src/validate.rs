@@ -633,6 +633,9 @@ fn validate_predicate(ck: &mut Checker, schema: &Schema, predicate: &Predicate, 
                 }
             }
         }
+        Predicate::Like { field, .. } => {
+            require_field(ck, schema, field, path.clone().field("field"));
+        }
         Predicate::IsNull { field } | Predicate::NotNull { field } => {
             if field.is_empty() {
                 ck.error(

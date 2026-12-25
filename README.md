@@ -138,5 +138,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M85 landed: accessible table Markdown export (`AccessibleTable::to_markdown`/`Scene::to_markdown` and wasm `markdown(ctx)`; parity 232 checks) (ADR 0091).
 - M86 landed: diff/lag explicit `group_by` partitions (optional group_by combined with series; parity 234 checks) (ADR 0092).
 - M87 landed: `in` filter predicate (`Predicate::In`, scalar membership list; parity 236 checks) (ADR 0093).
+- M88 landed: `like` filter predicate (`Predicate::Like`, anchored `*`/`?` wildcard strings; parity 238 checks) (ADR 0094).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

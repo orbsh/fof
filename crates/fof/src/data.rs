@@ -179,7 +179,38 @@ fn eval_predicate(predicate: &Predicate, row: &DataRow) -> bool {
                 .iter()
                 .any(|value| left.cmp_total(&Datum::from_value(value)) == Ordering::Equal)
         }),
+        Predicate::Like { field, pattern } => match row.get(field) {
+            Some(Datum::Str(text)) => wildcard_match(pattern, text),
+            _ => false,
+        },
     }
+}
+
+fn wildcard_match(pattern: &str, text: &str) -> bool {
+    let pattern: Vec<char> = pattern.chars().collect();
+    let text: Vec<char> = text.chars().collect();
+    let (mut p, mut t) = (0, 0);
+    let (mut star, mut retry) = (None, 0);
+    while t < text.len() {
+        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == text[t]) {
+            p += 1;
+            t += 1;
+        } else if p < pattern.len() && pattern[p] == '*' {
+            star = Some(p);
+            retry = t;
+            p += 1;
+        } else if let Some(start) = star {
+            p = start + 1;
+            retry += 1;
+            t = retry;
+        } else {
+            return false;
+        }
+    }
+    while p < pattern.len() && pattern[p] == '*' {
+        p += 1;
+    }
+    p == pattern.len()
 }
 
 type Partitions = Vec<(Vec<String>, Vec<usize>)>;
