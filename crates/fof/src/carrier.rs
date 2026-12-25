@@ -209,7 +209,7 @@ mod json_carrier {
     use super::CarrierError;
     use crate::data::Datum;
     use crate::link::LinkSlot;
-    use crate::scene::{Color, Margin, Style};
+    use crate::scene::{Color, Margin, Scene, Style};
     use crate::spec::{Data, DataDelta, Spec};
     use crate::state::ReaderState;
     use serde::Deserialize;
@@ -281,6 +281,10 @@ mod json_carrier {
 
     pub fn state_from_json(text: &str) -> Result<ReaderState, CarrierError> {
         from_json(text)
+    }
+
+    pub fn scene_to_json(scene: &Scene) -> Result<String, CarrierError> {
+        to_json(scene)
     }
 
     pub fn color_to_json(color: &Color) -> Result<String, CarrierError> {
@@ -357,6 +361,6 @@ mod json_carrier {
 #[cfg(feature = "json")]
 pub use json_carrier::{
     color_from_json, color_to_json, data_from_json, data_to_json, delta_from_json, delta_to_json,
-    link_slot_from_json, link_slot_to_json, margin_from_json, margin_to_json, spec_from_json,
-    spec_to_json, state_from_json, state_to_json, style_from_json, style_to_json,
+    link_slot_from_json, link_slot_to_json, margin_from_json, margin_to_json, scene_to_json,
+    spec_from_json, spec_to_json, state_from_json, state_to_json, style_from_json, style_to_json,
 };

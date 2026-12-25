@@ -85,5 +85,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M32 landed: tooltip declaration and layout (`interaction.tooltip { fields, title? }` validation; deterministic `tooltip_layout` metrics/placement/clamping; wasm `tooltip(ctx, row_id, x, y)` export; parity 106 checks) (ADR 0038).
 - M33 landed: axis and legend hit testing (`Scene::hit_test_axis[_all]` labels/ticks/baselines; `Scene::legend_layout` + `Scene::hit_test_legend`; wasm `axis_hit`/`legend_layout`/`legend_hit`; parity 111 checks) (ADR 0039).
 - M34 landed: keyboard navigation and accessible row focus (`ReaderState.focus`/`Controls.focus`; `Key`/`key_event` navigation and Enter/Space activation; wasm `key(ctx, key, extend)` with `focus`/`activate` events; parity 115 checks) (ADR 0040).
+- M35 landed: scene snapshot JSON export (`Serialize` for scene/introspection types and plain scalar rows; `scene_to_json` behind `json`; wasm `scene_json(ctx)`; parity 118 checks) (ADR 0041).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

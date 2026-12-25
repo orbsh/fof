@@ -11,6 +11,7 @@ use crate::spec::{
 };
 use crate::validate::{Code, Diagnostic, Path, ValidationErrors};
 use acc::Value;
+use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,6 +23,20 @@ pub enum Datum {
     Bool(bool),
     Number(f64),
     Str(String),
+}
+
+impl serde::Serialize for Datum {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Datum::Null => serializer.serialize_unit(),
+            Datum::Bool(flag) => serializer.serialize_bool(*flag),
+            Datum::Number(number) => serializer.serialize_f64(*number),
+            Datum::Str(text) => serializer.serialize_str(text),
+        }
+    }
 }
 
 impl Datum {
@@ -92,7 +107,7 @@ pub(crate) fn format_number(value: f64) -> String {
 }
 
 /// One row after row-field conversion.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DataRow {
     pub id: String,
     pub fields: BTreeMap<String, Datum>,

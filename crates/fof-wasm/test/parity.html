@@ -103,6 +103,25 @@ async function run() {
   const westPixel = readPixel(el, 215, 60);
   check("line east midpoint", eastPixel[2] > 150 && eastPixel[0] < 120, eastPixel);
   check("line west midpoint", westPixel[0] > 150 && westPixel[2] < 120, westPixel);
+  const snapshot = wasm.scene_json(id);
+  check(
+    "scene snapshot core",
+    snapshot && snapshot.width === 400 && snapshot.height === 300 && snapshot.marks.length === 2
+      && snapshot.axes.length === 2 && snapshot.rows.length === 4 && snapshot.readout.rows_in === 4
+      && snapshot.scales.length >= 2,
+    snapshot && { width: snapshot.width, marks: snapshot.marks.length, axes: snapshot.axes.length, rows: snapshot.rows.length },
+  );
+  check(
+    "scene snapshot geometry",
+    snapshot && snapshot.marks[0].mark === "line" && snapshot.marks[0].geometry.type === "polyline"
+      && snapshot.marks[0].rows.join(",") === "a1,a3" && snapshot.marks[0].series === "east"
+      && snapshot.controls.legend.length === 2 && snapshot.rows[0].fields.sales === 10
+      && snapshot.encoding.x.field === "month",
+    snapshot && { mark: snapshot.marks[0], row: snapshot.rows[0] },
+  );
+  let badSnapshot = false;
+  try { wasm.scene_json(999999); } catch (_) { badSnapshot = true; }
+  check("scene snapshot unknown context rejects", badSnapshot);
   const legend = wasm.legend_layout(id, 10, 10, true);
   check(
     "legend layout",

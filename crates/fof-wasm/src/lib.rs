@@ -1067,6 +1067,21 @@ pub fn transition_cancel(id: u32) -> Result<(), JsValue> {
     }
 }
 
+/// Snapshot the current scene (paint list plus all introspection data: scales, axes, marks,
+/// controls, readout, rows, encoding) as JSON for hosts, tests and agents. Returns the same
+/// object shape as core `scene_to_json`.
+#[wasm_bindgen]
+pub fn scene_json(id: u32) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        serde_json::to_value(&context.scene).map_err(|error| error.to_string())
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Hit test axis chrome (labels, tick marks, baselines) at view pixel `(x, y)` with the given
 /// tolerance. Returns `{ channel, part, label, value, position }` or `null`.
 #[wasm_bindgen]

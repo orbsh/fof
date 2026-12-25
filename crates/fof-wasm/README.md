@@ -28,6 +28,7 @@ axis_hit(ctx, x, y, tolerance) -> { channel, part, label, value, position } | nu
 legend_layout(ctx, x, y, horizontal) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
 legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, series, hidden } | null
 key(ctx, key, extend) -> ()
+scene_json(ctx) -> { width, height, scales, shapes, axes, polar_axes, marks, elements, controls, readout, rows, encoding, series_field, coordinate }
 ```
 
 JS helper (`js/transition.js`):
@@ -100,6 +101,9 @@ await promise; // true when finished, false when cancelled
   `ArrowLeft`, `ArrowDown`, `ArrowUp`, `Home`, `End`, `Enter`, `Space`/`" "`, `Escape`), moves
   keyboard focus through visible rows, activates selection on Enter/Space, clears focus on
   Escape, and emits `focus` / `activate` events (M34, ADR 0040).
+- Snapshot: `scene_json(ctx)` returns the full computed scene as data — scales, axes, marks
+  (with tagged geometry), paint elements, controls, readout, visible rows and encoding — matching
+  core `scene_to_json` (M35, ADR 0041).
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; while dragging with a declared brush,
   `pointermove` emits `brush_preview` events and updates the live brush/selection, and release

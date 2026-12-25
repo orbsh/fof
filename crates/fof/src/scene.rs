@@ -105,7 +105,8 @@ pub struct View {
 }
 
 /// Horizontal text alignment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum TextAnchor {
     Start,
     Middle,
@@ -113,7 +114,8 @@ pub enum TextAnchor {
 }
 
 /// One drawing primitive in the paint list.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum Element {
     Rect {
         x: f64,
@@ -393,14 +395,15 @@ impl Element {
 }
 
 /// A scale's domain in the readout.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Domain {
     Continuous { min: f64, max: f64 },
     Discrete(Vec<String>),
 }
 
 /// One tick in a scale's readout.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TickInfo {
     /// Numeric value for a linear scale; `None` for a category.
     pub value: Option<f64>,
@@ -410,7 +413,7 @@ pub struct TickInfo {
 }
 
 /// A scale as exposed by the scene readout.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ScaleInfo {
     pub channel: String,
     pub scale: ScaleType,
@@ -421,7 +424,7 @@ pub struct ScaleInfo {
 }
 
 /// One axis tick's geometry.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AxisTick {
     pub label: String,
     pub value: Option<f64>,
@@ -432,7 +435,7 @@ pub struct AxisTick {
 
 /// One polar tick readout: label, numeric value (if linear), normalised position (0..1) and the
 /// anchor point on the ring or ray.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PolarTick {
     pub label: String,
     pub value: Option<f64>,
@@ -445,7 +448,7 @@ pub struct PolarTick {
 }
 
 /// Polar axis readout: centre, radius and the angular/radial tick lists.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PolarAxes {
     pub center: (f64, f64),
     pub radius: f64,
@@ -454,7 +457,7 @@ pub struct PolarAxes {
 }
 
 /// One axis's geometry.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AxisInfo {
     pub channel: String,
     pub line: ((f64, f64), (f64, f64)),
@@ -462,7 +465,7 @@ pub struct AxisInfo {
 }
 
 /// One legend entry: a series label, its resolved colour and whether the reader hid it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct LegendEntry {
     pub series: String,
     pub color: Option<Color>,
@@ -471,7 +474,7 @@ pub struct LegendEntry {
 
 /// The control surface exported as data: switches the presentation offers, the current
 /// choices, and the series legend (ADR 0002, ADR 0009).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Controls {
     pub coordinates: Vec<Coordinate>,
     pub coordinate: Coordinate,
@@ -493,7 +496,8 @@ pub struct Controls {
 }
 
 /// A mark's geometry, queryable without pixels.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub enum Geometry {
     Rect {
         x: f64,
@@ -811,7 +815,8 @@ fn resample_closed(points: &[(f64, f64)], n: usize) -> Vec<(f64, f64)> {
 }
 
 /// Point shapes assigned by a discrete `shape` channel in first-appearance order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Shape {
     Circle,
     Square,
@@ -820,14 +825,14 @@ pub enum Shape {
 }
 
 /// One entry of the shape mapping readout.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ShapeEntry {
     pub label: String,
     pub shape: Shape,
 }
 
 /// One drawn mark: its kind, the row ids it represents, its series and its geometry.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct MarkGeometry {
     pub mark: Mark,
     pub rows: Vec<String>,
@@ -840,7 +845,7 @@ pub struct MarkGeometry {
 }
 
 /// Draw readout: what went in, what came out, and why a canvas can be empty.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Readout {
     pub rows_in: usize,
     pub rows_out: usize,
@@ -851,7 +856,7 @@ pub struct Readout {
 }
 
 /// The computed figure: paint list plus introspection data.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Scene {
     pub width: f64,
     pub height: f64,

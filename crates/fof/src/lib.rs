@@ -27,7 +27,8 @@
 //! M29: wasm/JS binding for `MorphTransition` (ADR 0035). M30: JS timer wrapper timeout and
 //! force-finish (ADR 0036). M31: in-progress brush drag preview (ADR 0037). M32: tooltip
 //! declaration and layout (ADR 0038). M33: axis and legend hit testing (ADR 0039). M34:
-//! keyboard navigation and accessible row focus (ADR 0040).
+//! keyboard navigation and accessible row focus (ADR 0040). M35: scene snapshot JSON export
+//! (ADR 0041).
 
 #![cfg_attr(
     test,
@@ -97,8 +98,8 @@ pub use carrier::{
 #[cfg(feature = "json")]
 pub use carrier::{
     color_from_json, color_to_json, data_from_json, data_to_json, delta_from_json, delta_to_json,
-    link_slot_from_json, link_slot_to_json, margin_from_json, margin_to_json, spec_from_json,
-    spec_to_json, state_from_json, state_to_json, style_from_json, style_to_json,
+    link_slot_from_json, link_slot_to_json, margin_from_json, margin_to_json, scene_to_json,
+    spec_from_json, spec_to_json, state_from_json, state_to_json, style_from_json, style_to_json,
 };
 
 #[cfg(feature = "schema")]

@@ -21,7 +21,7 @@ JSON bridge, `0030` inferred transition baselines, `0031` geometry path morphing
 cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm build step,
 `0035` wasm morph transition binding, `0036` JS timeout/force-finish, `0037` brush drag preview,
 `0038` tooltip declaration/layout, `0039` axis and legend hit testing, `0040` keyboard
-navigation.
+navigation, `0041` scene snapshot JSON.
 
 ## 0. The name
 
@@ -367,6 +367,9 @@ The core works on typed Rust values; serialization lives outside the core.
 - **M34** — keyboard navigation and accessible row focus: `ReaderState.focus`/`Controls.focus`,
   `Key`/`key_event` focus movement and selection activation, `focus`/`activate` events, wasm
   `key(ctx, key, extend)` export and parity checks — ADR 0040.
+- **M35** — scene snapshot JSON export: `Serialize` for scene/introspection types and plain
+  scalar `Datum`, `scene_to_json` behind `json`, wasm `scene_json(ctx)` export and parity
+  checks — ADR 0041.
 
 ## 9. Open questions
 
