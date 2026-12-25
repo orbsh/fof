@@ -69,6 +69,7 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M16 已落地：`fof-wasm` 的过渡绑定（`transition_start`、`transition_at -> bool`、`transition_cancel`；调用方时钟、完成时提交目标文档、其他变更取消活动过渡、不发事件；parity 页面加第四个 host）（ADR 0022）。
 - M17 已落地：多字段联动槽（`LinkSlot { fields, tuples }`、`LinkSlot::single`、整元组精确匹配；wasm `link_slot(id, fields)` 接受单字段字符串或字段数组，统一 `{ fields, tuples }` 形态；parity 页面加多字段检查）（ADR 0023）。
 - M18 已落地：JS 过渡计时器包装（`crates/fof-wasm/js/transition.js`，`playTransition(wasm, ctx, payload, scheduler?)`，promise/cancel 与可注入 scheduler；parity 页面假 scheduler 检查）（ADR 0024）。
-- M19 已落地：持久化联动槽文本（`link_slot_to_json`/`link_slot_from_json` 严格 `{ fields, tuples }`、`LinkSlot::validate`；wasm `link_slot_text`/`link_parse`，`link_rows`/`apply_link` 接受 token 文本；parity 页面 token 检查）（ADR 0025）。仍开放：acc 直转桥仍开放；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
+- M19 已落地：持久化联动槽文本（`link_slot_to_json`/`link_slot_from_json` 严格 `{ fields, tuples }`、`LinkSlot::validate`；wasm `link_slot_text`/`link_parse`，`link_rows`/`apply_link` 接受 token 文本；parity 页面 token 检查）（ADR 0025）。
+- M20 已落地：逐字段过渡进/出基线（`TransitionBaselines { enter, exit }`、`Transition::with_baselines`，wasm `transition_start` 可选 `baselines`；parity 页面基线检查）（ADR 0026）。仍开放：acc 直转桥仍开放；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

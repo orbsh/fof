@@ -18,7 +18,7 @@ link_slot_text(ctx, fields) -> string | null
 link_parse(text) -> { fields, tuples }
 link_rows(ctx, slot) -> [rowId]
 apply_link(ctx, slot | null)
-transition_start(ctx, { spec, data?, state?, duration_ms, easing? })
+transition_start(ctx, { spec, data?, state?, duration_ms, easing?, baselines? })
 transition_at(ctx, elapsed_ms) -> bool
 transition_cancel(ctx)
 ```
@@ -52,9 +52,11 @@ await promise; // true when finished, false when cancelled
   selected); `link_parse(text)` revives it into the JS slot object; `link_rows` and `apply_link`
   also accept that text token directly. The token is validated on decode; transport and storage
   stay with the host.
-- Transition: `transition_start(ctx, { spec, data?, state?, duration_ms, easing? })` animates from
+- Transition: `transition_start(ctx, { spec, data?, state?, duration_ms, easing?, baselines? })` animates from
   the committed document to the target (`easing`: `linear` (default), `ease_out_cubic` or
-  `ease_in_out_cubic`); `transition_at(ctx, elapsed_ms)` paints a frame and returns `true` when
+  `ease_in_out_cubic`; `baselines`: optional `{ enter?: { field: number }, exit?: { field:
+  number } }` per-field numeric start/end values for entering/exiting rows, default zero);
+  `transition_at(ctx, elapsed_ms)` paints a frame and returns `true` when
   finished (committing the target document); `transition_cancel(ctx)` restores the committed
   document. The host owns the clock; transitions emit no events; `apply`/`update`/`resize` and
   pointer input cancel an active transition. `js/transition.js` exports `playTransition(wasm, ctx,

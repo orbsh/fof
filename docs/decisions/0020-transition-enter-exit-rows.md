@@ -36,8 +36,9 @@ or remove rows could not animate. M14 extends the row interpolation contract to 
 - Appends and removals animate with numeric fields opening/closing from zero; categories and
   labels of entering/exiting rows are visible for the whole transition.
 - Caveats (explicit, not hidden): numeric position fields (for example a time value or an index)
-  also start/end at zero, so hosts may prefer to interpolate via a separate display field;
-  non-numeric interpolation, per-field enter/exit baselines, geometry path morphing across
-  different mark structures, and a `DataDelta` convenience wrapper remain open.
+  also start/end at zero unless a per-field baseline is supplied via `TransitionBaselines` /
+  `Transition::with_baselines` (M20, ADR 0026); non-numeric interpolation, automatic baseline
+  inference from geometry, geometry path morphing across different mark structures, and a
+  `DataDelta` convenience wrapper remain open.
 - Remaining open items overall: acc direct text bridge, wasm JS linkage binding (landed M15) and
   transition binding (landed M16), fluxen wasm build step.

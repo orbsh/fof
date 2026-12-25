@@ -52,6 +52,17 @@ pub struct TransitionTiming {
     pub easing: Easing,
 }
 
+/// Per-field numeric baselines for entering and exiting rows. Fields not listed default to `0.0`
+/// (the ADR 0020 behaviour); a baseline changes where an entering row starts or an exiting row
+/// ends instead of zero.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TransitionBaselines {
+    /// Start values for numeric fields of entering rows.
+    pub enter: BTreeMap<String, f64>,
+    /// End values for numeric fields of exiting rows.
+    pub exit: BTreeMap<String, f64>,
+}
+
 /// A data transition between two frames with identical row schema.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Transition {
@@ -61,6 +72,7 @@ pub struct Transition {
     pub style: Style,
     pub state: ReaderState,
     pub timing: TransitionTiming,
+    pub baselines: TransitionBaselines,
 }
 
 fn numeric(value: &Value) -> Option<f64> {
@@ -112,9 +124,13 @@ fn interpolate_fields(from: &Value, to: &Value, t: f64) -> Result<Value, SceneEr
     Ok(Value::Map(out))
 }
 
-/// Interpolate the fields of an entering row: numeric fields grow from zero, non-numeric fields
-/// take the target value for the whole transition.
-fn entering_fields(fields: &Value, t: f64) -> Result<Value, SceneError> {
+/// Interpolate the fields of an entering row: numeric fields grow from their enter baseline (zero
+/// by default), non-numeric fields take the target value for the whole transition.
+fn entering_fields(
+    fields: &Value,
+    t: f64,
+    baselines: &BTreeMap<String, f64>,
+) -> Result<Value, SceneError> {
     let Value::Map(map) = fields else {
         return Err(transition_error(
             "fields",
@@ -125,7 +141,10 @@ fn entering_fields(fields: &Value, t: f64) -> Result<Value, SceneError> {
         .iter()
         .map(|(key, value)| {
             let value = match numeric(value) {
-                Some(target) => Value::Float(target * t),
+                Some(target) => {
+                    let baseline = baselines.get(key).copied().unwrap_or(0.0);
+                    Value::Float(baseline + (target - baseline) * t)
+                }
                 None => value.clone(),
             };
             (key.clone(), value)
@@ -134,9 +153,13 @@ fn entering_fields(fields: &Value, t: f64) -> Result<Value, SceneError> {
     Ok(Value::Map(out))
 }
 
-/// Interpolate the fields of an exiting row: numeric fields shrink to zero, non-numeric fields
-/// keep the source value for the whole transition.
-fn exiting_fields(fields: &Value, t: f64) -> Result<Value, SceneError> {
+/// Interpolate the fields of an exiting row: numeric fields shrink toward their exit baseline
+/// (zero by default), non-numeric fields keep the source value for the whole transition.
+fn exiting_fields(
+    fields: &Value,
+    t: f64,
+    baselines: &BTreeMap<String, f64>,
+) -> Result<Value, SceneError> {
     let Value::Map(map) = fields else {
         return Err(transition_error(
             "fields",
@@ -147,7 +170,10 @@ fn exiting_fields(fields: &Value, t: f64) -> Result<Value, SceneError> {
         .iter()
         .map(|(key, value)| {
             let value = match numeric(value) {
-                Some(source) => Value::Float(source * (1.0 - t)),
+                Some(source) => {
+                    let baseline = baselines.get(key).copied().unwrap_or(0.0);
+                    Value::Float(source + (baseline - source) * t)
+                }
                 None => value.clone(),
             };
             (key.clone(), value)
@@ -156,7 +182,12 @@ fn exiting_fields(fields: &Value, t: f64) -> Result<Value, SceneError> {
     Ok(Value::Map(out))
 }
 
-fn interpolate_rows(from: &[Row], to: &[Row], t: f64) -> Result<Vec<Row>, SceneError> {
+fn interpolate_rows(
+    from: &[Row],
+    to: &[Row],
+    t: f64,
+    baselines: &TransitionBaselines,
+) -> Result<Vec<Row>, SceneError> {
     let from_by_id: BTreeMap<&str, &Row> = from.iter().map(|row| (row.id.as_str(), row)).collect();
     let to_by_id: BTreeMap<&str, &Row> = to.iter().map(|row| (row.id.as_str(), row)).collect();
     if from_by_id.len() != from.len() || to_by_id.len() != to.len() {
@@ -181,7 +212,7 @@ fn interpolate_rows(from: &[Row], to: &[Row], t: f64) -> Result<Vec<Row>, SceneE
                 if t >= 1.0 {
                     to_row.fields.clone()
                 } else {
-                    entering_fields(&to_row.fields, t)?
+                    entering_fields(&to_row.fields, t, &baselines.enter)?
                 }
             }
         };
@@ -198,7 +229,7 @@ fn interpolate_rows(from: &[Row], to: &[Row], t: f64) -> Result<Vec<Row>, SceneE
             let fields = if t <= 0.0 {
                 from_row.fields.clone()
             } else {
-                exiting_fields(&from_row.fields, t)?
+                exiting_fields(&from_row.fields, t, &baselines.exit)?
             };
             rows.push(Row {
                 id: from_row.id.clone(),
@@ -207,6 +238,45 @@ fn interpolate_rows(from: &[Row], to: &[Row], t: f64) -> Result<Vec<Row>, SceneE
         }
     }
     Ok(rows)
+}
+
+fn validate_baselines(
+    rows: &[Row],
+    exclude: &std::collections::BTreeSet<&str>,
+    baselines: &BTreeMap<String, f64>,
+    kind: &str,
+) -> Result<(), SceneError> {
+    let selected: Vec<&Row> = rows
+        .iter()
+        .filter(|row| !exclude.contains(row.id.as_str()))
+        .collect();
+    for (field, value) in baselines {
+        if !value.is_finite() {
+            return Err(transition_error(
+                "baselines",
+                format!("{kind} baseline for field {field:?} must be finite"),
+            ));
+        }
+        for row in &selected {
+            let numeric_value = match &row.fields {
+                Value::Map(map) => map
+                    .iter()
+                    .find(|(key, _)| key == field)
+                    .and_then(|(_, value)| numeric(value)),
+                _ => None,
+            };
+            if numeric_value.is_none() {
+                return Err(transition_error(
+                    "baselines",
+                    format!(
+                        "{kind} baseline field {field:?} must be numeric in row {:?}",
+                        row.id
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 impl Transition {
@@ -235,7 +305,12 @@ impl Transition {
                 "transition specs must match except for data rows",
             ));
         }
-        interpolate_rows(&from.data.rows, &to.data.rows, 0.5)?;
+        interpolate_rows(
+            &from.data.rows,
+            &to.data.rows,
+            0.5,
+            &TransitionBaselines::default(),
+        )?;
         Ok(Self {
             from,
             to,
@@ -243,7 +318,33 @@ impl Transition {
             style,
             state,
             timing,
+            baselines: TransitionBaselines::default(),
         })
+    }
+
+    /// Replace the per-field enter/exit baselines. Baseline values must be finite, and each
+    /// listed field must be numeric in every entering (for `enter`) or exiting (for `exit`) row
+    /// of this transition. When there are no entering/exiting rows the field check is skipped
+    /// and only finiteness is checked.
+    pub fn with_baselines(mut self, baselines: TransitionBaselines) -> Result<Self, SceneError> {
+        let from_ids: std::collections::BTreeSet<&str> = self
+            .from
+            .data
+            .rows
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect();
+        let to_ids: std::collections::BTreeSet<&str> = self
+            .to
+            .data
+            .rows
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect();
+        validate_baselines(&self.to.data.rows, &from_ids, &baselines.enter, "entering")?;
+        validate_baselines(&self.from.data.rows, &to_ids, &baselines.exit, "exiting")?;
+        self.baselines = baselines;
+        Ok(self)
     }
 
     /// Build the scene for an elapsed time in milliseconds. Values outside the duration clamp to
@@ -269,7 +370,12 @@ impl Transition {
     }
 
     fn frame_at(&self, progress: f64) -> Result<Scene, SceneError> {
-        let rows = interpolate_rows(&self.from.data.rows, &self.to.data.rows, progress)?;
+        let rows = interpolate_rows(
+            &self.from.data.rows,
+            &self.to.data.rows,
+            progress,
+            &self.baselines,
+        )?;
         let data = Data { rows };
         let spec = if progress <= 0.0 {
             &self.from

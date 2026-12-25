@@ -293,6 +293,29 @@ async function run() {
   h3.flush(0);
   check("timer zero duration finishes", (await play4.promise) === true);
   check("timer zero duration target", near(readPixel(el4, 105, 120), [30, 80, 200, 255]), readPixel(el4, 105, 120));
+
+  // Baselines: entering row d starts at its enter baseline instead of zero.
+  const transEnter = {
+    ...transFrom,
+    data: { rows: [
+      { id: "a", fields: { cat: "A", v: 30 } },
+      { id: "b", fields: { cat: "B", v: 30 } },
+      { id: "c", fields: { cat: "C", v: 40 } },
+      { id: "d", fields: { cat: "D", v: 20 } },
+    ] },
+  };
+  wasm.transition_start(id4, { spec: transEnter, duration_ms: 1000, baselines: { enter: { v: 20 } } });
+  check("baseline enter start frame", near(readPixel(el4, 339, 150), [30, 80, 200, 255]), readPixel(el4, 339, 150));
+  wasm.transition_cancel(id4);
+  check("baseline cancel restores committed doc", near(readPixel(el4, 339, 150), [30, 80, 200, 255]), readPixel(el4, 339, 150));
+  wasm.transition_start(id4, { spec: transEnter, duration_ms: 1000 });
+  check("default enter baseline is zero", near(readPixel(el4, 339, 150), [255, 255, 255, 255]), readPixel(el4, 339, 150));
+  wasm.transition_cancel(id4);
+  let badBaseline = false;
+  try {
+    wasm.transition_start(id4, { spec: transEnter, duration_ms: 100, baselines: { enter: { missing: 1 } } });
+  } catch (_) { badBaseline = true; }
+  check("invalid baseline rejected", badBaseline);
   wasm.unmount(id4);
 
   const rect = el2.getBoundingClientRect();

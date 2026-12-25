@@ -15,7 +15,8 @@ donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales
 sequential palette token and polar label collision handling, `0018` row-driven transitions,
 `0019` cross-chart linkage local slot, `0020` transition entering/exiting rows, `0021` wasm
 linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tuples, `0024` JS
-transition timer wrapper, `0025` persistent linkage slot text.
+transition timer wrapper, `0025` persistent linkage slot text, `0026` transition field
+baselines.
 
 ## 0. The name
 
@@ -303,6 +304,11 @@ The core works on typed Rust values; serialization lives outside the core.
   `LinkSlot::validate`, wasm `link_slot_text`/`link_parse` and string-token acceptance in
   `link_rows`/`apply_link`; parity page token checks — ADR 0025. Still open: acc direct text
   bridge, fluxen wasm build step.
+- **M20** — per-field transition enter/exit baselines: `TransitionBaselines { enter, exit }`,
+  `Transition::with_baselines`, finite/numeric validation at `transition.baselines`, wasm
+  `transition_start` optional `baselines` payload; parity page baseline checks — ADR 0026. Still
+  open: acc direct text bridge, fluxen wasm build step, non-numeric interpolation, path morphing,
+  `DataDelta` wrapper.
 
 ## 9. Open questions
 

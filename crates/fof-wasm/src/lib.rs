@@ -13,12 +13,12 @@
 //! A `spec` delta without `data`/`row_delta` resets the table to the new spec's inline rows.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use fof::{
     Data, DataDelta, Datum, Easing, Event, EventRow, LayoutAxis, LinkSlot, Margin, PointerEvent,
-    ReaderState, Scene, SceneError, Spec, Style, Transition, TransitionTiming, build_scene_with,
-    events, link_slot_from_json, link_slot_from_selection, link_slot_to_json,
+    ReaderState, Scene, SceneError, Spec, Style, Transition, TransitionBaselines, TransitionTiming,
+    build_scene_with, events, link_slot_from_json, link_slot_from_selection, link_slot_to_json,
     linked_rows as fof_linked_rows, state_with_link,
 };
 use serde::Deserialize;
@@ -106,6 +106,15 @@ impl From<TransitionEasing> for Easing {
     }
 }
 
+#[derive(Deserialize, Default, Clone)]
+#[serde(deny_unknown_fields)]
+struct BaselinesPayload {
+    #[serde(default)]
+    enter: BTreeMap<String, f64>,
+    #[serde(default)]
+    exit: BTreeMap<String, f64>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TransitionPayload {
@@ -117,6 +126,8 @@ struct TransitionPayload {
     duration_ms: f64,
     #[serde(default = "default_transition_easing")]
     easing: TransitionEasing,
+    #[serde(default)]
+    baselines: Option<BaselinesPayload>,
 }
 
 fn default_transition_easing() -> TransitionEasing {
@@ -743,6 +754,15 @@ pub fn transition_start(id: u32, data: JsValue) -> Result<(), JsValue> {
             timing,
         )
         .map_err(scene_error_text)?;
+        let transition = match payload.baselines.clone() {
+            Some(baselines) => transition
+                .with_baselines(TransitionBaselines {
+                    enter: baselines.enter,
+                    exit: baselines.exit,
+                })
+                .map_err(scene_error_text)?,
+            None => transition,
+        };
         let scene = transition.at(0.0).map_err(scene_error_text)?;
         context.transition = Some(transition);
         context.scene = scene;
