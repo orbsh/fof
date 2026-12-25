@@ -273,6 +273,10 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Drop rows where any listed field is null or missing (ADR 0081).
+    DropNull {
+        fields: Vec<String>,
+    },
 }
 
 /// A row predicate for `filter`.

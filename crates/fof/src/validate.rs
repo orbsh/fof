@@ -147,6 +147,8 @@ pub enum Code {
     InvalidFillValue,
     EmptyFillOutput,
     DuplicateFillOutput,
+    EmptyDropNullFields,
+    DuplicateDropNullField,
 }
 
 impl Code {
@@ -227,6 +229,8 @@ impl Code {
             Code::InvalidFillValue => "invalid_fill_value",
             Code::EmptyFillOutput => "empty_fill_output",
             Code::DuplicateFillOutput => "duplicate_fill_output",
+            Code::EmptyDropNullFields => "empty_drop_null_fields",
+            Code::DuplicateDropNullField => "duplicate_drop_null_field",
         }
     }
 }
@@ -1017,6 +1021,38 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         Code::InvalidLimitCount,
                         "limit count must be at least 1",
                     );
+                }
+            }
+            Transform::DropNull { fields } => {
+                if fields.is_empty() {
+                    ck.error(
+                        base.clone().field("fields"),
+                        Code::EmptyDropNullFields,
+                        "drop_null fields are empty",
+                    );
+                    continue;
+                }
+                let mut seen = std::collections::BTreeSet::new();
+                for (index, field) in fields.iter().enumerate() {
+                    let path = base.clone().field("fields").index(index);
+                    if !seen.insert(field.clone()) {
+                        ck.error(
+                            path,
+                            Code::DuplicateDropNullField,
+                            format!("duplicate drop_null field {field:?}"),
+                        );
+                        continue;
+                    }
+                    if field.is_empty() {
+                        ck.error(path, Code::EmptyFieldName, "field name is empty");
+                    } else if !schema.contains_key(field) {
+                        ck.error(path, Code::UnknownField, format!("unknown field {field:?}"));
+                    } else if let Some(profile) = schema.get_mut(field) {
+                        // Rows with null/missing values are gone, so retained rows are complete
+                        // for these fields.
+                        profile.present = profile.total;
+                        profile.nulls = 0;
+                    }
                 }
             }
             Transform::Fill {

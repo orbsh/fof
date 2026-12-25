@@ -1129,6 +1129,28 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
+            Transform::DropNull { fields } => {
+                if fields.is_empty() {
+                    return Err(render_error(
+                        base.clone().field("fields"),
+                        "drop_null fields are empty",
+                    ));
+                }
+                let mut seen: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+                for field in fields {
+                    if !seen.insert(field.as_str()) {
+                        return Err(render_error(
+                            base.clone().field("fields"),
+                            format!("duplicate drop_null field {field:?}"),
+                        ));
+                    }
+                }
+                rows.retain(|row| {
+                    fields.iter().all(|field| {
+                        matches!(row.get(field), Some(datum) if !matches!(datum, Datum::Null))
+                    })
+                });
+            }
             Transform::Limit { count, offset } => {
                 if *count == 0 {
                     return Err(render_error(

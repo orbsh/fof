@@ -1654,6 +1654,41 @@ async function run() {
   );
   wasm.unmount(csvEscapedId);
 
+  const dropNullSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: null } },
+      { id: "c", fields: { month: "Mar" } },
+      { id: "d", fields: { month: "Apr", sales: 20 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "drop_null", fields: ["sales"] }],
+  };
+  const dropNullId = wasm.mount(el6, { spec: dropNullSpec }, hooks6, { style, margin });
+  const dropNullSnap = wasm.scene_json(dropNullId);
+  check(
+    "drop_null transform snapshot",
+    dropNullSnap.rows.map((row) => row.id).join(",") === "a,d"
+      && dropNullSnap.rows.map((row) => row.fields.sales).join(",") === "10,20",
+    dropNullSnap.rows,
+  );
+  wasm.unmount(dropNullId);
+  const badDropNull = wasm.validate({
+    ...dropNullSpec,
+    transforms: [{ type: "drop_null", fields: ["sales", "sales"] }],
+  });
+  check(
+    "drop_null validation duplicate diagnostic",
+    badDropNull.ok === false
+      && badDropNull.diagnostics.some((item) => item.code === "duplicate_drop_null_field"),
+    badDropNull,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
