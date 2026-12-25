@@ -5,7 +5,7 @@
 //! Legends are host-rendered from `Controls.legend`; `Scene::legend_layout` lays entries out from
 //! an explicit origin and orientation so a host can draw and hit-test the same boxes.
 
-use crate::scene::{AxisTick, Color, Scene, Style, TextAnchor};
+use crate::scene::{AxisTick, Color, Element, Scene, Style, TextAnchor};
 
 /// Which part of an axis was hit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +200,52 @@ impl Scene {
             }
         }
         items
+    }
+
+    /// Paint elements for the laid-out series legend (ADR 0056), using the same origin,
+    /// orientation and boxes as [`Scene::legend_layout`]. Visible entries draw a filled swatch in
+    /// the entry colour (or `style.text_color` when absent) and a `style.text_color` label;
+    /// hidden entries draw a hollow swatch outlined in `style.axis_color` with `style.axis_width`
+    /// and an `axis_color` label. Labels are `Start`-anchored at `swatch_x + swatch_size +
+    /// font_size * 0.5`, vertically centred on the entry box.
+    pub fn legend_elements(
+        &self,
+        style: &Style,
+        origin: (f64, f64),
+        orientation: LegendOrientation,
+    ) -> Vec<Element> {
+        let size = font_size(style);
+        let gap = size * 0.5;
+        let mut elements = Vec::new();
+        for item in self.legend_layout(style, origin, orientation) {
+            let (fill, stroke, text_fill) = if item.hidden {
+                (None, Some(style.axis_color), style.axis_color)
+            } else {
+                (
+                    Some(item.color.unwrap_or(style.text_color)),
+                    None,
+                    style.text_color,
+                )
+            };
+            elements.push(Element::Rect {
+                x: item.swatch_x,
+                y: item.swatch_y,
+                width: item.swatch_size,
+                height: item.swatch_size,
+                fill,
+                stroke,
+                stroke_width: if item.hidden { style.axis_width } else { 0.0 },
+            });
+            elements.push(Element::Text {
+                x: item.swatch_x + item.swatch_size + gap,
+                y: item.y + item.height / 2.0,
+                text: item.series,
+                anchor: TextAnchor::Start,
+                size,
+                fill: text_fill,
+            });
+        }
+        elements
     }
 
     /// Hit test the laid-out legend at `(x, y)` using the same origin/orientation as

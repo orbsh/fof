@@ -626,6 +626,29 @@ async function run() {
     legendTable.hidden_series.join(",") === "east" && legendTable.selected_row_ids.length === 0,
     legendTable,
   );
+  const legendSvg = wasm.svg_legend(legendId, 10, 10, true);
+  check(
+    "svg legend export includes legend",
+    legendSvg.includes(">east<") && legendSvg.includes(">west<") && legendSvg.includes('fill="none" stroke=')
+      && legendSvg.includes("</svg>"),
+    legendSvg.length,
+  );
+  const legendPng = wasm.png_legend(legendId, decodeBase64(PNG_TEST_FONT_B64), 10, 10, true);
+  const legendPlainPng = wasm.png(legendId, decodeBase64(PNG_TEST_FONT_B64));
+  const legendPngWidth = (legendPng[16] << 24) | (legendPng[17] << 16) | (legendPng[18] << 8) | legendPng[19];
+  const legendPngHeight = (legendPng[20] << 24) | (legendPng[21] << 16) | (legendPng[22] << 8) | legendPng[23];
+  check(
+    "png legend export paints legend",
+    legendPng instanceof Uint8Array && legendPng[0] === 0x89 && legendPng[1] === 0x50
+      && legendPng[2] === 0x4e && legendPng[3] === 0x47 && legendPngWidth === 400
+      && legendPngHeight === 300 && legendPng.length > legendPlainPng.length,
+    { bytes: legendPng.length, plain: legendPlainPng.length, width: legendPngWidth, height: legendPngHeight },
+  );
+  let badLegendExport = false;
+  try { wasm.svg_legend(999999, 0, 0, true); } catch (error) { badLegendExport = String(error).includes("unknown context"); }
+  let badLegendPngExport = false;
+  try { wasm.png_legend(999999, decodeBase64(PNG_TEST_FONT_B64), 0, 0, true); } catch (error) { badLegendPngExport = String(error).includes("unknown context"); }
+  check("legend exports reject unknown context", badLegendExport && badLegendPngExport);
   const legendClick2 = wasm.legend_click(legendId, legendCenter.x, legendCenter.y, 10, 10, true, 2);
   const legendSnap2 = wasm.scene_json(legendId);
   check(

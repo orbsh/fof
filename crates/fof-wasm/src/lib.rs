@@ -689,6 +689,14 @@ fn with_context<R>(id: u32, f: impl FnOnce(&mut Context) -> R) -> Option<R> {
     CONTEXTS.with(|contexts| contexts.borrow_mut().get_mut(&id).map(f))
 }
 
+fn orientation_from_horizontal(horizontal: bool) -> LegendOrientation {
+    if horizontal {
+        LegendOrientation::Horizontal
+    } else {
+        LegendOrientation::Vertical
+    }
+}
+
 fn next_id() -> u32 {
     NEXT_ID.with(|next| {
         let id = next.get();
@@ -1192,12 +1200,64 @@ pub fn png(id: u32, font_data: &[u8]) -> Result<js_sys::Uint8Array, JsValue> {
     }
 }
 
+/// Rasterize the current scene to PNG bytes with its series legend appended at
+/// `(origin_x, origin_y)` using caller-supplied font bytes. Mirrors core `to_png_with_legend`
+/// (ADR 0056); invalid font or unknown context rejects.
+#[wasm_bindgen]
+pub fn png_legend(
+    id: u32,
+    font_data: &[u8],
+    origin_x: f64,
+    origin_y: f64,
+    horizontal: bool,
+) -> Result<js_sys::Uint8Array, JsValue> {
+    let orientation = orientation_from_horizontal(horizontal);
+    match with_context(id, |context| {
+        fof::to_png_with_legend(
+            &context.scene,
+            &context.doc.style,
+            font_data,
+            (origin_x, origin_y),
+            orientation,
+        )
+        .map_err(|error| error.to_string())
+    }) {
+        Some(Ok(bytes)) => Ok(js_sys::Uint8Array::from(bytes.as_slice())),
+        Some(Err(message)) => Err(err(format!("fof: {message}"))),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Export the current scene as a self-contained SVG document using the stored style (font
 /// family token). Mirrors core `to_svg(scene, style)`; unknown context rejects.
 #[wasm_bindgen]
 pub fn svg(id: u32) -> Result<String, JsValue> {
     match with_context(id, |context| {
         fof::to_svg(&context.scene, &context.doc.style)
+    }) {
+        Some(text) => Ok(text),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Export the current scene as SVG with its series legend appended at `(origin_x, origin_y)`
+/// (horizontal when `horizontal`, vertical otherwise). Mirrors core `to_svg_with_legend` (ADR
+/// 0056); unknown context rejects.
+#[wasm_bindgen]
+pub fn svg_legend(
+    id: u32,
+    origin_x: f64,
+    origin_y: f64,
+    horizontal: bool,
+) -> Result<String, JsValue> {
+    let orientation = orientation_from_horizontal(horizontal);
+    match with_context(id, |context| {
+        fof::to_svg_with_legend(
+            &context.scene,
+            &context.doc.style,
+            (origin_x, origin_y),
+            orientation,
+        )
     }) {
         Some(text) => Ok(text),
         None => Err(err(format!("fof: unknown context {id}"))),

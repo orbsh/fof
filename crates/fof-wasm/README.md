@@ -30,7 +30,9 @@ legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, ser
 legend_click(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { type, series, hidden, hidden_series } | null
 key(ctx, key, extend) -> ()
 svg(ctx) -> string
+svg_legend(ctx, origin_x, origin_y, horizontal) -> string
 png(ctx, fontData) -> Uint8Array
+png_legend(ctx, fontData, origin_x, origin_y, horizontal) -> Uint8Array
 validate(spec) -> { ok, diagnostics }
 spec_schema() -> string
 state_schema() -> string
@@ -120,6 +122,10 @@ await promise; // true when finished, false when cancelled
   the core writer) (M41, ADR 0047).
 - PNG export: `png(ctx, fontData)` rasterizes the current scene to PNG bytes (`Uint8Array`)
   using caller-supplied font bytes; invalid font or unknown context rejects (M45, ADR 0051).
+- Static legend export: `svg_legend(ctx, origin_x, origin_y, horizontal)` and
+  `png_legend(ctx, fontData, origin_x, origin_y, horizontal)` append the series legend paint
+  elements at the given origin using the stored style (visible entries filled in series/token
+  colours; hidden entries hollow with `axis_color` outline and label) (M50, ADR 0056).
 - Schema export: `spec_schema()` and `state_schema()` return the core `Spec` and `ReaderState`
   JSON Schema documents as strings, matching `fof::spec_schema()` / `fof::state_schema()` (M44,
   ADR 0050).

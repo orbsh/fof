@@ -3,6 +3,7 @@
 //! The SVG backend only paints; it reads the paint list (`scene.elements`) and the font family
 //! token from the style. Coordinates are rounded to two decimals so golden output is stable.
 
+use crate::chrome::LegendOrientation;
 use crate::scene::{Color, Element, Scene, Style, TextAnchor};
 
 fn num(value: f64) -> String {
@@ -71,6 +72,19 @@ fn anchor(anchor: TextAnchor) -> &'static str {
 /// Render a scene as an SVG document. `style` supplies the font family token.
 pub fn to_svg(scene: &Scene, style: &Style) -> String {
     elements_to_svg(scene.width, scene.height, &scene.elements, style)
+}
+
+/// Render a scene as an SVG document with its series legend appended at `origin` (see
+/// [`Scene::legend_elements`], ADR 0056).
+pub fn to_svg_with_legend(
+    scene: &Scene,
+    style: &Style,
+    origin: (f64, f64),
+    orientation: LegendOrientation,
+) -> String {
+    let mut elements = scene.elements.clone();
+    elements.extend(scene.legend_elements(style, origin, orientation));
+    elements_to_svg(scene.width, scene.height, &elements, style)
 }
 
 /// Render a paint list as an SVG document of the given size.

@@ -4,7 +4,8 @@
 //! Fonts come in from the caller as raw font bytes (the host resolves the style's font token to
 //! a font it owns); the paint list is the same one the SVG backend consumes.
 
-use crate::scene::{Color, Element, Scene, TextAnchor};
+use crate::chrome::LegendOrientation;
+use crate::scene::{Color, Element, Scene, Style, TextAnchor};
 use ab_glyph::{Font, FontVec, GlyphId, PxScale, ScaleFont, point};
 use tiny_skia::{LineCap, LineJoin, Path, PathBuilder, Pixmap, Shader, Stroke, Transform};
 
@@ -332,6 +333,20 @@ fn dimension(value: f64) -> Result<u32, PngError> {
 /// style's font token on the host side).
 pub fn to_png(scene: &Scene, font_data: &[u8]) -> Result<Vec<u8>, PngError> {
     elements_to_png(scene.width, scene.height, &scene.elements, font_data)
+}
+
+/// Rasterize a scene to PNG bytes with its series legend appended at `origin` (see
+/// [`Scene::legend_elements`], ADR 0056).
+pub fn to_png_with_legend(
+    scene: &Scene,
+    style: &Style,
+    font_data: &[u8],
+    origin: (f64, f64),
+    orientation: LegendOrientation,
+) -> Result<Vec<u8>, PngError> {
+    let mut elements = scene.elements.clone();
+    elements.extend(scene.legend_elements(style, origin, orientation));
+    elements_to_png(scene.width, scene.height, &elements, font_data)
 }
 
 /// Rasterize a paint list to PNG bytes of the given size.

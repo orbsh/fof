@@ -100,5 +100,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M47 landed: `normalize` data transform (`Transform::Normalize { field, group_by, as }` group-sum shares; validation codes; parity 148 checks) (ADR 0053).
 - M48 landed: `diff` data transform (`Transform::Diff { field, as }` per-series previous-row difference; validation codes; parity 150 checks) (ADR 0054).
 - M49 landed: accessible table interaction state (`selected_row_ids`, `hovered_row_id`, `focused_row_id`, `hidden_series`; parity 153 checks) (ADR 0055).
+- M50 landed: static legend painting (`Scene::legend_elements`, `to_svg_with_legend`, `to_png_with_legend`, wasm `svg_legend`/`png_legend`; parity 156 checks) (ADR 0056).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.
