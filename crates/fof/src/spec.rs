@@ -216,6 +216,17 @@ pub enum Transform {
     Limit {
         count: usize,
     },
+    /// Clamp a numeric field to an optional minimum/maximum (ADR 0075).
+    Clamp {
+        field: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<f64>,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
     /// Ordinal rank within each group by a numeric field (ADR 0058).
     Rank {
         field: String,

@@ -793,6 +793,62 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
+            Transform::Clamp {
+                field,
+                min,
+                max,
+                output,
+            } => {
+                if min.is_none() && max.is_none() {
+                    return Err(render_error(
+                        base.clone().field("min"),
+                        "clamp requires min or max",
+                    ));
+                }
+                if let (Some(lo), Some(hi)) = (min, max)
+                    && lo > hi
+                {
+                    return Err(render_error(
+                        base.clone().field("min"),
+                        "clamp min must not exceed max",
+                    ));
+                }
+                let mut updates: Vec<(usize, f64)> = Vec::with_capacity(rows.len());
+                for (row_index, row) in rows.iter().enumerate() {
+                    let value = match row.get(field) {
+                        Some(Datum::Number(value)) => *value,
+                        _ => {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("clamp requires numeric values in field {field:?}"),
+                            ));
+                        }
+                    };
+                    let mut result = value;
+                    if let Some(lo) = min
+                        && result < *lo
+                    {
+                        result = *lo;
+                    }
+                    if let Some(hi) = max
+                        && result > *hi
+                    {
+                        result = *hi;
+                    }
+                    if !result.is_finite() {
+                        return Err(render_error(
+                            base.clone().field("field"),
+                            format!("clamp result is not finite for field {field:?}"),
+                        ));
+                    }
+                    updates.push((row_index, result));
+                }
+                for (row_index, result) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(result));
+                }
+            }
             Transform::Rank {
                 field,
                 order,

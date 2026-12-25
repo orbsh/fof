@@ -136,6 +136,11 @@ pub enum Code {
     DuplicateSelectField,
     EmptyDropFields,
     DuplicateDropField,
+    ClampRequiresNumeric,
+    ClampRequiresBound,
+    InvalidClampBounds,
+    EmptyClampOutput,
+    DuplicateClampOutput,
 }
 
 impl Code {
@@ -205,6 +210,11 @@ impl Code {
             Code::DuplicateSelectField => "duplicate_select_field",
             Code::EmptyDropFields => "empty_drop_fields",
             Code::DuplicateDropField => "duplicate_drop_field",
+            Code::ClampRequiresNumeric => "clamp_requires_numeric",
+            Code::ClampRequiresBound => "clamp_requires_bound",
+            Code::InvalidClampBounds => "invalid_clamp_bounds",
+            Code::EmptyClampOutput => "empty_clamp_output",
+            Code::DuplicateClampOutput => "duplicate_clamp_output",
         }
     }
 }
@@ -1101,6 +1111,67 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         base.clone().field("as"),
                         Code::DuplicateLagOutput,
                         format!("lag output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
+            Transform::Clamp {
+                field,
+                min,
+                max,
+                output,
+            } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::ClampRequiresNumeric,
+                        format!("clamp requires numeric values in field {field:?}"),
+                    );
+                }
+                if min.is_none() && max.is_none() {
+                    ck.error(
+                        base.clone().field("min"),
+                        Code::ClampRequiresBound,
+                        "clamp requires min or max",
+                    );
+                }
+                for (name, bound) in [("min", min), ("max", max)] {
+                    if let Some(value) = bound
+                        && !value.is_finite()
+                    {
+                        ck.error(
+                            base.clone().field(name),
+                            Code::InvalidClampBounds,
+                            format!("clamp {name} must be finite"),
+                        );
+                    }
+                }
+                if let (Some(lo), Some(hi)) = (min, max)
+                    && lo.is_finite()
+                    && hi.is_finite()
+                    && lo > hi
+                {
+                    ck.error(
+                        base.clone().field("min"),
+                        Code::InvalidClampBounds,
+                        "clamp min must not exceed max",
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyClampOutput,
+                        "clamp output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateClampOutput,
+                        format!("clamp output {output:?} collides with an existing field"),
                     );
                 } else {
                     schema.insert(output.clone(), Profile::numeric(total));

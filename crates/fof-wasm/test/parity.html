@@ -1435,6 +1435,39 @@ async function run() {
   );
   wasm.unmount(wrappedLegendId);
 
+  const clampSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: -5 } },
+      { id: "b", fields: { month: "Feb", sales: 50 } },
+      { id: "c", fields: { month: "Mar", sales: 150 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "clamp", field: "sales", min: 0, max: 100, as: "sales" }],
+  };
+  const clampId = wasm.mount(el6, { spec: clampSpec }, hooks6, { style, margin });
+  const clampSnap = wasm.scene_json(clampId);
+  check(
+    "clamp transform snapshot",
+    clampSnap.rows.map((row) => row.fields.sales).join(",") === "0,50,100",
+    clampSnap.rows,
+  );
+  wasm.unmount(clampId);
+  const badClamp = wasm.validate({
+    ...clampSpec,
+    transforms: [{ type: "clamp", field: "sales", min: 10, max: 5, as: "sales" }],
+  });
+  check(
+    "clamp validation bounds diagnostic",
+    badClamp.ok === false
+      && badClamp.diagnostics.some((item) => item.code === "invalid_clamp_bounds"),
+    badClamp,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
