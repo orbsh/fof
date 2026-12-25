@@ -291,6 +291,288 @@ pub enum Geometry {
     },
 }
 
+impl Geometry {
+    /// Morph this geometry toward `other` at progress `t` (`0..=1`).
+    ///
+    /// Same-variant pairs interpolate their parameters directly (`Rect`, `Circle`, `Wedge`,
+    /// `Text`) or their point lists; when two polylines or polygons have different point counts
+    /// both are resampled along their length to the larger count (capped at 128). Different
+    /// variants are converted to closed polygons and morphed as polygons: rectangles use their
+    /// four corners, circles use 32 sampled points, wedges sample outer and inner arcs, polylines
+    /// are closed, and text anchors collapse to their position.
+    pub fn morph(&self, other: &Geometry, t: f64) -> Geometry {
+        let t = t.clamp(0.0, 1.0);
+        let lerp = |a: f64, b: f64| a + (b - a) * t;
+        match (self, other) {
+            (
+                Geometry::Rect {
+                    x: ax,
+                    y: ay,
+                    width: aw,
+                    height: ah,
+                },
+                Geometry::Rect {
+                    x: bx,
+                    y: by,
+                    width: bw,
+                    height: bh,
+                },
+            ) => Geometry::Rect {
+                x: lerp(*ax, *bx),
+                y: lerp(*ay, *by),
+                width: lerp(*aw, *bw),
+                height: lerp(*ah, *bh),
+            },
+            (
+                Geometry::Circle {
+                    cx: ax,
+                    cy: ay,
+                    r: ar,
+                },
+                Geometry::Circle {
+                    cx: bx,
+                    cy: by,
+                    r: br,
+                },
+            ) => Geometry::Circle {
+                cx: lerp(*ax, *bx),
+                cy: lerp(*ay, *by),
+                r: lerp(*ar, *br),
+            },
+            (
+                Geometry::Wedge {
+                    cx: ax,
+                    cy: ay,
+                    r_inner: ari,
+                    r_outer: aro,
+                    angle_start: aas,
+                    angle_end: aae,
+                },
+                Geometry::Wedge {
+                    cx: bx,
+                    cy: by,
+                    r_inner: bri,
+                    r_outer: bro,
+                    angle_start: bas,
+                    angle_end: bae,
+                },
+            ) => Geometry::Wedge {
+                cx: lerp(*ax, *bx),
+                cy: lerp(*ay, *by),
+                r_inner: lerp(*ari, *bri),
+                r_outer: lerp(*aro, *bro),
+                angle_start: lerp(*aas, *bas),
+                angle_end: lerp(*aae, *bae),
+            },
+            (Geometry::Text { x: ax, y: ay }, Geometry::Text { x: bx, y: by }) => Geometry::Text {
+                x: lerp(*ax, *bx),
+                y: lerp(*ay, *by),
+            },
+            (Geometry::Polyline { points: a }, Geometry::Polyline { points: b }) => {
+                Geometry::Polyline {
+                    points: morph_open_points(a, b, t, 2),
+                }
+            }
+            (Geometry::Polygon { points: a }, Geometry::Polygon { points: b }) => {
+                Geometry::Polygon {
+                    points: morph_closed_points(a, b, t, 3),
+                }
+            }
+            _ => {
+                let a = self.closed_outline();
+                let b = other.closed_outline();
+                Geometry::Polygon {
+                    points: morph_closed_points(&a, &b, t, 3),
+                }
+            }
+        }
+    }
+
+    fn closed_outline(&self) -> Vec<(f64, f64)> {
+        match self {
+            Geometry::Rect {
+                x,
+                y,
+                width,
+                height,
+            } => vec![
+                (*x, *y),
+                (x + width, *y),
+                (x + width, y + height),
+                (*x, y + height),
+            ],
+            Geometry::Circle { cx, cy, r } => {
+                let tau = std::f64::consts::TAU;
+                (0..32)
+                    .map(|i| {
+                        let angle = tau * f64::from(i) / 32.0;
+                        (cx + r * angle.cos(), cy + r * angle.sin())
+                    })
+                    .collect()
+            }
+            Geometry::Polyline { points } => points.clone(),
+            Geometry::Polygon { points } => points.clone(),
+            Geometry::Wedge {
+                cx,
+                cy,
+                r_inner,
+                r_outer,
+                angle_start,
+                angle_end,
+            } => {
+                let steps = 24;
+                let mut points = Vec::new();
+                for i in 0..=steps {
+                    let angle =
+                        angle_start + (angle_end - angle_start) * f64::from(i) / f64::from(steps);
+                    points.push((cx + r_outer * angle.cos(), cy + r_outer * angle.sin()));
+                }
+                if *r_inner > 0.0 {
+                    for i in (0..=steps).rev() {
+                        let angle = angle_start
+                            + (angle_end - angle_start) * f64::from(i) / f64::from(steps);
+                        points.push((cx + r_inner * angle.cos(), cy + r_inner * angle.sin()));
+                    }
+                } else {
+                    points.push((*cx, *cy));
+                }
+                points
+            }
+            Geometry::Text { x, y } => vec![(*x, *y); 4],
+        }
+    }
+}
+
+fn lerp_points(a: &[(f64, f64)], b: &[(f64, f64)], t: f64) -> Vec<(f64, f64)> {
+    a.iter()
+        .zip(b)
+        .map(|(&(ax, ay), &(bx, by))| (ax + (bx - ax) * t, ay + (by - ay) * t))
+        .collect()
+}
+
+fn morph_open_points(a: &[(f64, f64)], b: &[(f64, f64)], t: f64, min: usize) -> Vec<(f64, f64)> {
+    if a.is_empty() || b.is_empty() {
+        return if t >= 0.5 { b.to_vec() } else { a.to_vec() };
+    }
+    if a.len() == b.len() {
+        return lerp_points(a, b, t);
+    }
+    let n = a.len().max(b.len()).clamp(min, 128);
+    let pa = resample_open(a, n);
+    let pb = resample_open(b, n);
+    lerp_points(&pa, &pb, t)
+}
+
+fn strip_closed(points: &[(f64, f64)]) -> &[(f64, f64)] {
+    if points.len() > 1 && points.first() == points.last() {
+        &points[..points.len() - 1]
+    } else {
+        points
+    }
+}
+
+fn morph_closed_points(a: &[(f64, f64)], b: &[(f64, f64)], t: f64, min: usize) -> Vec<(f64, f64)> {
+    let a = strip_closed(a);
+    let b = strip_closed(b);
+    if a.is_empty() || b.is_empty() {
+        return if t >= 0.5 { b.to_vec() } else { a.to_vec() };
+    }
+    if a.len() == b.len() {
+        return lerp_points(a, b, t);
+    }
+    let n = a.len().max(b.len()).clamp(min, 128);
+    let pa = resample_closed(a, n);
+    let pb = resample_closed(b, n);
+    lerp_points(&pa, &pb, t)
+}
+
+fn resample_open(points: &[(f64, f64)], n: usize) -> Vec<(f64, f64)> {
+    if points.is_empty() {
+        return Vec::new();
+    }
+    if points.len() == 1 || n < 2 {
+        return vec![points[0]; n.max(1)];
+    }
+    let mut lengths = Vec::with_capacity(points.len() - 1);
+    let mut total = 0.0;
+    for pair in points.windows(2) {
+        let dx = pair[1].0 - pair[0].0;
+        let dy = pair[1].1 - pair[0].1;
+        let length = (dx * dx + dy * dy).sqrt();
+        lengths.push(length);
+        total += length;
+    }
+    if total <= f64::EPSILON {
+        return vec![points[0]; n];
+    }
+    let mut out = Vec::with_capacity(n);
+    let mut segment = 0usize;
+    let mut walked = 0.0;
+    for i in 0..n {
+        let target = total * f64::from(i as u32) / f64::from((n - 1) as u32);
+        while segment + 1 < lengths.len() && walked + lengths[segment] < target {
+            walked += lengths[segment];
+            segment += 1;
+        }
+        let length = lengths[segment];
+        let frac = if length > 0.0 {
+            ((target - walked) / length).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (ax, ay) = points[segment];
+        let (bx, by) = points[segment + 1];
+        out.push((ax + (bx - ax) * frac, ay + (by - ay) * frac));
+    }
+    out
+}
+
+fn resample_closed(points: &[(f64, f64)], n: usize) -> Vec<(f64, f64)> {
+    let mut loop_points = points.to_vec();
+    if loop_points.len() > 1 && loop_points.first() == loop_points.last() {
+        loop_points.pop();
+    }
+    if loop_points.is_empty() {
+        return Vec::new();
+    }
+    if loop_points.len() == 1 || n < 3 {
+        return vec![loop_points[0]; n.max(1)];
+    }
+    let count = loop_points.len();
+    let mut lengths = Vec::with_capacity(count);
+    let mut total = 0.0;
+    for index in 0..count {
+        let (ax, ay) = loop_points[index];
+        let (bx, by) = loop_points[(index + 1) % count];
+        let length = ((bx - ax) * (bx - ax) + (by - ay) * (by - ay)).sqrt();
+        lengths.push(length);
+        total += length;
+    }
+    if total <= f64::EPSILON {
+        return vec![loop_points[0]; n];
+    }
+    let mut out = Vec::with_capacity(n);
+    let mut segment = 0usize;
+    let mut walked = 0.0;
+    for i in 0..n {
+        let target = total * f64::from(i as u32) / f64::from(n as u32);
+        while segment + 1 < count && walked + lengths[segment] < target {
+            walked += lengths[segment];
+            segment += 1;
+        }
+        let length = lengths[segment];
+        let frac = if length > 0.0 {
+            ((target - walked) / length).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let (ax, ay) = loop_points[segment];
+        let (bx, by) = loop_points[(segment + 1) % count];
+        out.push((ax + (bx - ax) * frac, ay + (by - ay) * frac));
+    }
+    out
+}
+
 /// Point shapes assigned by a discrete `shape` channel in first-appearance order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shape {

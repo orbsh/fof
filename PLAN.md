@@ -17,7 +17,7 @@ sequential palette token and polar label collision handling, `0018` row-driven t
 linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tuples, `0024` JS
 transition timer wrapper, `0025` persistent linkage slot text, `0026` transition field
 baselines, `0027` transition from delta, `0028` time-string interpolation, `0029` acc direct
-JSON bridge, `0030` inferred transition baselines.
+JSON bridge, `0030` inferred transition baselines, `0031` geometry path morphing.
 
 ## 0. The name
 
@@ -328,6 +328,10 @@ The core works on typed Rust values; serialization lives outside the core.
   uses the minimum of continuous `x`/`y`/`size` domains for numeric fields (skips discrete
   scales and time strings); point/bar/scatter tests — ADR 0030. Still open: geometry path
   morphing, fluxen wasm build step.
+- **M25** — geometry path morphing: `Geometry::morph` interpolates same-variant parameters and
+  point lists, resamples differing point counts by arc length, and converts cross-variant
+  rect/circle/wedge/polyline/polygon/text shapes to closed polygons for morphing — ADR 0031.
+  Still open: wiring morphing into cross-mark `Transition` scenes, fluxen wasm build step.
 
 ## 9. Open questions
 

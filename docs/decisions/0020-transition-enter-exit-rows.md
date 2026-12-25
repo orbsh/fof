@@ -39,7 +39,7 @@ or remove rows could not animate. M14 extends the row interpolation contract to 
   also start/end at zero unless a per-field baseline is supplied via `TransitionBaselines` /
   `Transition::with_baselines` (M20, ADR 0026) and a `DataDelta` wrapper via `Transition::from_delta`
   (M21, ADR 0027); ISO time-string interpolation landed in M22 (ADR 0028); automatic baseline
-  inference from geometry landed in M24 (ADR 0030); geometry path morphing across different mark
-  structures remains open.
+  inference from geometry landed in M24 (ADR 0030); geometry path morphing landed as a primitive
+  in M25 (ADR 0031); wiring it into cross-mark transitions remains open.
 - Remaining open items overall: acc direct text bridge, wasm JS linkage binding (landed M15) and
   transition binding (landed M16), fluxen wasm build step.
