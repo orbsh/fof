@@ -186,6 +186,13 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Running sum within each series in row order (ADR 0049).
+    Cumsum {
+        field: String,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
 }
 
 /// A row predicate for `filter`.

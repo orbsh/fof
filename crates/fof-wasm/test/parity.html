@@ -400,6 +400,40 @@ async function run() {
   );
   wasm.unmount(windowId);
 
+  const cumsumSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "B", sales: 20 } },
+      { id: "c", fields: { month: "C", sales: 30 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "total", scale: "linear" },
+    },
+    transforms: [{ type: "cumsum", field: "sales", as: "total" }],
+  };
+  const cumsumId = wasm.mount(el6, { spec: cumsumSpec }, hooks6, { style, margin });
+  const cumsumSnap = wasm.scene_json(cumsumId);
+  check(
+    "cumsum transform snapshot",
+    cumsumSnap.rows.length === 3
+      && cumsumSnap.rows.map((row) => row.fields.total).join(",") === "10,30,60"
+      && cumsumSnap.rows.map((row) => row.fields.sales).join(",") === "10,20,30"
+      && cumsumSnap.marks.length === 3,
+    cumsumSnap.rows,
+  );
+  const cumsumTable = wasm.accessible_table(cumsumId);
+  check(
+    "cumsum transform accessible table",
+    cumsumTable.columns.join(",") === "id,month,sales,total"
+      && cumsumTable.rows[0].join("|") === "a|A|10|10"
+      && cumsumTable.rows[2].join("|") === "c|C|30|60",
+    cumsumTable,
+  );
+  wasm.unmount(cumsumId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

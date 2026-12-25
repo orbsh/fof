@@ -31,7 +31,7 @@
 //! (ADR 0041). M36: accessible table readout (ADR 0042). M37: bin data transform (ADR 0043).
 //! M38: fold data transform (ADR 0044). M39: window data transform (ADR 0045). M40: legend
 //! click toggle (ADR 0046). M41: wasm SVG export (ADR 0047). M42: focus highlight painting
-//! (ADR 0048).
+//! (ADR 0048). M43: cumsum data transform (ADR 0049).
 
 #![cfg_attr(
     test,

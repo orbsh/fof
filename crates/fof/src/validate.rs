@@ -113,6 +113,9 @@ pub enum Code {
     EmptyWindowOutput,
     DuplicateWindowOutput,
     WindowRequiresNumeric,
+    EmptyCumsumOutput,
+    DuplicateCumsumOutput,
+    CumsumRequiresNumeric,
 }
 
 impl Code {
@@ -159,6 +162,9 @@ impl Code {
             Code::EmptyWindowOutput => "empty_window_output",
             Code::DuplicateWindowOutput => "duplicate_window_output",
             Code::WindowRequiresNumeric => "window_requires_numeric",
+            Code::EmptyCumsumOutput => "empty_cumsum_output",
+            Code::DuplicateCumsumOutput => "duplicate_cumsum_output",
+            Code::CumsumRequiresNumeric => "cumsum_requires_numeric",
         }
     }
 }
@@ -826,6 +832,33 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         base.clone().field("as"),
                         Code::DuplicateWindowOutput,
                         format!("window output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
+            Transform::Cumsum { field, output } => {
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::CumsumRequiresNumeric,
+                        format!("cumsum requires numeric values in field {field:?}"),
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyCumsumOutput,
+                        "cumsum output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateCumsumOutput,
+                        format!("cumsum output {output:?} collides with an existing field"),
                     );
                 } else {
                     schema.insert(output.clone(), Profile::numeric(total));
