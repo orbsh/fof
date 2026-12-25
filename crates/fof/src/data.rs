@@ -1092,14 +1092,19 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                 }
                 rows = kept;
             }
-            Transform::Limit { count } => {
+            Transform::Limit { count, offset } => {
                 if *count == 0 {
                     return Err(render_error(
                         base.clone().field("count"),
                         "limit count must be at least 1",
                     ));
                 }
-                rows.truncate(*count);
+                let start = offset.unwrap_or(0).min(rows.len());
+                rows = rows
+                    .into_iter()
+                    .skip(start)
+                    .take(*count)
+                    .collect::<Vec<_>>();
             }
             Transform::Smooth { field } => {
                 let values: Vec<f64> = rows

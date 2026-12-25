@@ -122,5 +122,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M69 landed: `clamp` data transform (`Transform::Clamp { field, min, max, as }`, one/two-sided bounds, validation codes; parity 200 checks) (ADR 0075).
 - M70 landed: `dedupe` data transform (`Transform::Dedupe { fields }`, first row per key tuple, validation codes; parity 202 checks) (ADR 0076).
 - M71 landed: static exports with wrapped legend layout (`to_svg_with_legend_wrapped`/`to_png_with_legend_wrapped`/`to_png_with_legend_wrapped_scaled` plus wasm `svg_legend_wrapped`/`png_legend_wrapped`/`png_legend_wrapped_scaled`; parity 204 checks) (ADR 0077).
+- M72 landed: `limit` row offset (`Transform::Limit { count, offset }` optional offset, validation unchanged; parity 206 checks) (ADR 0078).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

@@ -212,9 +212,12 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
-    /// Keep the first `count` rows in current order (ADR 0057).
+    /// Keep `count` rows in current order, optionally starting after `offset` rows (ADR 0057,
+    /// offset M72 / ADR 0078).
     Limit {
         count: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        offset: Option<usize>,
     },
     /// Clamp a numeric field to an optional minimum/maximum (ADR 0075).
     Clamp {

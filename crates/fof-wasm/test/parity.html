@@ -1544,6 +1544,41 @@ async function run() {
     badDedupe,
   );
 
+  const limitOffsetSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: 20 } },
+      { id: "c", fields: { month: "Mar", sales: 30 } },
+      { id: "d", fields: { month: "Apr", sales: 40 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "limit", count: 2, offset: 1 }],
+  };
+  const limitOffsetId = wasm.mount(el6, { spec: limitOffsetSpec }, hooks6, { style, margin });
+  const limitOffsetSnap = wasm.scene_json(limitOffsetId);
+  check(
+    "limit offset transform snapshot",
+    limitOffsetSnap.rows.map((row) => row.id).join(",") === "b,c"
+      && limitOffsetSnap.rows.map((row) => row.fields.sales).join(",") === "20,30",
+    limitOffsetSnap.rows,
+  );
+  wasm.unmount(limitOffsetId);
+  const badLimit = wasm.validate({
+    ...limitOffsetSpec,
+    transforms: [{ type: "limit", count: 0, offset: 1 }],
+  });
+  check(
+    "limit offset validation count diagnostic",
+    badLimit.ok === false
+      && badLimit.diagnostics.some((item) => item.code === "invalid_limit_count"),
+    badLimit,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

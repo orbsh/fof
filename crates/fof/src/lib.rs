@@ -45,7 +45,7 @@
 //! M65: select data transform (ADR 0071). M66: wasm effective state export (ADR 0072). M67:
 //! drop data transform (ADR 0073). M68: wrapped horizontal legend layout (ADR 0074). M69: clamp
 //! data transform (ADR 0075). M70: dedupe data transform (ADR 0076). M71: static exports with
-//! wrapped legend layout (ADR 0077).
+//! wrapped legend layout (ADR 0077). M72: limit row offset (ADR 0078).
 
 #![cfg_attr(
     test,

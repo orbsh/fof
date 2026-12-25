@@ -1002,7 +1002,7 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                     schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
-            Transform::Limit { count } => {
+            Transform::Limit { count, .. } => {
                 if *count == 0 {
                     ck.error(
                         base.clone().field("count"),
