@@ -179,8 +179,18 @@ fn eval_predicate(predicate: &Predicate, row: &DataRow) -> bool {
                 .iter()
                 .any(|value| left.cmp_total(&Datum::from_value(value)) == Ordering::Equal)
         }),
-        Predicate::Like { field, pattern } => match row.get(field) {
-            Some(Datum::Str(text)) => wildcard_match(pattern, text),
+        Predicate::Like {
+            field,
+            pattern,
+            ignore_case,
+        } => match row.get(field) {
+            Some(Datum::Str(text)) => {
+                if *ignore_case {
+                    wildcard_match(&pattern.to_lowercase(), &text.to_lowercase())
+                } else {
+                    wildcard_match(pattern, text)
+                }
+            }
             _ => false,
         },
         Predicate::Between { field, low, high } => row

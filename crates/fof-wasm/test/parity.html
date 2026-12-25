@@ -2478,6 +2478,53 @@ async function run() {
     badNormalizeGroup,
   );
 
+  const likeCaseSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { name: "Apple", value: 1 } },
+      { id: "b", fields: { name: "apricot", value: 1 } },
+      { id: "c", fields: { name: "Banana", value: 1 } },
+      { id: "d", fields: { name: "berry", value: 1 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "name", scale: "band" },
+      y: { field: "value", scale: "linear" },
+    },
+    transforms: [{
+      type: "filter",
+      predicate: { op: "like", field: "name", pattern: "a*", ignore_case: true },
+    }],
+  };
+  const likeCaseId = wasm.mount(el6, { spec: likeCaseSpec }, hooks6, { style, margin });
+  const likeCaseSnap = wasm.scene_json(likeCaseId);
+  check(
+    "like ignore_case snapshot",
+    likeCaseSnap.rows.map((row) => row.id).join(",") === "a,b",
+    likeCaseSnap.rows,
+  );
+  wasm.unmount(likeCaseId);
+  const likeCaseSensitive = {
+    ...likeCaseSpec,
+    transforms: [{
+      type: "filter",
+      predicate: { op: "like", field: "name", pattern: "a*" },
+    }],
+  };
+  const likeCaseSensitiveId = wasm.mount(
+    el6,
+    { spec: likeCaseSensitive },
+    hooks6,
+    { style, margin },
+  );
+  const likeCaseSensitiveSnap = wasm.scene_json(likeCaseSensitiveId);
+  check(
+    "like default case-sensitive snapshot",
+    likeCaseSensitiveSnap.rows.map((row) => row.id).join(",") === "b",
+    likeCaseSensitiveSnap.rows,
+  );
+  wasm.unmount(likeCaseSensitiveId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

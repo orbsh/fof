@@ -396,10 +396,13 @@ pub enum Predicate {
         #[cfg_attr(feature = "schema", schemars(with = "Vec<serde_json::Value>"))]
         values: Vec<Value>,
     },
-    /// Match string fields against a wildcard pattern (`*`, `?`), anchored (ADR 0094).
+    /// Match string fields against a wildcard pattern (`*`, `?`), anchored (ADR 0094);
+    /// optional case-insensitive matching (ADR 0101).
     Like {
         field: String,
         pattern: String,
+        #[serde(default, skip_serializing_if = "is_false")]
+        ignore_case: bool,
     },
     /// Match numeric fields within an inclusive `low..=high` range (ADR 0096).
     Between {
@@ -407,6 +410,10 @@ pub enum Predicate {
         low: f64,
         high: f64,
     },
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// Comparison operators for `filter`.
