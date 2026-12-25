@@ -316,6 +316,25 @@ async function run() {
     wasm.transition_start(id4, { spec: transEnter, duration_ms: 100, baselines: { enter: { missing: 1 } } });
   } catch (_) { badBaseline = true; }
   check("invalid baseline rejected", badBaseline);
+
+  // DataDelta convenience wrapper: update a 30 -> 10 on the committed transTo document.
+  const deltaUpdate = { update: [{ id: "a", fields: { cat: "A", v: 10 } }] };
+  wasm.transition_delta(id4, { delta: deltaUpdate, duration_ms: 1000, easing: "linear" });
+  check("delta transition start", near(readPixel(el4, 105, 120), [30, 80, 200, 255]), readPixel(el4, 105, 120));
+  const deltaMid = wasm.transition_at(id4, 500);
+  check("delta transition mid", deltaMid === false && near(readPixel(el4, 105, 120), [255, 255, 255, 255]) && near(readPixel(el4, 105, 150), [30, 80, 200, 255]), { deltaMid, a: readPixel(el4, 105, 120), b: readPixel(el4, 105, 150) });
+  const deltaDone = wasm.transition_at(id4, 1000);
+  check("delta transition done", deltaDone === true && near(readPixel(el4, 105, 150), [255, 255, 255, 255]) && near(readPixel(el4, 105, 220), [30, 80, 200, 255]), { deltaDone, a: readPixel(el4, 105, 150), b: readPixel(el4, 105, 220) });
+  let badDelta = false;
+  try { wasm.transition_delta(id4, { delta: { remove: ["missing"] }, duration_ms: 100 }); } catch (_) { badDelta = true; }
+  check("invalid delta rejected", badDelta);
+  let noDeltaActive = false;
+  try { wasm.transition_at(id4, 0); } catch (_) { noDeltaActive = true; }
+  check("invalid delta leaves no transition", noDeltaActive);
+  const h4 = makeScheduler();
+  const playDelta = playTransition(wasm, id4, { delta: { update: [{ id: "a", fields: { cat: "A", v: 30 } }] }, duration_ms: 0 }, h4.scheduler);
+  h4.flush(0);
+  check("timer plays delta payload", (await playDelta.promise) === true && near(readPixel(el4, 105, 120), [30, 80, 200, 255]), readPixel(el4, 105, 120));
   wasm.unmount(id4);
 
   const rect = el2.getBoundingClientRect();

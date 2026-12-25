@@ -16,7 +16,7 @@ sequential palette token and polar label collision handling, `0018` row-driven t
 `0019` cross-chart linkage local slot, `0020` transition entering/exiting rows, `0021` wasm
 linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tuples, `0024` JS
 transition timer wrapper, `0025` persistent linkage slot text, `0026` transition field
-baselines.
+baselines, `0027` transition from delta.
 
 ## 0. The name
 
@@ -309,6 +309,11 @@ The core works on typed Rust values; serialization lives outside the core.
   `transition_start` optional `baselines` payload; parity page baseline checks — ADR 0026. Still
   open: acc direct text bridge, fluxen wasm build step, non-numeric interpolation, path morphing,
   `DataDelta` wrapper.
+- **M21** — `DataDelta` convenience wrapper for transitions: `Transition::from_delta` (atomic
+  apply on a clone, invalid delta -> `SceneError::Invalid`), wasm `transition_delta(id,
+  { delta, duration_ms, easing?, baselines? })`, JS `playTransition` selects it for delta
+  payloads; parity delta checks — ADR 0027. Still open: non-numeric interpolation, geometry path
+  morphing, acc direct text bridge, fluxen wasm build step.
 
 ## 9. Open questions
 

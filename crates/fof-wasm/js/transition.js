@@ -25,7 +25,10 @@ export function playTransition(wasm, ctx, payload, scheduler = defaultScheduler)
   const previous = active.get(ctx);
   if (previous) previous.cancel();
 
-  wasm.transition_start(ctx, payload);
+  const startTransition = payload && typeof payload === "object" && "delta" in payload
+    ? wasm.transition_delta
+    : wasm.transition_start;
+  startTransition(ctx, payload);
 
   let handle = null;
   let started = false;

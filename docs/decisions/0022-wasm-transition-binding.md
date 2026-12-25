@@ -45,5 +45,6 @@ mismatch rejection, cancel restoring the committed document, and no emitted even
 - A host drives animation with its own clock (`requestAnimationFrame` elapsed milliseconds) and
   stops when `transition_at` returns `true`; tests can disable motion with `duration_ms: 0`.
 - Multi-field linkage landed in M17 (ADR 0023); persistent/remote linkage and the acc direct text
-  bridge remain open. The JS transition timer wrapper landed in M18 (ADR 0024); the fluxen
-  container build step for wasm artifacts still waits for FoF publication.
+  bridge remain open. The JS transition timer wrapper landed in M18 (ADR 0024); the `DataDelta`
+  transition wrapper landed in M21 (ADR 0027); the fluxen container build step for wasm artifacts
+  still waits for FoF publication.

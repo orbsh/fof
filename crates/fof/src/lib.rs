@@ -19,7 +19,8 @@
 //! M14: entering/exiting rows in transitions (ADR 0020). M15: wasm linkage binding (ADR 0021).
 //! M16: wasm transition binding (ADR 0022). M17: multi-field linkage tuples (ADR 0023).
 //! M18: JS transition timer wrapper (ADR 0024). M19: persistent linkage slot text (ADR 0025).
-//! M20: per-field transition enter/exit baselines (ADR 0026).
+//! M20: per-field transition enter/exit baselines (ADR 0026). M21: transition from a
+//! `DataDelta` (ADR 0027).
 
 #![cfg_attr(
     test,

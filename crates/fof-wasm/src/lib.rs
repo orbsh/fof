@@ -117,6 +117,17 @@ struct BaselinesPayload {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct TransitionDeltaPayload {
+    delta: DataDelta,
+    duration_ms: f64,
+    #[serde(default = "default_transition_easing")]
+    easing: TransitionEasing,
+    #[serde(default)]
+    baselines: Option<BaselinesPayload>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct TransitionPayload {
     spec: Spec,
     #[serde(default)]
@@ -751,6 +762,51 @@ pub fn transition_start(id: u32, data: JsValue) -> Result<(), JsValue> {
             view_of(&context.doc),
             context.doc.style.clone(),
             state,
+            timing,
+        )
+        .map_err(scene_error_text)?;
+        let transition = match payload.baselines.clone() {
+            Some(baselines) => transition
+                .with_baselines(TransitionBaselines {
+                    enter: baselines.enter,
+                    exit: baselines.exit,
+                })
+                .map_err(scene_error_text)?,
+            None => transition,
+        };
+        let scene = transition.at(0.0).map_err(scene_error_text)?;
+        context.transition = Some(transition);
+        context.scene = scene;
+        clear_error(context);
+        paint_context(context);
+        Ok(())
+    });
+    match result {
+        Some(Ok(())) => Ok(()),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Start a row-driven transition from the context's committed document to the frame produced by
+/// applying `delta` to its rows: `{ delta, duration_ms, easing?, baselines? }`. Uses the same
+/// validation, progress-0 painting and completion rules as `transition_start`.
+#[wasm_bindgen]
+pub fn transition_delta(id: u32, data: JsValue) -> Result<(), JsValue> {
+    let payload: TransitionDeltaPayload = from_js(&data, "transition").map_err(err)?;
+    let result = with_context(id, |context| -> Result<(), String> {
+        let mut from_spec = context.doc.spec.clone();
+        from_spec.data = context.doc.data.clone();
+        let timing = TransitionTiming {
+            duration_ms: payload.duration_ms,
+            easing: payload.easing.into(),
+        };
+        let transition = Transition::from_delta(
+            &from_spec,
+            &payload.delta,
+            view_of(&context.doc),
+            context.doc.style.clone(),
+            context.doc.state.clone(),
             timing,
         )
         .map_err(scene_error_text)?;

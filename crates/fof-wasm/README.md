@@ -19,6 +19,7 @@ link_parse(text) -> { fields, tuples }
 link_rows(ctx, slot) -> [rowId]
 apply_link(ctx, slot | null)
 transition_start(ctx, { spec, data?, state?, duration_ms, easing?, baselines? })
+transition_delta(ctx, { delta, duration_ms, easing?, baselines? })
 transition_at(ctx, elapsed_ms) -> bool
 transition_cancel(ctx)
 ```
@@ -58,11 +59,15 @@ await promise; // true when finished, false when cancelled
   number } }` per-field numeric start/end values for entering/exiting rows, default zero);
   `transition_at(ctx, elapsed_ms)` paints a frame and returns `true` when
   finished (committing the target document); `transition_cancel(ctx)` restores the committed
-  document. The host owns the clock; transitions emit no events; `apply`/`update`/`resize` and
+  document. `transition_delta(ctx, { delta, duration_ms, easing?, baselines? })` starts the same
+  transition from the committed document with the target produced by applying the `DataDelta`
+  atomically (`Data::apply_delta` semantics; invalid deltas throw with `delta.*` diagnostics).
+  The host owns the clock; transitions emit no events; `apply`/`update`/`resize` and
   pointer input cancel an active transition. `js/transition.js` exports `playTransition(wasm, ctx,
   payload, scheduler?)`, which owns the `requestAnimationFrame` loop (or an injected
   `{ request, cancel }` scheduler) and returns `{ promise, cancel }`; the promise resolves `true`
-  on completion and `false` on cancellation.
+  on completion and `false` on cancellation. Payloads containing a `delta` key start through
+  `transition_delta`, otherwise through `transition_start`.
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; modifier keys (shift/ctrl/meta) set the
   multi-select `extend` flag. Events go up as `host.send(event, payload)` with `event` one of

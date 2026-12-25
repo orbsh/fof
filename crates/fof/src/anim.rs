@@ -6,7 +6,7 @@
 //! the caller passes elapsed milliseconds, and a zero duration always returns the target frame.
 
 use crate::scene::{Scene, SceneError, Style, View, build_scene_with};
-use crate::spec::{Data, Row, Spec, Value};
+use crate::spec::{Data, DataDelta, Row, Spec, Value};
 use crate::state::ReaderState;
 use crate::validate::Path;
 use std::collections::BTreeMap;
@@ -320,6 +320,25 @@ impl Transition {
             timing,
             baselines: TransitionBaselines::default(),
         })
+    }
+
+    /// Build a transition from `from` to the frame produced by applying `delta` to `from`'s
+    /// inline data rows. Invalid deltas return `SceneError::Invalid` with the delta diagnostics,
+    /// leaving `from` untouched (the delta is applied to a clone).
+    pub fn from_delta(
+        from: &Spec,
+        delta: &DataDelta,
+        view: View,
+        style: Style,
+        state: ReaderState,
+        timing: TransitionTiming,
+    ) -> Result<Self, SceneError> {
+        let mut target = from.clone();
+        target
+            .data
+            .apply_delta(delta)
+            .map_err(SceneError::Invalid)?;
+        Self::new(from.clone(), target, view, style, state, timing)
     }
 
     /// Replace the per-field enter/exit baselines. Baseline values must be finite, and each
