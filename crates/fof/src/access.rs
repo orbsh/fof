@@ -54,7 +54,47 @@ fn coordinate_name(coordinate: Coordinate) -> &'static str {
     }
 }
 
+impl AccessibleTable {
+    /// Render the table as RFC 4180-style CSV with a header row, `\n` line endings (including
+    /// a trailing newline) and minimal quoting for fields containing comma, quote, CR or LF.
+    pub fn to_csv(&self) -> String {
+        let mut out = String::new();
+        write_csv_row(&mut out, &self.columns);
+        for row in &self.rows {
+            write_csv_row(&mut out, row);
+        }
+        out
+    }
+}
+
+fn write_csv_row(out: &mut String, cells: &[String]) {
+    for (index, cell) in cells.iter().enumerate() {
+        if index > 0 {
+            out.push(',');
+        }
+        if cell.contains(',') || cell.contains('"') || cell.contains('\n') || cell.contains('\r') {
+            out.push('"');
+            for ch in cell.chars() {
+                if ch == '"' {
+                    out.push('"');
+                }
+                out.push(ch);
+            }
+            out.push('"');
+        } else {
+            out.push_str(cell);
+        }
+    }
+    out.push('\n');
+}
+
 impl Scene {
+    /// Render the accessible table readout of the current scene as CSV (see
+    /// [`AccessibleTable::to_csv`]).
+    pub fn to_csv(&self) -> String {
+        self.accessible_table().to_csv()
+    }
+
     /// Derive the accessible table readout for the current scene.
     pub fn accessible_table(&self) -> AccessibleTable {
         let mut fields: BTreeSet<String> = BTreeSet::new();

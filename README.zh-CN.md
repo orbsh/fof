@@ -124,5 +124,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M71 已落地：静态导出支持换行图例（`to_svg_with_legend_wrapped`/`to_png_with_legend_wrapped`/`to_png_with_legend_wrapped_scaled` 及 wasm `svg_legend_wrapped`/`png_legend_wrapped`/`png_legend_wrapped_scaled`；parity 204 项）（ADR 0077）。
 - M72 已落地：`limit` 行偏移（`Transform::Limit { count, offset }` 可选 offset，校验不变；parity 206 项）（ADR 0078）。
 - M73 已落地：`fill` 数据变换（`Transform::Fill { field, value, as }` 填充空值/缺失数值与校验错误码；parity 208 项）（ADR 0079）。
+- M74 已落地：可访问表 CSV 导出（`AccessibleTable::to_csv`/`Scene::to_csv` 及 wasm `csv(ctx)`，RFC 4180 引号转义；parity 210 项）（ADR 0080）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

@@ -1412,6 +1412,16 @@ pub fn svg_legend_wrapped(
     }
 }
 
+/// Export the accessible data table as CSV text with header row and RFC 4180 quoting (M74,
+/// ADR 0080). Unknown context rejects.
+#[wasm_bindgen]
+pub fn csv(id: u32) -> Result<String, JsValue> {
+    match with_context(id, |context| context.scene.to_csv()) {
+        Some(text) => Ok(text),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Snapshot the current scene (paint list plus all introspection data: scales, axes, marks,
 /// controls, readout, rows, encoding) as JSON for hosts, tests and agents. Returns the same
 /// object shape as core `scene_to_json`.

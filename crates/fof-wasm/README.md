@@ -51,6 +51,7 @@ validate(spec) -> { ok, diagnostics }
 spec_schema() -> string
 state_schema() -> string
 state_json(ctx) -> ReaderState JSON
+csv(ctx) -> string
 scene_json(ctx) -> { width, height, scales, shapes, axes, polar_axes, marks, elements, controls, readout, rows, encoding, series_field, coordinate }
 accessible_table(ctx) -> { columns, rows, row_ids, selected_row_ids, hovered_row_id, focused_row_id, hidden_series, summary }
 ```
@@ -164,6 +165,8 @@ await promise; // true when finished, false when cancelled
   `max_width` pixels (M71, ADR 0077).
 - State export: `state_json(ctx)` returns the current effective `ReaderState` JSON with default
   fields omitted (`{}` when default); unknown contexts throw like other queries (M66, ADR 0072).
+- CSV export: `csv(ctx)` returns the accessible table as CSV text with header row, `\n` line
+  endings and RFC 4180 quoting (M74, ADR 0080).
 - Schema export: `spec_schema()` and `state_schema()` return the core `Spec` and `ReaderState`
   JSON Schema documents as strings, matching `fof::spec_schema()` / `fof::state_schema()` (M44,
   ADR 0050).

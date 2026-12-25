@@ -46,7 +46,7 @@
 //! drop data transform (ADR 0073). M68: wrapped horizontal legend layout (ADR 0074). M69: clamp
 //! data transform (ADR 0075). M70: dedupe data transform (ADR 0076). M71: static exports with
 //! wrapped legend layout (ADR 0077). M72: limit row offset (ADR 0078). M73: fill data transform
-//! (ADR 0079).
+//! (ADR 0079). M74: accessible table CSV export (ADR 0080).
 
 #![cfg_attr(
     test,

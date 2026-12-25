@@ -1618,6 +1618,42 @@ async function run() {
     badFill,
   );
 
+  const csvSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10, region: "east" } },
+      { id: "b", fields: { month: "Feb", sales: 20, region: "west" } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "sales", scale: "linear" },
+    },
+    series: { field: "region" },
+  };
+  const csvId = wasm.mount(el6, { spec: csvSpec }, hooks6, { style, margin });
+  const csvText = wasm.csv(csvId);
+  check(
+    "csv export header and rows",
+    csvText === "id,region,month,sales\na,east,Jan,10\nb,west,Feb,20\n",
+    csvText,
+  );
+  wasm.unmount(csvId);
+  const csvEscapedSpec = {
+    ...csvSpec,
+    data: { rows: [
+      { id: "a", fields: { month: "Jan, East", sales: 10, region: "say \"hi\"" } },
+    ] },
+  };
+  const csvEscapedId = wasm.mount(el6, { spec: csvEscapedSpec }, hooks6, { style, margin });
+  const csvEscaped = wasm.csv(csvEscapedId);
+  check(
+    "csv export escaping",
+    csvEscaped === "id,region,month,sales\na,\"say \"\"hi\"\"\",\"Jan, East\",10\n",
+    csvEscaped,
+  );
+  wasm.unmount(csvEscapedId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
