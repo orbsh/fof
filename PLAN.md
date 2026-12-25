@@ -30,7 +30,7 @@ limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median 
 `0061` lag transform, `0062` first/last aggregate ops, `0063` variance/std_dev ops, `0064`
 count_distinct op, `0065` wasm mark hit testing, `0066` continuous-scale pixel mapping, `0067` discrete-scale category mapping, `0068` rename
 transform, `0069` window alignment, `0070` mode aggregate op, `0071` select transform, `0072` wasm state
-export, `0073` drop transform, `0074` wrapped legend layout, `0075` clamp transform, `0076` dedupe transform, `0077` wrapped legend static exports, `0078` limit offset, `0079` fill transform, `0080` accessible CSV export, `0081` drop_null transform, `0082` reverse transform, `0083` range aggregate/window op, `0084` null filter predicates, `0085` sample transform, `0086` product aggregate/window op, `0087` running extrema, `0088` cumprod transform, `0089` window group_by, `0090` cumulative group_by, `0091` markdown export, `0092` diff/lag group_by, `0093` in predicate, `0094` like predicate, `0095` smooth group_by, `0096` between predicate.
+export, `0073` drop transform, `0074` wrapped legend layout, `0075` clamp transform, `0076` dedupe transform, `0077` wrapped legend static exports, `0078` limit offset, `0079` fill transform, `0080` accessible CSV export, `0081` drop_null transform, `0082` reverse transform, `0083` range aggregate/window op, `0084` null filter predicates, `0085` sample transform, `0086` product aggregate/window op, `0087` running extrema, `0088` cumprod transform, `0089` window group_by, `0090` cumulative group_by, `0091` markdown export, `0092` diff/lag group_by, `0093` in predicate, `0094` like predicate, `0095` smooth group_by, `0096` between predicate, `0097` fluxen integration.
 
 ## 0. The name
 
@@ -198,12 +198,20 @@ The core works on typed Rust values; serialization lives outside the core.
 - **Tests:** native headless layout/scene snapshots, hit-test tests, PNG goldens; the core needs
   no browser.
 
-## 7. Fluxen integration (later, not now)
+## 7. Fluxen integration (landed, M91)
 
 - `assets/modules/g2chart` in fluxen is untouched and stays usable.
-- Integration shape: a thin wasm Addon module on the fluxen side translates tokens → theme,
-  slots/updates → spec/data/state, and library events → uplink. The library itself knows nothing
+- Integration shape (landed in M91, ADR 0097): fluxen's `assets/modules/fof/index.js` Addon
+  adaptor is a thin shell over the FoF wasm carrier. It resolves page tokens (`--fg`, `--bg`,
+  `--muted-fg`, `--primary`, `--error`, `--warn`, `--border-color`) into the complete FoF `Style`,
+  reads the initial `{ spec, data?, state? }` payload from the Addon `data` slot, forwards each row
+  of the Addon `updates` list slot (a FoF delta) to `apply`, and lets `host.send(event, payload)`
+  reach the Addon `sink` (example `sink: {dest: fof/select}`). The library itself knows nothing
   about fluxen's tokens, slots or uplink.
+- Example `examples/yaml/34.fof.addon.yaml` mounts from `fof_chart`, appends a `row_delta` through
+  `fof_updates`, and declares hover/select/brush interaction; `Dockerfile` pins FoF commit
+  `516a1e80aa2e8515918b2748231ca1f5c8436532` (M90) with its tarball sha256, and the deployed
+  `crates/ui_leptos/assets/fof/` copy carries the matching wasm/glue/adaptor.
 - The same core runs natively and as wasm — one core, several carriers.
 
 ## 8. Milestones (draft)
@@ -486,6 +494,8 @@ The core works on typed Rust values; serialization lives outside the core.
   ADR 0095.
 - **M90** — `between` numeric range filter predicate: inclusive low/high bounds with numeric
   validation — ADR 0096.
+- **M91** — fluxen integration: complete Addon module theme/data/update/event mapping and
+  streaming example; Dockerfile pinned to FoF M90 — ADR 0097.
 
 ## 9. Open questions
 
