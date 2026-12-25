@@ -153,6 +153,24 @@ async function run() {
     axisHit,
   );
   check("axis miss null", wasm.axis_hit(id, 399, 1, 0.5) === null);
+  const svgText = wasm.svg(id);
+  check(
+    "svg export core",
+    typeof svgText === "string"
+      && svgText.startsWith("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"400\" height=\"300\" viewBox=\"0 0 400 300\" font-family=\"sans-serif\">\n")
+      && svgText.includes("<polyline") && svgText.includes(">Jan</text>")
+      && svgText.includes("stroke=\"rgb(30,80,200)\"") && svgText.includes("stroke=\"rgb(200,80,30)\"")
+      && svgText.endsWith("</svg>\n"),
+    svgText.slice(0, 160),
+  );
+  check(
+    "svg export marks",
+    (svgText.match(/<polyline/g) || []).length === 2 && (svgText.match(/<rect/g) || []).length === 1,
+    { polylines: (svgText.match(/<polyline/g) || []).length, rects: (svgText.match(/<rect/g) || []).length },
+  );
+  let badSvg = false;
+  try { wasm.svg(999999); } catch (_) { badSvg = true; }
+  check("svg export unknown context rejects", badSvg);
 
   // Full update to aggregate (sort leaves Feb first, Jan second; 18 and 20).
   const aggregate = await (await fetch("/examples/aggregate.json")).json();

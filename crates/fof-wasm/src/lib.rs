@@ -1136,6 +1136,18 @@ pub fn accessible_table(id: u32) -> Result<JsValue, JsValue> {
     }
 }
 
+/// Export the current scene as a self-contained SVG document using the stored style (font
+/// family token). Mirrors core `to_svg(scene, style)`; unknown context rejects.
+#[wasm_bindgen]
+pub fn svg(id: u32) -> Result<String, JsValue> {
+    match with_context(id, |context| {
+        fof::to_svg(&context.scene, &context.doc.style)
+    }) {
+        Some(text) => Ok(text),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Snapshot the current scene (paint list plus all introspection data: scales, axes, marks,
 /// controls, readout, rows, encoding) as JSON for hosts, tests and agents. Returns the same
 /// object shape as core `scene_to_json`.
