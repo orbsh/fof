@@ -45,7 +45,8 @@ built from interpolated rows, and the library never reads wall time or holds tim
 - Bar/point/line/etc. data updates animate by passing two specs that differ only in numeric
   fields; axes and marks follow the interpolated domain each frame, and labels/scales may snap
   when tick selection changes (same as a rebuild per frame).
-- Row insertion/removal (data delta append/remove), non-numeric field interpolation (for example
-  ISO date strings), path morphing across differing row/geometry structures, and host-driven
-  transition UI remain open. Cross-chart linkage landed in M13 (ADR 0019); the acc direct text
-  bridge remains open.
+- Row insertion/removal now animates (M14, ADR 0020: entering rows grow numeric fields from zero,
+  exiting rows shrink to zero and disappear at the target); non-numeric field interpolation (for
+  example ISO date strings), per-field enter/exit baselines, path morphing across differing
+  row/geometry structures, and host-driven transition UI remain open. Cross-chart linkage landed
+  in M13 (ADR 0019); the acc direct text bridge remains open.

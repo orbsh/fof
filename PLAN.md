@@ -13,7 +13,7 @@ non-cartesian coordinates, layout polish and small multiples, `0013` log scales,
 colour, shape channel and per-series mark overrides, `0014` cartesian grid, polar axes and theta
 donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales, `0017`
 sequential palette token and polar label collision handling, `0018` row-driven transitions,
-`0019` cross-chart linkage local slot.
+`0019` cross-chart linkage local slot, `0020` transition entering/exiting rows.
 
 ## 0. The name
 
@@ -271,6 +271,11 @@ The core works on typed Rust values; serialization lives outside the core.
   distinct values), `link_slot_from_selection`, `linked_rows` and `state_with_link` (pure
   selection projection and clear, no events/feedback); host owns the slot in memory — ADR 0019.
   Still open: acc direct text bridge, row insertion/removal transitions, wasm JS linkage binding.
+- **M14** — transition entering/exiting rows: row ids may differ between frames; entering rows
+  grow numeric fields from zero (non-numeric target values kept), exiting rows shrink to zero and
+  disappear at the target; output order target rows then exiting rows; endpoints deterministic —
+  ADR 0020. Still open: acc direct text bridge, wasm JS linkage binding, per-field baselines,
+  path morphing, non-numeric interpolation.
 
 ## 9. Open questions
 
@@ -282,6 +287,8 @@ The core works on typed Rust values; serialization lives outside the core.
   `linked_rows` / `state_with_link`; no server round-trip in the core.
 - Text shaping: `ab_glyph` first; `cosmic-text` if complex shaping is needed.
 - Raster kernel: settled (2026-12-24) — `tiny-skia`, verified for wasm compatibility and pinned.
-- Time/animation scope for v1: transitions at all, or static frames first?
+- Time/animation scope for v1: settled (2026-12-24, ADR 0018/0020) — transitions are row-driven
+  with a caller clock, including entering/exiting rows; non-numeric interpolation, per-field
+  enter/exit baselines and geometry path morphing remain open.
 - Spec/data split: settled for M1 — inline `data.rows` in the spec; a separate delta seam comes
   with M3 (ADR 0007).

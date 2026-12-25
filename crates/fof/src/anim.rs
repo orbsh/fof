@@ -112,6 +112,50 @@ fn interpolate_fields(from: &Value, to: &Value, t: f64) -> Result<Value, SceneEr
     Ok(Value::Map(out))
 }
 
+/// Interpolate the fields of an entering row: numeric fields grow from zero, non-numeric fields
+/// take the target value for the whole transition.
+fn entering_fields(fields: &Value, t: f64) -> Result<Value, SceneError> {
+    let Value::Map(map) = fields else {
+        return Err(transition_error(
+            "fields",
+            "row fields must be maps in both frames",
+        ));
+    };
+    let out = map
+        .iter()
+        .map(|(key, value)| {
+            let value = match numeric(value) {
+                Some(target) => Value::Float(target * t),
+                None => value.clone(),
+            };
+            (key.clone(), value)
+        })
+        .collect();
+    Ok(Value::Map(out))
+}
+
+/// Interpolate the fields of an exiting row: numeric fields shrink to zero, non-numeric fields
+/// keep the source value for the whole transition.
+fn exiting_fields(fields: &Value, t: f64) -> Result<Value, SceneError> {
+    let Value::Map(map) = fields else {
+        return Err(transition_error(
+            "fields",
+            "row fields must be maps in both frames",
+        ));
+    };
+    let out = map
+        .iter()
+        .map(|(key, value)| {
+            let value = match numeric(value) {
+                Some(source) => Value::Float(source * (1.0 - t)),
+                None => value.clone(),
+            };
+            (key.clone(), value)
+        })
+        .collect();
+    Ok(Value::Map(out))
+}
+
 fn interpolate_rows(from: &[Row], to: &[Row], t: f64) -> Result<Vec<Row>, SceneError> {
     let from_by_id: BTreeMap<&str, &Row> = from.iter().map(|row| (row.id.as_str(), row)).collect();
     let to_by_id: BTreeMap<&str, &Row> = to.iter().map(|row| (row.id.as_str(), row)).collect();
@@ -121,35 +165,54 @@ fn interpolate_rows(from: &[Row], to: &[Row], t: f64) -> Result<Vec<Row>, SceneE
             "row ids must be unique in both frames",
         ));
     }
-    if from.len() != to.len() || from_by_id.keys().ne(to_by_id.keys()) {
-        return Err(transition_error(
-            "rows",
-            "transition requires identical row ids in both frames",
-        ));
-    }
-    let mut rows = Vec::with_capacity(to.len());
+    let mut rows = Vec::with_capacity(to.len() + from.len());
     for to_row in to {
-        let from_row = from_by_id
-            .get(to_row.id.as_str())
-            .ok_or_else(|| transition_error("rows", "transition requires identical row ids"))?;
-        let fields = if t <= 0.0 {
-            from_row.fields.clone()
-        } else if t >= 1.0 {
-            to_row.fields.clone()
-        } else {
-            interpolate_fields(&from_row.fields, &to_row.fields, t)?
+        let fields = match from_by_id.get(to_row.id.as_str()) {
+            Some(from_row) => {
+                if t <= 0.0 {
+                    from_row.fields.clone()
+                } else if t >= 1.0 {
+                    to_row.fields.clone()
+                } else {
+                    interpolate_fields(&from_row.fields, &to_row.fields, t)?
+                }
+            }
+            None => {
+                if t >= 1.0 {
+                    to_row.fields.clone()
+                } else {
+                    entering_fields(&to_row.fields, t)?
+                }
+            }
         };
         rows.push(Row {
             id: to_row.id.clone(),
             fields,
         });
     }
+    if t < 1.0 {
+        for from_row in from {
+            if to_by_id.contains_key(from_row.id.as_str()) {
+                continue;
+            }
+            let fields = if t <= 0.0 {
+                from_row.fields.clone()
+            } else {
+                exiting_fields(&from_row.fields, t)?
+            };
+            rows.push(Row {
+                id: from_row.id.clone(),
+                fields,
+            });
+        }
+    }
     Ok(rows)
 }
 
 impl Transition {
-    /// Build a transition between two frames. The specs must match except for `data.rows`; both
-    /// frames must have the same row ids and field keys, and non-numeric field values must match.
+    /// Build a transition between two frames. The specs must match except for `data.rows`;
+    /// rows present in both frames must have the same field keys and equal non-numeric values.
+    /// Rows only in `to` enter from zero numeric values; rows only in `from` exit toward zero.
     pub fn new(
         from: Spec,
         to: Spec,

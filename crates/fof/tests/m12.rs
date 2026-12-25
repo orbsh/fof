@@ -164,11 +164,11 @@ fn zero_duration_disables_animation_and_returns_the_target() {
 fn transition_refuses_schema_and_timing_mismatches() {
     let base = spec([10, 20]);
 
-    let other_rows = parse(json!({
+    let duplicate_rows = parse(json!({
         "coordinate": "cartesian",
         "data": {"rows": [
             {"id": "r1", "fields": {"cat": "A", "value": 30}},
-            {"id": "r3", "fields": {"cat": "C", "value": 40}}
+            {"id": "r1", "fields": {"cat": "C", "value": 40}}
         ]},
         "mark": "bar",
         "encoding": {
@@ -178,7 +178,7 @@ fn transition_refuses_schema_and_timing_mismatches() {
     }));
     let err = Transition::new(
         base.clone(),
-        other_rows,
+        duplicate_rows,
         view(),
         style(),
         ReaderState::default(),

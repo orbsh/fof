@@ -45,4 +45,5 @@ core, with no network, no host-global state and no grammar extension.
   brush (brush rows become selection values).
 - Cross-chart linkage is single-field and selection-based; multi-field linkage, independent local
   selection on target charts, remote/persistent slots, and a wasm JS binding for the slot remain
-  open. Remaining open items: acc direct text bridge and row insertion/removal transitions.
+  open. Row insertion/removal transitions landed in M14 (ADR 0020); the acc direct text bridge
+  remains open.
