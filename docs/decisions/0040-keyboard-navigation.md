@@ -28,8 +28,10 @@ host events.
     single replaces selection with the focused row; multi replaces without `extend` and toggles
     membership with `extend`; activation emits `Event::Activate { row, selection, extend }`;
     activation without selection or without focus is a no-op with no event;
-  - focus is state data and is not painted separately: hosts draw a focus ring or highlight from
-    `Controls.focus` / the `focus` event.
+  - focus is state data (`Controls.focus`) and, when `Style.focus_color` is supplied, the engine
+    repaints the focused mark through the highlight precedence (selection > hover > focus) and
+    flags `MarkGeometry.focused`; hosts may omit the token and draw their own ring (M42,
+    ADR 0048).
 - Wasm (`fof-wasm`):
   - export `key(ctx, key, extend)` accepting DOM `KeyboardEvent.key` names (`ArrowRight`,
     `ArrowLeft`, `ArrowDown`, `ArrowUp`, `Home`, `End`, `Enter`, `Space`/`" "`, `Escape`);

@@ -105,7 +105,9 @@ await promise; // true when finished, false when cancelled
 - Keyboard: `key(ctx, key, extend)` accepts DOM `KeyboardEvent.key` names (`ArrowRight`,
   `ArrowLeft`, `ArrowDown`, `ArrowUp`, `Home`, `End`, `Enter`, `Space`/`" "`, `Escape`), moves
   keyboard focus through visible rows, activates selection on Enter/Space, clears focus on
-  Escape, and emits `focus` / `activate` events (M34, ADR 0040).
+  Escape, and emits `focus` / `activate` events (M34, ADR 0040). When the style provides
+  `focus_color`, the focused mark is repainted with it (selection > hover > focus) and
+  `scene_json` marks carry `focused: true` (M42, ADR 0048).
 - Snapshot: `scene_json(ctx)` returns the full computed scene as data — scales, axes, marks
   (with tagged geometry), paint elements, controls, readout, visible rows and encoding — matching
   core `scene_to_json` (M35, ADR 0041).

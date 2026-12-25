@@ -31,6 +31,7 @@ const style = {
   background: rgba(255, 255, 255),
   selection_color: rgba(255, 0, 0),
   hover_color: rgba(0, 255, 0),
+  focus_color: rgba(0, 128, 255),
 };
 const margin = { top: 20, right: 20, bottom: 40, left: 50 };
 const results = { checks: [], errors: [] };
@@ -452,6 +453,45 @@ async function run() {
   try { wasm.legend_click(999999, 0, 0, 0, 0, true, 0); } catch (_) { badLegend = true; }
   check("legend click unknown context rejects", badLegend);
   wasm.unmount(legendId);
+
+  const focusSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "r1", fields: { month: "Jan", sales: 12 } },
+      { id: "r2", fields: { month: "Feb", sales: 18 } },
+    ] },
+    interaction: { hover: true },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+  };
+  const hooksFocus = { events: [], send(event, value) { this.events.push({ event, value }); } };
+  const focusId = wasm.mount(el6, { spec: focusSpec }, hooksFocus, { style, margin });
+  wasm.key(focusId, "ArrowRight", false);
+  const focusSnap = wasm.scene_json(focusId);
+  const focusRects = focusSnap.elements.filter(
+    (el) => el.type === "rect" && el.fill && el.fill.r === 0 && el.fill.g === 128 && el.fill.b === 255,
+  );
+  check(
+    "focus highlight paints",
+    focusSnap.marks[0].focused === true && focusSnap.marks[1].focused === false
+      && focusSnap.controls.focus === "r1" && focusRects.length === 1,
+    { marks: focusSnap.marks.map((mark) => mark.focused), focus: focusSnap.controls.focus, focusRects: focusRects.length },
+  );
+  wasm.key(focusId, "Escape", false);
+  const focusClearedSnap = wasm.scene_json(focusId);
+  const focusClearedRects = focusClearedSnap.elements.filter(
+    (el) => el.type === "rect" && el.fill && el.fill.r === 0 && el.fill.g === 128 && el.fill.b === 255,
+  );
+  check(
+    "focus highlight clears",
+    focusClearedSnap.marks[0].focused === false && focusClearedSnap.controls.focus == null
+      && focusClearedRects.length === 0,
+    { marks: focusClearedSnap.marks.map((mark) => mark.focused), focus: focusClearedSnap.controls.focus, focusRects: focusClearedRects.length },
+  );
+  wasm.unmount(focusId);
 
   // Transition binding: fixed 0..40 domain (row c) so the bar top moves through the transition.
   const transFrom = {

@@ -23,7 +23,7 @@ cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm 
 `0038` tooltip declaration/layout, `0039` axis and legend hit testing, `0040` keyboard
 navigation, `0041` scene snapshot JSON, `0042` accessible table readout, `0043` bin transform,
 `0044` fold transform, `0045` window transform, `0046` legend click toggle, `0047` wasm SVG
-export.
+export, `0048` focus highlight painting.
 
 ## 0. The name
 
@@ -385,6 +385,8 @@ The core works on typed Rust values; serialization lives outside the core.
   `legend_toggle` event and parity checks — ADR 0046.
 - **M41** — wasm SVG export: `svg(ctx)` over core `to_svg` with state-sensitive output, escaping
   checks and parity checks — ADR 0047.
+- **M42** — focus highlight painting: optional `Style.focus_color`, `MarkGeometry.focused`,
+  selection > hover > focus precedence and parity checks — ADR 0048.
 
 ## 9. Open questions
 

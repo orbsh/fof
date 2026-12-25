@@ -35,6 +35,7 @@ fn style(background: Option<Color>) -> Style {
         background,
         selection_color: None,
         hover_color: None,
+        focus_color: None,
     }
 }
 

@@ -36,6 +36,7 @@ fn style() -> Style {
         background: Some(Color::rgb(255, 255, 255)),
         selection_color: Some(Color::rgb(255, 0, 0)),
         hover_color: Some(Color::rgb(0, 255, 0)),
+        focus_color: None,
     }
 }
 

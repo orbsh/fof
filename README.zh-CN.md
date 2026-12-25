@@ -92,5 +92,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M39 已落地：`window` 数据变换（`Transform::Window { field, size, op, as }` 按系列滚动 sum/mean/min/max/count；校验错误码；parity 126 项）（ADR 0045）。
 - M40 已落地：图例点击切换（`toggle_legend` 隐藏系列切换与 `LegendToggle` 事件；wasm `legend_click(ctx, ...)` 与 `legend_toggle` 宿主事件；parity 131 项）（ADR 0046）。
 - M41 已落地：wasm SVG 导出（`svg(ctx) -> string`，基于核心 `to_svg`，反映当前状态与样式；转义与 parity 134 项）（ADR 0047）。
+- M42 已落地：焦点高亮绘制（可选 `Style.focus_color`、`MarkGeometry.focused`、selection > hover > focus 优先级；parity 136 项）（ADR 0048）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

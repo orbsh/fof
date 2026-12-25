@@ -79,6 +79,10 @@ pub struct Style {
     pub selection_color: Option<Color>,
     /// Colour used to repaint hovered marks (selection wins); `None` leaves them unchanged.
     pub hover_color: Option<Color>,
+    /// Colour used to repaint the keyboard-focused mark when neither selected nor hovered
+    /// (selection wins, then hover); `None` leaves it unchanged.
+    #[serde(default)]
+    pub focus_color: Option<Color>,
 }
 
 fn default_grid_width() -> f64 {
@@ -842,6 +846,8 @@ pub struct MarkGeometry {
     pub selected: bool,
     /// True when any row of the mark is the reader's hovered row.
     pub hovered: bool,
+    /// True when any row of the mark is the reader's keyboard-focused row.
+    pub focused: bool,
 }
 
 /// Draw readout: what went in, what came out, and why a canvas can be empty.
@@ -933,6 +939,7 @@ impl Scene {
                 geometry: from.geometry.morph(&to.geometry, t),
                 selected: to.selected,
                 hovered: to.hovered,
+                focused: to.focused,
             })
             .collect();
         Ok(Scene {
@@ -1680,11 +1687,13 @@ fn dodge_offset(scale: &BuiltScale, slot: usize, count: usize) -> f64 {
     ((slot as f64 + 0.5) / count as f64 - 0.5) * span
 }
 
-fn highlight(style: &Style, fill: Color, selected: bool, hovered: bool) -> Color {
+fn highlight(style: &Style, fill: Color, selected: bool, hovered: bool, focused: bool) -> Color {
     if selected {
         style.selection_color.unwrap_or(fill)
     } else if hovered {
         style.hover_color.unwrap_or(fill)
+    } else if focused {
+        style.focus_color.unwrap_or(fill)
     } else {
         fill
     }
@@ -1941,6 +1950,7 @@ struct RenderCtx<'a> {
     stack: Option<&'a StackSegments>,
     selection: &'a BTreeSet<String>,
     hover: Option<&'a str>,
+    focus: Option<&'a str>,
     dodge: Option<&'a DodgeLayout>,
     color_scale: Option<&'a ColorScale>,
     shapes: &'a BTreeMap<String, Shape>,
@@ -1961,6 +1971,7 @@ fn render_bar(
     let overrides = ctx.overrides;
     let selection = ctx.selection;
     let hover = ctx.hover;
+    let focus = ctx.focus;
     let dodge = ctx.dodge;
     let vertical = spec.encoding.x.scale == ScaleType::Band;
     let color_scale = ctx.color_scale;
@@ -1986,7 +1997,8 @@ fn render_bar(
             .unwrap_or(base_fill);
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
-        let fill = highlight(style, fill, selected, hovered);
+        let focused = focus == Some(row.id.as_str());
+        let fill = highlight(style, fill, selected, hovered, focused);
         let segment = stack.and_then(|segments| segments.get(&row.id).copied());
 
         let (x, y, width, height) = if vertical {
@@ -2110,6 +2122,7 @@ fn render_bar(
             },
             selected,
             hovered,
+            focused,
         });
     }
     Ok(())
@@ -2128,6 +2141,7 @@ fn render_point(
     let overrides = ctx.overrides;
     let selection = ctx.selection;
     let hover = ctx.hover;
+    let focus = ctx.focus;
     let dodge = ctx.dodge;
     let shapes = ctx.shapes;
     let color_scale = ctx.color_scale;
@@ -2188,7 +2202,8 @@ fn render_point(
             .unwrap_or(base_fill);
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
-        let fill = highlight(style, fill, selected, hovered);
+        let focused = focus == Some(row.id.as_str());
+        let fill = highlight(style, fill, selected, hovered, focused);
         let mut x = x_scale.position(
             field_required(
                 row,
@@ -2240,6 +2255,7 @@ fn render_point(
                 series,
                 selected,
                 hovered,
+                focused,
             },
         );
     }
@@ -2275,6 +2291,7 @@ struct PointMeta {
     series: Option<String>,
     selected: bool,
     hovered: bool,
+    focused: bool,
 }
 
 fn push_point_shape(
@@ -2346,6 +2363,7 @@ fn push_point_shape(
         geometry,
         selected: meta.selected,
         hovered: meta.hovered,
+        focused: meta.focused,
     });
 }
 
@@ -2362,6 +2380,7 @@ fn render_path(
     let overrides = ctx.overrides;
     let selection = ctx.selection;
     let hover = ctx.hover;
+    let focus = ctx.focus;
     let dodge = ctx.dodge;
     let series_field = spec.series.as_ref().map(|series| series.field.clone());
     let color_scale = ctx.color_scale;
@@ -2406,7 +2425,8 @@ fn render_path(
             .unwrap_or(base_fill);
         let selected = members.iter().any(|row| selection.contains(&row.id));
         let hovered = hover.is_some_and(|hover| members.iter().any(|row| row.id == hover));
-        let fill = highlight(style, fill, selected, hovered);
+        let focused = focus.is_some_and(|focus| members.iter().any(|row| row.id == focus));
+        let fill = highlight(style, fill, selected, hovered, focused);
         let mut points = Vec::with_capacity(members.len());
         let mut row_ids = Vec::with_capacity(members.len());
         for row in &members {
@@ -2454,6 +2474,7 @@ fn render_path(
                     geometry: Geometry::Polyline { points },
                     selected,
                     hovered,
+                    focused,
                 });
             }
             Mark::Area => {
@@ -2499,6 +2520,7 @@ fn render_path(
                     geometry: Geometry::Polygon { points: polygon },
                     selected,
                     hovered,
+                    focused,
                 });
             }
             _ => {}
@@ -2520,12 +2542,14 @@ fn render_rect(
     let overrides = ctx.overrides;
     let selection = ctx.selection;
     let hover = ctx.hover;
+    let focus = ctx.focus;
     let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
     let fill_ctx = FillCtx {
         color_scale: ctx.color_scale,
         color_field: color_field.as_deref(),
         style,
         overrides,
+        focus: ctx.focus,
     };
     for row in rows {
         let series = series_label(spec.series.as_ref(), row)?;
@@ -2555,6 +2579,7 @@ fn render_rect(
         let height = (y_b - y_a).abs();
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
+        let focused = focus == Some(row.id.as_str());
         let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
         elements.push(Element::Rect {
             x,
@@ -2577,6 +2602,7 @@ fn render_rect(
             },
             selected,
             hovered,
+            focused,
         });
     }
     Ok(())
@@ -2595,6 +2621,7 @@ fn render_rule(
     let overrides = ctx.overrides;
     let selection = ctx.selection;
     let hover = ctx.hover;
+    let focus = ctx.focus;
     let horizontal = matches!(
         y_scale,
         BuiltScale::Linear(_) | BuiltScale::Log(_) | BuiltScale::Time(_)
@@ -2605,6 +2632,7 @@ fn render_rule(
         color_field: color_field.as_deref(),
         style,
         overrides,
+        focus: ctx.focus,
     };
     for row in rows {
         let series = series_label(spec.series.as_ref(), row)?;
@@ -2635,6 +2663,7 @@ fn render_rule(
         };
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
+        let focused = focus == Some(row.id.as_str());
         let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
         elements.push(Element::Polyline {
             points: points.clone(),
@@ -2648,6 +2677,7 @@ fn render_rule(
             geometry: Geometry::Polyline { points },
             selected,
             hovered,
+            focused,
         });
     }
     Ok(())
@@ -2666,6 +2696,7 @@ fn render_text(
     let overrides = ctx.overrides;
     let selection = ctx.selection;
     let hover = ctx.hover;
+    let focus = ctx.focus;
     let Some(text_channel) = &spec.encoding.text else {
         return Err(render_error(
             encoding_path("text"),
@@ -2678,6 +2709,7 @@ fn render_text(
         color_field: color_field.as_deref(),
         style,
         overrides,
+        focus: ctx.focus,
     };
     for row in rows {
         let series = series_label(spec.series.as_ref(), row)?;
@@ -2713,6 +2745,7 @@ fn render_text(
         .label();
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
+        let focused = focus == Some(row.id.as_str());
         let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
         elements.push(Element::Text {
             x,
@@ -2729,6 +2762,7 @@ fn render_text(
             geometry: Geometry::Text { x, y },
             selected,
             hovered,
+            focused,
         });
     }
     Ok(())
@@ -2781,6 +2815,7 @@ struct FillCtx<'a> {
     color_field: Option<&'a str>,
     style: &'a Style,
     overrides: &'a BTreeMap<String, Color>,
+    focus: Option<&'a str>,
 }
 
 fn mark_fill(
@@ -2807,7 +2842,8 @@ fn mark_fill(
         .and_then(|series| fill_ctx.overrides.get(series))
         .copied()
         .unwrap_or(base_fill);
-    Ok(highlight(fill_ctx.style, fill, selected, hovered))
+    let focused = fill_ctx.focus == Some(row.id.as_str());
+    Ok(highlight(fill_ctx.style, fill, selected, hovered, focused))
 }
 
 fn render_theta_bar(
@@ -2824,6 +2860,7 @@ fn render_theta_bar(
     let stack = ctx.stack;
     let selection = ctx.selection;
     let hover = ctx.hover;
+    let focus = ctx.focus;
     let (cx, cy, radius) = polar_frame(ctx.plot);
     let y_linear = y_scale.linear().ok_or_else(|| {
         render_error(
@@ -2838,6 +2875,7 @@ fn render_theta_bar(
         color_field: color_field.as_deref(),
         style,
         overrides,
+        focus: ctx.focus,
     };
     for row in rows {
         let series = series_label(spec.series.as_ref(), row)?;
@@ -2880,6 +2918,7 @@ fn render_theta_bar(
         let (angle_start, angle_end) = if a0 <= a1 { (a0, a1) } else { (a1, a0) };
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
+        let focused = focus == Some(row.id.as_str());
         let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
         let points = wedge_points(cx, cy, r_inner, r_outer, angle_start, angle_end);
         if points.len() >= 3 {
@@ -2899,6 +2938,7 @@ fn render_theta_bar(
             },
             selected,
             hovered,
+            focused,
         });
     }
     Ok(())
@@ -2918,6 +2958,7 @@ fn render_polar_bar(
     let stack = ctx.stack;
     let selection = ctx.selection;
     let hover = ctx.hover;
+    let focus = ctx.focus;
     let (cx, cy, radius) = polar_frame(ctx.plot);
     let y_linear = y_scale.linear().ok_or_else(|| {
         render_error(
@@ -2932,6 +2973,7 @@ fn render_polar_bar(
         color_field: color_field.as_deref(),
         style,
         overrides,
+        focus: ctx.focus,
     };
     for row in rows {
         let series = series_label(spec.series.as_ref(), row)?;
@@ -2972,6 +3014,7 @@ fn render_polar_bar(
         let (r_inner, r_outer) = if r0 <= r1 { (r0, r1) } else { (r1, r0) };
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
+        let focused = focus == Some(row.id.as_str());
         let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
         let points = wedge_points(cx, cy, r_inner, r_outer, angle_start, angle_end);
         if points.len() >= 3 {
@@ -2991,6 +3034,7 @@ fn render_polar_bar(
             },
             selected,
             hovered,
+            focused,
         });
     }
     Ok(())
@@ -3009,6 +3053,7 @@ fn render_polar_point(
     let overrides = ctx.overrides;
     let selection = ctx.selection;
     let hover = ctx.hover;
+    let focus = ctx.focus;
     let (cx, cy, radius) = polar_frame(ctx.plot);
     let color_scale = ctx.color_scale;
     let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
@@ -3017,6 +3062,7 @@ fn render_polar_point(
         color_field: color_field.as_deref(),
         style,
         overrides,
+        focus: ctx.focus,
     };
     let size_scale = match &spec.encoding.size {
         Some(size) => {
@@ -3087,6 +3133,7 @@ fn render_polar_point(
         };
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
+        let focused = focus == Some(row.id.as_str());
         let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
         let shape = shape_of_row(spec, row, ctx.shapes)?;
         push_point_shape(
@@ -3104,6 +3151,7 @@ fn render_polar_point(
                 series,
                 selected,
                 hovered,
+                focused,
             },
         );
     }
@@ -3124,6 +3172,7 @@ fn render_polar_path(
     let stack = ctx.stack;
     let selection = ctx.selection;
     let hover = ctx.hover;
+    let focus = ctx.focus;
     let (cx, cy, radius) = polar_frame(ctx.plot);
     let y_linear = y_scale.linear().ok_or_else(|| {
         render_error(
@@ -3171,7 +3220,8 @@ fn render_polar_path(
             .unwrap_or(base_fill);
         let selected = members.iter().any(|row| selection.contains(&row.id));
         let hovered = hover.is_some_and(|hover| members.iter().any(|row| row.id == hover));
-        let fill = highlight(style, fill, selected, hovered);
+        let focused = focus.is_some_and(|focus| members.iter().any(|row| row.id == focus));
+        let fill = highlight(style, fill, selected, hovered, focused);
         let mut points = Vec::with_capacity(members.len());
         let mut row_ids = Vec::with_capacity(members.len());
         for row in &members {
@@ -3221,6 +3271,7 @@ fn render_polar_path(
                     geometry: Geometry::Polyline { points },
                     selected,
                     hovered,
+                    focused,
                 });
             }
             Mark::Area => {
@@ -3270,6 +3321,7 @@ fn render_polar_path(
                     geometry: Geometry::Polygon { points: polygon },
                     selected,
                     hovered,
+                    focused,
                 });
             }
             _ => {}
@@ -3584,6 +3636,7 @@ fn build_scene_with_impl(
     let retained_state = state.retain_rows(data);
     let selection_set: BTreeSet<String> = retained_state.selection.iter().cloned().collect();
     let hover_row = retained_state.hover.clone();
+    let focus_row = retained_state.focus.clone();
     let evaluated = evaluate(&effective)?;
     let all_rows = evaluated.rows;
 
@@ -4235,6 +4288,7 @@ fn build_scene_with_impl(
             stack: stack_segments.as_ref(),
             selection: &selection_set,
             hover: hover_row.as_deref(),
+            focus: focus_row.as_deref(),
             dodge: dodge_layout.as_ref(),
             color_scale: color_scale.as_ref(),
             shapes: &shapes,

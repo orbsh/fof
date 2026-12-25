@@ -34,6 +34,7 @@ fn style() -> Style {
         background: None,
         selection_color: None,
         hover_color: None,
+        focus_color: None,
     }
 }
 

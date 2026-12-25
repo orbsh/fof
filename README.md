@@ -92,5 +92,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M39 landed: `window` data transform (`Transform::Window { field, size, op, as }` per-series rolling sum/mean/min/max/count; validation codes; parity 126 checks) (ADR 0045).
 - M40 landed: legend click toggle (`toggle_legend` hidden-series toggle + `LegendToggle` event; wasm `legend_click(ctx, ...)` + `legend_toggle` host event; parity 131 checks) (ADR 0046).
 - M41 landed: wasm SVG export (`svg(ctx) -> string` over core `to_svg`, reflecting current state/style; escaping and parity 134 checks) (ADR 0047).
+- M42 landed: focus highlight painting (`Style.focus_color` optional token, `MarkGeometry.focused`, selection > hover > focus precedence; parity 136 checks) (ADR 0048).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

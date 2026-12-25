@@ -293,6 +293,7 @@ pub fn small_multiples(
             geometry: translate_geometry(&mark.geometry, x, y),
             selected: mark.selected,
             hovered: mark.hovered,
+            focused: mark.focused,
         }));
         panels.push(Panel {
             key,
