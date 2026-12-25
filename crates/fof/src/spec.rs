@@ -317,6 +317,8 @@ pub enum AggregateKind {
     Max,
     First,
     Last,
+    Variance,
+    StdDev,
 }
 
 /// The position axis a layout transform acts on.

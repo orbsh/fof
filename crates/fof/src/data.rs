@@ -192,6 +192,21 @@ fn median_sorted(values: &[f64]) -> f64 {
     }
 }
 
+fn variance_values(values: &[f64]) -> f64 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    let mean = values.iter().sum::<f64>() / values.len() as f64;
+    values
+        .iter()
+        .map(|value| {
+            let delta = value - mean;
+            delta * delta
+        })
+        .sum::<f64>()
+        / values.len() as f64
+}
+
 fn aggregate_rows(
     rows: &[DataRow],
     group_by: &[String],
@@ -271,6 +286,23 @@ fn aggregate_rows(
                         }
                         None => Datum::Null,
                     }
+                }
+                AggregateKind::Variance | AggregateKind::StdDev => {
+                    let field = op.field.as_deref().unwrap_or("");
+                    let mut values: Vec<f64> = Vec::with_capacity(members.len());
+                    for row in members {
+                        values.push(
+                            datum_for(row, field, &op_path.clone().field("field"))?
+                                .as_number()
+                                .unwrap_or(0.0),
+                        );
+                    }
+                    let variance = variance_values(&values);
+                    Datum::Number(if matches!(op.op, AggregateKind::StdDev) {
+                        variance.sqrt()
+                    } else {
+                        variance
+                    })
                 }
                 AggregateKind::Min | AggregateKind::Max => {
                     let field = op.field.as_deref().unwrap_or("");
@@ -491,6 +523,14 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                             }
                             AggregateKind::First => values.first().copied().unwrap_or(0.0),
                             AggregateKind::Last => values.last().copied().unwrap_or(0.0),
+                            AggregateKind::Variance | AggregateKind::StdDev => {
+                                let variance = variance_values(&values);
+                                if matches!(op, AggregateKind::StdDev) {
+                                    variance.sqrt()
+                                } else {
+                                    variance
+                                }
+                            }
                             AggregateKind::Min => min,
                             AggregateKind::Max => max,
                         };

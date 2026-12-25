@@ -822,6 +822,71 @@ async function run() {
   );
   wasm.unmount(edgeWindowId);
 
+  const spreadAggSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { group: "G", value: 2 } },
+      { id: "b", fields: { group: "G", value: 4 } },
+      { id: "c", fields: { group: "G", value: 4 } },
+      { id: "d", fields: { group: "G", value: 4 } },
+      { id: "e", fields: { group: "G", value: 5 } },
+      { id: "f", fields: { group: "G", value: 5 } },
+      { id: "g", fields: { group: "G", value: 7 } },
+      { id: "h", fields: { group: "G", value: 9 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "group", scale: "band" },
+      y: { field: "variance", scale: "linear" },
+    },
+    transforms: [{
+      type: "aggregate",
+      group_by: ["group"],
+      ops: [
+        { op: "variance", field: "value", as: "variance" },
+        { op: "std_dev", field: "value", as: "std_dev" },
+      ],
+    }],
+  };
+  const spreadAggId = wasm.mount(el6, { spec: spreadAggSpec }, hooks6, { style, margin });
+  const spreadAggSnap = wasm.scene_json(spreadAggId);
+  check(
+    "aggregate variance std_dev snapshot",
+    spreadAggSnap.rows.length === 1
+      && spreadAggSnap.rows[0].fields.variance === 4
+      && spreadAggSnap.rows[0].fields.std_dev === 2,
+    spreadAggSnap.rows,
+  );
+  wasm.unmount(spreadAggId);
+
+  const spreadWindowSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "A", sales: 10 } },
+      { id: "b", fields: { month: "B", sales: 30 } },
+      { id: "c", fields: { month: "C", sales: 20 } },
+      { id: "d", fields: { month: "D", sales: 40 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "variance", scale: "linear" },
+    },
+    transforms: [
+      { type: "window", field: "sales", size: 2, op: "variance", as: "variance" },
+      { type: "window", field: "sales", size: 2, op: "std_dev", as: "std_dev" },
+    ],
+  };
+  const spreadWindowId = wasm.mount(el6, { spec: spreadWindowSpec }, hooks6, { style, margin });
+  const spreadWindowSnap = wasm.scene_json(spreadWindowId);
+  check(
+    "window variance std_dev snapshot",
+    spreadWindowSnap.rows.map((row) => row.fields.variance).join(",") === "0,100,25,100"
+      && spreadWindowSnap.rows.map((row) => row.fields.std_dev).join(",") === "0,10,5,10",
+    spreadWindowSnap.rows,
+  );
+  wasm.unmount(spreadWindowId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
