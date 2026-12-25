@@ -146,5 +146,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M93 landed: `ewma` transform (exponential moving average with alpha and `group_by` partitions; parity 246 checks) (ADR 0099).
 - M94 landed: `zscore` transform (per-group standardization; shared group_by duplicate validation; parity 248 checks) (ADR 0100).
 - M95 landed: `like` predicate `ignore_case` option (optional Unicode lowercase wildcard matching; parity 250 checks) (ADR 0101).
+- M96 landed: `percent` transform (percentage share of group sum per `group_by`; parity 252 checks) (ADR 0102).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

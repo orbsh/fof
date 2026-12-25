@@ -986,6 +986,52 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(value));
                 }
             }
+            Transform::Percent {
+                field,
+                group_by,
+                output,
+            } => {
+                let groups = partition_by_fields(&rows, group_by, &base)?;
+                let mut updates: Vec<(usize, f64)> = Vec::new();
+                for (_, indices) in &groups {
+                    let mut values: Vec<f64> = Vec::with_capacity(indices.len());
+                    for &row_index in indices {
+                        let value = match rows[row_index].get(field) {
+                            Some(Datum::Number(value)) if value.is_finite() => *value,
+                            _ => {
+                                return Err(render_error(
+                                    base.clone().field("field"),
+                                    format!("percent requires numeric values in field {field:?}"),
+                                ));
+                            }
+                        };
+                        values.push(value);
+                    }
+                    let sum = values.iter().sum::<f64>();
+                    if !sum.is_finite() {
+                        return Err(render_error(
+                            base.clone().field("field"),
+                            format!("percent group sum is not finite for field {field:?}"),
+                        ));
+                    }
+                    for (&row_index, &value) in indices.iter().zip(values.iter()) {
+                        let percent = if sum == 0.0 { 0.0 } else { value / sum * 100.0 };
+                        if !percent.is_finite() {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("percent result is not finite for field {field:?}"),
+                            ));
+                        }
+                        updates.push((row_index, percent));
+                    }
+                }
+                updates.sort_by_key(|(row_index, _)| *row_index);
+                for (row_index, value) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(value));
+                }
+            }
             Transform::Ewma {
                 field,
                 alpha,

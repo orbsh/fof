@@ -162,6 +162,9 @@ pub enum Code {
     ZScoreRequiresNumeric,
     EmptyZScoreOutput,
     DuplicateZScoreOutput,
+    PercentRequiresNumeric,
+    EmptyPercentOutput,
+    DuplicatePercentOutput,
     EmptyClampOutput,
     DuplicateClampOutput,
     EmptyDedupeFields,
@@ -268,6 +271,9 @@ impl Code {
             Code::ZScoreRequiresNumeric => "zscore_requires_numeric",
             Code::EmptyZScoreOutput => "empty_zscore_output",
             Code::DuplicateZScoreOutput => "duplicate_zscore_output",
+            Code::PercentRequiresNumeric => "percent_requires_numeric",
+            Code::EmptyPercentOutput => "empty_percent_output",
+            Code::DuplicatePercentOutput => "duplicate_percent_output",
             Code::EmptyClampOutput => "empty_clamp_output",
             Code::DuplicateClampOutput => "duplicate_clamp_output",
             Code::EmptyDedupeFields => "empty_dedupe_fields",
@@ -1262,6 +1268,38 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         base.clone().field("as"),
                         Code::DuplicateZScoreOutput,
                         format!("zscore output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
+            Transform::Percent {
+                field,
+                group_by,
+                output,
+            } => {
+                validate_group_fields(ck, &schema, group_by, &base, Code::DuplicateGroupByField);
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::PercentRequiresNumeric,
+                        format!("percent requires numeric values in field {field:?}"),
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyPercentOutput,
+                        "percent output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicatePercentOutput,
+                        format!("percent output {output:?} collides with an existing field"),
                     );
                 } else {
                     schema.insert(output.clone(), Profile::numeric(total));

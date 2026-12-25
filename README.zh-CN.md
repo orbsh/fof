@@ -146,5 +146,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M93 已落地：`ewma` 变换（带 alpha 与 `group_by` 分区的指数移动平均；parity 246 项）（ADR 0099）。
 - M94 已落地：`zscore` 变换（按组标准化；normalize/rank/zscore 共享 group_by 重复校验；parity 248 项）（ADR 0100）。
 - M95 已落地：`like` 谓词 `ignore_case` 选项（可选 Unicode 小写通配匹配；parity 250 项）（ADR 0101）。
+- M96 已落地：`percent` 变换（按 `group_by` 计算组内占比百分比；parity 252 项）（ADR 0102）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

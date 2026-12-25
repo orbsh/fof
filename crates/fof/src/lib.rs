@@ -57,7 +57,8 @@
 //! (ADR 0095). M90: between numeric range filter predicate (ADR 0096). M91: fluxen Addon
 //! integration (ADR 0097). M92: round numeric transform (ADR 0098). M93: ewma transform
 //! (ADR 0099). M94: zscore transform and shared group_by duplicate validation (ADR 0100). M95:
-//! like predicate ignore_case option (ADR 0101).
+//! like predicate ignore_case option (ADR 0101). M96: percent group-share transform
+//! (ADR 0102).
 
 #![cfg_attr(
     test,

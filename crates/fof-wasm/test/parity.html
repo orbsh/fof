@@ -2525,6 +2525,39 @@ async function run() {
   );
   wasm.unmount(likeCaseSensitiveId);
 
+  const percentSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 1 } },
+      { id: "b", fields: { month: "Feb", sales: 1 } },
+      { id: "c", fields: { month: "Mar", sales: 2 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "share", scale: "linear" },
+    },
+    transforms: [{ type: "percent", field: "sales", as: "share" }],
+  };
+  const percentId = wasm.mount(el6, { spec: percentSpec }, hooks6, { style, margin });
+  const percentSnap = wasm.scene_json(percentId);
+  check(
+    "percent transform snapshot",
+    percentSnap.rows.map((row) => row.fields.share).join(",") === "25,25,50",
+    percentSnap.rows,
+  );
+  wasm.unmount(percentId);
+  const badPercent = wasm.validate({
+    ...percentSpec,
+    transforms: [{ type: "percent", field: "month", as: "share" }],
+  });
+  check(
+    "percent transform validation numeric diagnostic",
+    badPercent.ok === false
+      && badPercent.diagnostics.some((item) => item.code === "percent_requires_numeric"),
+    badPercent,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

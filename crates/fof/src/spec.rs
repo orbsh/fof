@@ -292,6 +292,16 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Convert a numeric field to its percentage share of its group sum (ADR 0102).
+    Percent {
+        field: String,
+        /// Fields that define each percentage group (empty = whole table).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
     /// Exponential moving average within each series/group partition (ADR 0099).
     Ewma {
         field: String,
