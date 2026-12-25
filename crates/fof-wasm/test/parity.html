@@ -1689,6 +1689,49 @@ async function run() {
     badDropNull,
   );
 
+  const reverseSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: 20 } },
+      { id: "c", fields: { month: "Mar", sales: 30 } },
+      { id: "d", fields: { month: "Apr", sales: 40 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "reverse" }],
+  };
+  const reverseId = wasm.mount(el6, { spec: reverseSpec }, hooks6, { style, margin });
+  const reverseSnap = wasm.scene_json(reverseId);
+  check(
+    "reverse transform snapshot",
+    reverseSnap.rows.map((row) => row.id).join(",") === "d,c,b,a"
+      && reverseSnap.rows.map((row) => row.fields.sales).join(",") === "40,30,20,10",
+    reverseSnap.rows,
+  );
+  wasm.unmount(reverseId);
+  const reverseLimitId = wasm.mount(
+    el6,
+    {
+      spec: {
+        ...reverseSpec,
+        transforms: [{ type: "reverse" }, { type: "limit", count: 2, offset: 1 }],
+      },
+    },
+    hooks6,
+    { style, margin },
+  );
+  const reverseLimitSnap = wasm.scene_json(reverseLimitId);
+  check(
+    "reverse with limit offset snapshot",
+    reverseLimitSnap.rows.map((row) => row.id).join(",") === "c,b",
+    reverseLimitSnap.rows,
+  );
+  wasm.unmount(reverseLimitId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

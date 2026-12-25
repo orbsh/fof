@@ -277,6 +277,8 @@ pub enum Transform {
     DropNull {
         fields: Vec<String>,
     },
+    /// Reverse the current row order (ADR 0082).
+    Reverse,
 }
 
 /// A row predicate for `filter`.

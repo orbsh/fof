@@ -126,5 +126,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M73 landed: `fill` data transform (`Transform::Fill { field, value, as }` null/missing numeric fill, validation codes; parity 208 checks) (ADR 0079).
 - M74 landed: accessible table CSV export (`AccessibleTable::to_csv`/`Scene::to_csv` and wasm `csv(ctx)` with RFC 4180 quoting; parity 210 checks) (ADR 0080).
 - M75 landed: `drop_null` data transform (`Transform::DropNull { fields }`, drops null/missing rows, schema completion update; parity 212 checks) (ADR 0081).
+- M76 landed: `reverse` data transform (`Transform::Reverse`, reverses current row order; parity 214 checks) (ADR 0082).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

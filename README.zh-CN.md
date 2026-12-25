@@ -126,5 +126,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M73 已落地：`fill` 数据变换（`Transform::Fill { field, value, as }` 填充空值/缺失数值与校验错误码；parity 208 项）（ADR 0079）。
 - M74 已落地：可访问表 CSV 导出（`AccessibleTable::to_csv`/`Scene::to_csv` 及 wasm `csv(ctx)`，RFC 4180 引号转义；parity 210 项）（ADR 0080）。
 - M75 已落地：`drop_null` 数据变换（`Transform::DropNull { fields }`，丢弃空值/缺失行并更新 schema 完成状态；parity 212 项）（ADR 0081）。
+- M76 已落地：`reverse` 数据变换（`Transform::Reverse`，反转当前行序；parity 214 项）（ADR 0082）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

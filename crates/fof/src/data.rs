@@ -1151,6 +1151,9 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                     })
                 });
             }
+            Transform::Reverse => {
+                rows.reverse();
+            }
             Transform::Limit { count, offset } => {
                 if *count == 0 {
                     return Err(render_error(
