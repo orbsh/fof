@@ -219,6 +219,31 @@ fn wildcard_match(pattern: &str, text: &str) -> bool {
 
 type Partitions = Vec<(Vec<String>, Vec<usize>)>;
 
+fn partition_by_fields(
+    rows: &[DataRow],
+    fields: &[String],
+    base: &Path,
+) -> Result<Partitions, SceneError> {
+    let mut groups: Partitions = Vec::new();
+    for (index, row) in rows.iter().enumerate() {
+        let mut key = Vec::with_capacity(fields.len());
+        for (field_index, field) in fields.iter().enumerate() {
+            let datum = datum_for(
+                row,
+                field,
+                &base.clone().field("group_by").index(field_index),
+            )?;
+            key.push(datum.label());
+        }
+        if let Some((_, indices)) = groups.iter_mut().find(|(existing, _)| existing == &key) {
+            indices.push(index);
+        } else {
+            groups.push((key, vec![index]));
+        }
+    }
+    Ok(groups)
+}
+
 fn partition_indices(
     spec: &Spec,
     rows: &[DataRow],
@@ -892,6 +917,65 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                     row.fields.insert(output.clone(), Datum::Number(value));
                 }
             }
+            Transform::ZScore {
+                field,
+                group_by,
+                output,
+            } => {
+                let groups = partition_by_fields(&rows, group_by, &base)?;
+                let mut updates: Vec<(usize, f64)> = Vec::new();
+                for (_, indices) in &groups {
+                    let mut values: Vec<f64> = Vec::with_capacity(indices.len());
+                    for &row_index in indices {
+                        let value = match rows[row_index].get(field) {
+                            Some(Datum::Number(value)) if value.is_finite() => *value,
+                            _ => {
+                                return Err(render_error(
+                                    base.clone().field("field"),
+                                    format!("zscore requires numeric values in field {field:?}"),
+                                ));
+                            }
+                        };
+                        values.push(value);
+                    }
+                    let mean = values.iter().sum::<f64>() / values.len() as f64;
+                    let variance = values
+                        .iter()
+                        .map(|value| {
+                            let delta = value - mean;
+                            delta * delta
+                        })
+                        .sum::<f64>()
+                        / values.len() as f64;
+                    if !mean.is_finite() || !variance.is_finite() {
+                        return Err(render_error(
+                            base.clone().field("field"),
+                            format!("zscore statistics are not finite for field {field:?}"),
+                        ));
+                    }
+                    let deviation = variance.sqrt();
+                    for (&row_index, &value) in indices.iter().zip(values.iter()) {
+                        let z = if deviation == 0.0 {
+                            0.0
+                        } else {
+                            (value - mean) / deviation
+                        };
+                        if !z.is_finite() {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("zscore result is not finite for field {field:?}"),
+                            ));
+                        }
+                        updates.push((row_index, z));
+                    }
+                }
+                updates.sort_by_key(|(row_index, _)| *row_index);
+                for (row_index, value) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(value));
+                }
+            }
             Transform::Ewma {
                 field,
                 alpha,
@@ -944,25 +1028,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                 group_by,
                 output,
             } => {
-                let mut groups: Vec<(Vec<String>, Vec<usize>)> = Vec::new();
-                for (index, row) in rows.iter().enumerate() {
-                    let mut key = Vec::with_capacity(group_by.len());
-                    for (group_index, group_field) in group_by.iter().enumerate() {
-                        let datum = datum_for(
-                            row,
-                            group_field,
-                            &base.clone().field("group_by").index(group_index),
-                        )?;
-                        key.push(datum.label());
-                    }
-                    if let Some((_, indices)) =
-                        groups.iter_mut().find(|(existing, _)| existing == &key)
-                    {
-                        indices.push(index);
-                    } else {
-                        groups.push((key, vec![index]));
-                    }
-                }
+                let groups = partition_by_fields(&rows, group_by, &base)?;
                 let mut updates: Vec<(usize, f64)> = Vec::new();
                 for (_, indices) in &groups {
                     let mut sum = 0.0;
@@ -1111,25 +1177,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                 group_by,
                 output,
             } => {
-                let mut groups: Vec<(Vec<String>, Vec<usize>)> = Vec::new();
-                for (index, row) in rows.iter().enumerate() {
-                    let mut key = Vec::with_capacity(group_by.len());
-                    for (group_index, group_field) in group_by.iter().enumerate() {
-                        let datum = datum_for(
-                            row,
-                            group_field,
-                            &base.clone().field("group_by").index(group_index),
-                        )?;
-                        key.push(datum.label());
-                    }
-                    if let Some((_, indices)) =
-                        groups.iter_mut().find(|(existing, _)| existing == &key)
-                    {
-                        indices.push(index);
-                    } else {
-                        groups.push((key, vec![index]));
-                    }
-                }
+                let groups = partition_by_fields(&rows, group_by, &base)?;
                 let mut updates: Vec<(usize, f64)> = Vec::new();
                 for (_, indices) in &groups {
                     let mut values: Vec<(usize, f64)> = Vec::with_capacity(indices.len());

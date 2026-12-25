@@ -2433,6 +2433,51 @@ async function run() {
     badEwma,
   );
 
+  const zscoreSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 1 } },
+      { id: "b", fields: { month: "Feb", sales: 2 } },
+      { id: "c", fields: { month: "Mar", sales: 3 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "z", scale: "linear" },
+    },
+    transforms: [{ type: "zscore", field: "sales", as: "z" }],
+  };
+  const zscoreId = wasm.mount(el6, { spec: zscoreSpec }, hooks6, { style, margin });
+  const zscoreSnap = wasm.scene_json(zscoreId);
+  const zscoreValues = zscoreSnap.rows.map((row) => row.fields.z);
+  const zroot = Math.sqrt(1.5);
+  check(
+    "zscore transform snapshot",
+    zscoreValues.length === 3
+      && Math.abs(zscoreValues[0] + zroot) < 1e-9
+      && Math.abs(zscoreValues[1]) < 1e-9
+      && Math.abs(zscoreValues[2] - zroot) < 1e-9,
+    zscoreValues,
+  );
+  wasm.unmount(zscoreId);
+  const badNormalizeGroup = wasm.validate({
+    ...zscoreSpec,
+    transforms: [{
+      type: "normalize",
+      field: "sales",
+      as: "norm",
+      group_by: ["month", "month"],
+    }],
+  });
+  check(
+    "normalize group_by validation duplicate diagnostic",
+    badNormalizeGroup.ok === false
+      && badNormalizeGroup.diagnostics.some(
+        (item) => item.code === "duplicate_group_by_field",
+      ),
+    badNormalizeGroup,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

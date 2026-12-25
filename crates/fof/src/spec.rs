@@ -280,6 +280,18 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Standardize a numeric field to zero mean and unit population standard deviation within
+    /// each group (ADR 0100).
+    #[serde(rename = "zscore")]
+    ZScore {
+        field: String,
+        /// Fields that define each standardization group (empty = whole table).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
     /// Exponential moving average within each series/group partition (ADR 0099).
     Ewma {
         field: String,

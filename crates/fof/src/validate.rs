@@ -159,6 +159,9 @@ pub enum Code {
     InvalidEwmaAlpha,
     EmptyEwmaOutput,
     DuplicateEwmaOutput,
+    ZScoreRequiresNumeric,
+    EmptyZScoreOutput,
+    DuplicateZScoreOutput,
     EmptyClampOutput,
     DuplicateClampOutput,
     EmptyDedupeFields,
@@ -262,6 +265,9 @@ impl Code {
             Code::InvalidEwmaAlpha => "invalid_ewma_alpha",
             Code::EmptyEwmaOutput => "empty_ewma_output",
             Code::DuplicateEwmaOutput => "duplicate_ewma_output",
+            Code::ZScoreRequiresNumeric => "zscore_requires_numeric",
+            Code::EmptyZScoreOutput => "empty_zscore_output",
+            Code::DuplicateZScoreOutput => "duplicate_zscore_output",
             Code::EmptyClampOutput => "empty_clamp_output",
             Code::DuplicateClampOutput => "duplicate_clamp_output",
             Code::EmptyDedupeFields => "empty_dedupe_fields",
@@ -1229,6 +1235,38 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                     schema.insert(output.clone(), Profile::numeric(total));
                 }
             }
+            Transform::ZScore {
+                field,
+                group_by,
+                output,
+            } => {
+                validate_group_fields(ck, &schema, group_by, &base, Code::DuplicateGroupByField);
+                let input = require_field(ck, &schema, field, base.clone().field("field"));
+                if let Some(profile) = input
+                    && !profile.numeric_all()
+                {
+                    ck.error(
+                        base.clone().field("field"),
+                        Code::ZScoreRequiresNumeric,
+                        format!("zscore requires numeric values in field {field:?}"),
+                    );
+                }
+                if output.is_empty() {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::EmptyZScoreOutput,
+                        "zscore output name is empty",
+                    );
+                } else if output != field && schema.contains_key(output) {
+                    ck.error(
+                        base.clone().field("as"),
+                        Code::DuplicateZScoreOutput,
+                        format!("zscore output {output:?} collides with an existing field"),
+                    );
+                } else {
+                    schema.insert(output.clone(), Profile::numeric(total));
+                }
+            }
             Transform::Ewma {
                 field,
                 alpha,
@@ -1284,14 +1322,7 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         format!("normalize requires numeric values in field {field:?}"),
                     );
                 }
-                for (group_index, group_field) in group_by.iter().enumerate() {
-                    require_field(
-                        ck,
-                        &schema,
-                        group_field,
-                        base.clone().field("group_by").index(group_index),
-                    );
-                }
+                validate_group_fields(ck, &schema, group_by, &base, Code::DuplicateGroupByField);
                 if output.is_empty() {
                     ck.error(
                         base.clone().field("as"),
@@ -1651,14 +1682,7 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         format!("rank requires numeric values in field {field:?}"),
                     );
                 }
-                for (group_index, group_field) in group_by.iter().enumerate() {
-                    require_field(
-                        ck,
-                        &schema,
-                        group_field,
-                        base.clone().field("group_by").index(group_index),
-                    );
-                }
+                validate_group_fields(ck, &schema, group_by, &base, Code::DuplicateGroupByField);
                 if output.is_empty() {
                     ck.error(
                         base.clone().field("as"),
