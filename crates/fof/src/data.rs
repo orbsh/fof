@@ -717,6 +717,70 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                         .insert(output.clone(), Datum::Number(result));
                 }
             }
+            Transform::Cummax { field, output } | Transform::Cummin { field, output } => {
+                let name = if matches!(transform, Transform::Cummax { .. }) {
+                    "cummax"
+                } else {
+                    "cummin"
+                };
+                let is_max = matches!(transform, Transform::Cummax { .. });
+                let mut groups: Vec<(Option<String>, Vec<usize>)> = Vec::new();
+                for (index, row) in rows.iter().enumerate() {
+                    let key = match spec.series.as_ref() {
+                        Some(series) => {
+                            let datum =
+                                datum_for(row, &series.field, &base.clone().field("series"))?;
+                            Some(datum.label())
+                        }
+                        None => None,
+                    };
+                    if let Some((_, indices)) =
+                        groups.iter_mut().find(|(existing, _)| existing == &key)
+                    {
+                        indices.push(index);
+                    } else {
+                        groups.push((key, vec![index]));
+                    }
+                }
+                let mut updates: Vec<(usize, f64)> = Vec::new();
+                for (_, indices) in &groups {
+                    let mut best: Option<f64> = None;
+                    for &row_index in indices {
+                        let value = match rows[row_index].get(field) {
+                            Some(Datum::Number(value)) => *value,
+                            _ => {
+                                return Err(render_error(
+                                    base.clone().field("field"),
+                                    format!("{name} requires numeric values in field {field:?}"),
+                                ));
+                            }
+                        };
+                        let next = match best {
+                            None => value,
+                            Some(current) => {
+                                if is_max {
+                                    current.max(value)
+                                } else {
+                                    current.min(value)
+                                }
+                            }
+                        };
+                        if !next.is_finite() {
+                            return Err(render_error(
+                                base.clone().field("field"),
+                                format!("{name} result is not finite for field {field:?}"),
+                            ));
+                        }
+                        best = Some(next);
+                        updates.push((row_index, next));
+                    }
+                }
+                for (row_index, result) in updates {
+                    rows[row_index]
+                        .fields
+                        .insert(output.clone(), Datum::Number(result));
+                }
+            }
             Transform::Normalize {
                 field,
                 group_by,

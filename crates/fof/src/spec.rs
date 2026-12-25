@@ -196,6 +196,20 @@ pub enum Transform {
         #[serde(rename = "as")]
         output: String,
     },
+    /// Running maximum within each series in row order (ADR 0087).
+    Cummax {
+        field: String,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
+    /// Running minimum within each series in row order (ADR 0087).
+    Cummin {
+        field: String,
+        /// Output field name.
+        #[serde(rename = "as")]
+        output: String,
+    },
     /// Divide a numeric field by the sum of its group (ADR 0053).
     Normalize {
         field: String,

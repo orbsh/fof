@@ -30,7 +30,7 @@ limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median 
 `0061` lag transform, `0062` first/last aggregate ops, `0063` variance/std_dev ops, `0064`
 count_distinct op, `0065` wasm mark hit testing, `0066` continuous-scale pixel mapping, `0067` discrete-scale category mapping, `0068` rename
 transform, `0069` window alignment, `0070` mode aggregate op, `0071` select transform, `0072` wasm state
-export, `0073` drop transform, `0074` wrapped legend layout, `0075` clamp transform, `0076` dedupe transform, `0077` wrapped legend static exports, `0078` limit offset, `0079` fill transform, `0080` accessible CSV export, `0081` drop_null transform, `0082` reverse transform, `0083` range aggregate/window op, `0084` null filter predicates, `0085` sample transform, `0086` product aggregate/window op.
+export, `0073` drop transform, `0074` wrapped legend layout, `0075` clamp transform, `0076` dedupe transform, `0077` wrapped legend static exports, `0078` limit offset, `0079` fill transform, `0080` accessible CSV export, `0081` drop_null transform, `0082` reverse transform, `0083` range aggregate/window op, `0084` null filter predicates, `0085` sample transform, `0086` product aggregate/window op, `0087` running extrema.
 
 ## 0. The name
 
@@ -470,6 +470,7 @@ The core works on typed Rust values; serialization lives outside the core.
   checks — ADR 0085.
 - **M80** — product aggregate and window op: multiplicative reduction with numeric validation
   — ADR 0086.
+- **M81** — running extrema transforms: `cummax`/`cummin` per-series running extrema — ADR 0087.
 
 ## 9. Open questions
 

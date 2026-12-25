@@ -1916,6 +1916,55 @@ async function run() {
   );
   wasm.unmount(productWindowId);
 
+  const extremeSeriesSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", region: "east", sales: 10 } },
+      { id: "b", fields: { month: "Jan", region: "west", sales: 30 } },
+      { id: "c", fields: { month: "Feb", region: "east", sales: 25 } },
+      { id: "d", fields: { month: "Feb", region: "west", sales: 15 } },
+      { id: "e", fields: { month: "Mar", region: "east", sales: 20 } },
+      { id: "f", fields: { month: "Mar", region: "west", sales: 40 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "high", scale: "linear" },
+    },
+    series: { field: "region" },
+    transforms: [{ type: "cummax", field: "sales", as: "high" }],
+  };
+  const cummaxId = wasm.mount(el6, { spec: extremeSeriesSpec }, hooks6, { style, margin });
+  const cummaxSnap = wasm.scene_json(cummaxId);
+  check(
+    "cummax transform snapshot",
+    cummaxSnap.rows.map((row) => row.fields.high).join(",") === "10,30,25,30,25,40",
+    cummaxSnap.rows,
+  );
+  wasm.unmount(cummaxId);
+  const cumminId = wasm.mount(
+    el6,
+    {
+      spec: {
+        ...extremeSeriesSpec,
+        encoding: {
+          x: { field: "month", scale: "point" },
+          y: { field: "low", scale: "linear" },
+        },
+        transforms: [{ type: "cummin", field: "sales", as: "low" }],
+      },
+    },
+    hooks6,
+    { style, margin },
+  );
+  const cumminSnap = wasm.scene_json(cumminId);
+  check(
+    "cummin transform snapshot",
+    cumminSnap.rows.map((row) => row.fields.low).join(",") === "10,30,10,15,10,15",
+    cumminSnap.rows,
+  );
+  wasm.unmount(cumminId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
