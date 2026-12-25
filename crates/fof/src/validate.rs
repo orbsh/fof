@@ -135,6 +135,7 @@ pub enum Code {
     DuplicateDiffOutput,
     DiffRequiresNumeric,
     InvalidLimitCount,
+    InvalidTopNCount,
     EmptyRankOutput,
     DuplicateRankOutput,
     RankRequiresNumeric,
@@ -244,6 +245,7 @@ impl Code {
             Code::DuplicateDiffOutput => "duplicate_diff_output",
             Code::DiffRequiresNumeric => "diff_requires_numeric",
             Code::InvalidLimitCount => "invalid_limit_count",
+            Code::InvalidTopNCount => "invalid_top_n_count",
             Code::EmptyRankOutput => "empty_rank_output",
             Code::DuplicateRankOutput => "duplicate_rank_output",
             Code::RankRequiresNumeric => "rank_requires_numeric",
@@ -1425,6 +1427,22 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         base.clone().field("count"),
                         Code::InvalidLimitCount,
                         "limit count must be at least 1",
+                    );
+                }
+            }
+            Transform::TopN {
+                field,
+                count,
+                group_by,
+                ..
+            } => {
+                require_field(ck, &schema, field, base.clone().field("field"));
+                validate_group_fields(ck, &schema, group_by, &base, Code::DuplicateGroupByField);
+                if *count == 0 {
+                    ck.error(
+                        base.clone().field("count"),
+                        Code::InvalidTopNCount,
+                        "top_n count must be at least 1",
                     );
                 }
             }

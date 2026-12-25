@@ -261,6 +261,17 @@ pub enum Transform {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         offset: Option<usize>,
     },
+    /// Keep up to `count` rows per series/group partition ranked by a field (ADR 0104).
+    TopN {
+        field: String,
+        count: usize,
+        /// Ranking direction; omitted defaults to `desc` (largest first).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        order: Option<SortOrder>,
+        /// Extra partition fields combined with the declared `series` field (ADR 0104).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        group_by: Vec<String>,
+    },
     /// Clamp a numeric field to an optional minimum/maximum (ADR 0075).
     Clamp {
         field: String,

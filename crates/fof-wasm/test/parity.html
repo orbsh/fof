@@ -2582,6 +2582,39 @@ async function run() {
     badPercent,
   );
 
+  const topNSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: 30 } },
+      { id: "c", fields: { month: "Mar", sales: 20 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "top_n", field: "sales", count: 2 }],
+  };
+  const topNId = wasm.mount(el6, { spec: topNSpec }, hooks6, { style, margin });
+  const topNSnap = wasm.scene_json(topNId);
+  check(
+    "top_n transform snapshot",
+    topNSnap.rows.map((row) => row.id).join(",") === "b,c",
+    topNSnap.rows,
+  );
+  wasm.unmount(topNId);
+  const badTopN = wasm.validate({
+    ...topNSpec,
+    transforms: [{ type: "top_n", field: "sales", count: 0 }],
+  });
+  check(
+    "top_n transform validation count diagnostic",
+    badTopN.ok === false
+      && badTopN.diagnostics.some((item) => item.code === "invalid_top_n_count"),
+    badTopN,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

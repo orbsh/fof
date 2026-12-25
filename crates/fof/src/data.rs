@@ -1526,6 +1526,42 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                     .take(*count)
                     .collect::<Vec<_>>();
             }
+            Transform::TopN {
+                field,
+                count,
+                order,
+                group_by,
+            } => {
+                if *count == 0 {
+                    return Err(render_error(
+                        base.clone().field("count"),
+                        "top_n count must be at least 1",
+                    ));
+                }
+                let direction = order.unwrap_or(SortOrder::Desc);
+                let groups = partition_indices(spec, &rows, &base, group_by)?;
+                let mut selected = vec![false; rows.len()];
+                for (_, indices) in &groups {
+                    let mut ranked = indices.clone();
+                    ranked.sort_by(|&left_index, &right_index| {
+                        let left = rows[left_index].get(field).unwrap_or(&Datum::Null);
+                        let right = rows[right_index].get(field).unwrap_or(&Datum::Null);
+                        let ord = match direction {
+                            SortOrder::Asc => left.cmp_total(right),
+                            SortOrder::Desc => left.cmp_total(right).reverse(),
+                        };
+                        ord.then_with(|| left_index.cmp(&right_index))
+                    });
+                    for &row_index in ranked.iter().take(*count) {
+                        selected[row_index] = true;
+                    }
+                }
+                rows = rows
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(index, row)| selected[index].then_some(row))
+                    .collect();
+            }
             Transform::Smooth { field, group_by } => {
                 let values: Vec<f64> = rows
                     .iter()
