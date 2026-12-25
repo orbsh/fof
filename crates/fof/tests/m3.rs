@@ -461,6 +461,7 @@ fn reader_state_and_presentation_round_trip_json() {
         stack: Some(StackMode::Off),
         selection: vec!["a1".to_string()],
         hover: Some("a2".to_string()),
+        focus: None,
         brush: Some(fof::Brush {
             axis: fof::LayoutAxis::Y,
             min: 1.0,

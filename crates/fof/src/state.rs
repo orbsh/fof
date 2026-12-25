@@ -29,6 +29,9 @@ pub struct ReaderState {
     /// Row id under the pointer, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<String>,
+    /// Row id with keyboard focus, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
     /// Active range brush on a linear position axis.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brush: Option<Brush>,
@@ -52,10 +55,10 @@ pub struct Brush {
 }
 
 impl ReaderState {
-    /// Drop selection and hover ids that no longer exist in `data`, and deduplicate selection
-    /// while preserving order (ADR 0010). Presentation choices and the brush range stand.
-    /// Whole-spec replacement follows the same rule: ids still present survive, absent ids are
-    /// pruned.
+    /// Drop selection, hover and focus ids that no longer exist in `data`, and deduplicate
+    /// selection while preserving order (ADR 0010). Presentation choices and the brush range
+    /// stand. Whole-spec replacement follows the same rule: ids still present survive, absent ids
+    /// are pruned.
     pub fn retain_rows(&self, data: &Data) -> ReaderState {
         let ids: BTreeSet<&str> = data.rows.iter().map(|row| row.id.as_str()).collect();
         let mut seen: BTreeSet<&str> = BTreeSet::new();
@@ -66,9 +69,11 @@ impl ReaderState {
             .cloned()
             .collect();
         let hover = self.hover.clone().filter(|id| ids.contains(id.as_str()));
+        let focus = self.focus.clone().filter(|id| ids.contains(id.as_str()));
         ReaderState {
             selection,
             hover,
+            focus,
             ..self.clone()
         }
     }

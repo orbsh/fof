@@ -30,6 +30,7 @@ fn sample_state() -> ReaderState {
         stack: Some(StackMode::Off),
         selection: vec!["r1".to_string()],
         hover: Some("r2".to_string()),
+        focus: None,
         brush: Some(Brush {
             axis: LayoutAxis::Y,
             min: 1.0,

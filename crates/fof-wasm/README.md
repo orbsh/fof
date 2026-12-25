@@ -27,6 +27,7 @@ tooltip(ctx, row_id, x, y) -> { title, entries, anchor, x, y, width, height, sid
 axis_hit(ctx, x, y, tolerance) -> { channel, part, label, value, position } | null
 legend_layout(ctx, x, y, horizontal) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
 legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, series, hidden } | null
+key(ctx, key, extend) -> ()
 ```
 
 JS helper (`js/transition.js`):
@@ -95,13 +96,17 @@ await promise; // true when finished, false when cancelled
   nearest-first axis hit (`part` `line`/`tick`/`label`); `legend_layout(ctx, x, y, horizontal)`
   lays out `Controls.legend` with fixed metrics and `legend_hit(...)` returns the entry hit
   (`{ index, series, hidden }`) or `null` (M33, ADR 0039).
+- Keyboard: `key(ctx, key, extend)` accepts DOM `KeyboardEvent.key` names (`ArrowRight`,
+  `ArrowLeft`, `ArrowDown`, `ArrowUp`, `Home`, `End`, `Enter`, `Space`/`" "`, `Escape`), moves
+  keyboard focus through visible rows, activates selection on Enter/Space, clears focus on
+  Escape, and emits `focus` / `activate` events (M34, ADR 0040).
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; while dragging with a declared brush,
   `pointermove` emits `brush_preview` events and updates the live brush/selection, and release
-  commits `brush`; modifier keys (shift/ctrl/meta) set the
-  multi-select `extend` flag. Events go up as `host.send(event, payload)` with `event` one of
-  `hover`, `leave`, `select`, `brush`, `brush_preview` (live during a brush drag) and the payload
-  carrying row identity, series, field values, selection and pointer context.
+  commits `brush`; modifier keys (shift/ctrl/meta) set the multi-select `extend` flag. Events go
+  up as `host.send(event, payload)` with `event` one of `hover`, `leave`, `select`, `brush`,
+  `brush_preview` (live during a brush drag), `focus`, `activate`, and the payload carrying row
+  identity, series, field values, selection and pointer context.
 
 ## Build
 

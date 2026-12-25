@@ -42,4 +42,4 @@ tooltip the spec did not declare. M32 adds an explicit tooltip declaration under
 - Native tests `tests/m32.rs` cover content/placement metrics, left/above flipping and bounds
   clamping, absence/row checks, validation diagnostics and JSON round-trip (148 tests total);
   workspace clippy, wasm32 clippy, wasm build and parity (106 checks) pass.
-- Remaining from ADR 0010: keyboard/accessibility interaction and per-series mark overrides.
+- Remaining from ADR 0010: none (keyboard/accessibility interaction landed in M34, ADR 0040).

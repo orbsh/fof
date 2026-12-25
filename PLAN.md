@@ -20,7 +20,8 @@ baselines, `0027` transition from delta, `0028` time-string interpolation, `0029
 JSON bridge, `0030` inferred transition baselines, `0031` geometry path morphing, `0032`
 cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm build step,
 `0035` wasm morph transition binding, `0036` JS timeout/force-finish, `0037` brush drag preview,
-`0038` tooltip declaration/layout, `0039` axis and legend hit testing.
+`0038` tooltip declaration/layout, `0039` axis and legend hit testing, `0040` keyboard
+navigation.
 
 ## 0. The name
 
@@ -363,6 +364,9 @@ The core works on typed Rust values; serialization lives outside the core.
 - **M33** — axis and legend hit testing: `Scene::hit_test_axis[_all]` for baseline/tick/label
   boxes, `Scene::legend_layout` (horizontal/vertical fixed metrics) and `Scene::hit_test_legend`,
   plus wasm `axis_hit`/`legend_layout`/`legend_hit` exports and parity checks — ADR 0039.
+- **M34** — keyboard navigation and accessible row focus: `ReaderState.focus`/`Controls.focus`,
+  `Key`/`key_event` focus movement and selection activation, `focus`/`activate` events, wasm
+  `key(ctx, key, extend)` export and parity checks — ADR 0040.
 
 ## 9. Open questions
 

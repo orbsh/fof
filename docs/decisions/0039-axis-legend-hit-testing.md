@@ -46,4 +46,4 @@ deterministic legend layout plus hit test.
 - Native tests `tests/m33.rs` cover label/tick/line hits on both axes, horizontal/vertical legend
   metrics, gap/tolerance/hidden-entry behavior and empty legends (152 tests total); workspace
   clippy, wasm32 clippy, wasm build and parity (111 checks) pass.
-- Remaining from ADR 0010: keyboard/accessibility interaction and per-series mark overrides.
+- Remaining from ADR 0010: none (keyboard/accessibility interaction landed in M34, ADR 0040).

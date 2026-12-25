@@ -486,6 +486,8 @@ pub struct Controls {
     pub selection: Vec<String>,
     /// Effective hovered row id (pruned to rows that exist in the data).
     pub hover: Option<String>,
+    /// Effective keyboard-focused row id (pruned to rows that exist in the data).
+    pub focus: Option<String>,
     /// Active range brush, if the reader state carries one.
     pub brush: Option<Brush>,
 }
@@ -4295,6 +4297,7 @@ fn build_scene_with_impl(
         interaction: effective.interaction.clone(),
         selection: retained_state.selection.clone(),
         hover: retained_state.hover.clone(),
+        focus: retained_state.focus.clone(),
         brush: state.brush,
     };
 

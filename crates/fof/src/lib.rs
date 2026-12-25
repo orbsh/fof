@@ -26,7 +26,8 @@
 //! cross-spec transition wrapper (ADR 0033). M28: fluxen container wasm build step (ADR 0034).
 //! M29: wasm/JS binding for `MorphTransition` (ADR 0035). M30: JS timer wrapper timeout and
 //! force-finish (ADR 0036). M31: in-progress brush drag preview (ADR 0037). M32: tooltip
-//! declaration and layout (ADR 0038). M33: axis and legend hit testing (ADR 0039).
+//! declaration and layout (ADR 0038). M33: axis and legend hit testing (ADR 0039). M34:
+//! keyboard navigation and accessible row focus (ADR 0040).
 
 #![cfg_attr(
     test,
@@ -59,7 +60,7 @@ pub use carrier::CarrierError;
 pub use chrome::{AxisHit, AxisPart, LegendHit, LegendItemLayout, LegendOrientation};
 pub use compose::{Composition, GridLayout, Panel, small_multiples};
 pub use data::{DataRow, Datum};
-pub use interact::{Event, EventRow, HIT_TOLERANCE, Hit, PointerEvent, events};
+pub use interact::{Event, EventRow, HIT_TOLERANCE, Hit, Key, PointerEvent, events, key_event};
 pub use link::{LinkSlot, link_slot_from_selection, linked_rows, state_with_link};
 pub use scale::{
     BAND_OCCUPANCY, BandScale, LinearScale, LogScale, PointScale, TARGET_TICKS, TimeScale,

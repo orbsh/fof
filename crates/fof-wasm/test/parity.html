@@ -215,6 +215,36 @@ async function run() {
   check("linkage emits no events", hooks3.events.length === 0, hooks3.events);
   wasm.unmount(id3);
 
+  // Keyboard accessibility: focus navigation, activation and Escape on the interactive host.
+  hooks2.events.length = 0;
+  wasm.key(id2, "ArrowRight", false);
+  wasm.key(id2, "Enter", false);
+  wasm.key(id2, "ArrowRight", false);
+  wasm.key(id2, " ", true);
+  const keyEvents = hooks2.events.filter((entry) => entry.event === "focus" || entry.event === "activate");
+  check(
+    "key focus navigation",
+    keyEvents.length === 4 && keyEvents[0].event === "focus" && keyEvents[0].value.row.id === "r1"
+      && keyEvents[2].event === "focus" && keyEvents[2].value.row.id === "r2",
+    keyEvents,
+  );
+  check(
+    "key activate selection",
+    keyEvents[1].event === "activate" && keyEvents[1].value.row.id === "r1"
+      && keyEvents[1].value.selection.length === 1 && keyEvents[1].value.selection[0] === "r1"
+      && keyEvents[3].event === "activate" && keyEvents[3].value.extend === true
+      && keyEvents[3].value.selection.join(",") === "r1,r2",
+    keyEvents,
+  );
+  wasm.key(id2, "Escape", false);
+  const focusCleared = hooks2.events[hooks2.events.length - 1];
+  check("key escape clears focus", focusCleared.event === "focus" && focusCleared.value.row === null, focusCleared);
+  let badKey = false;
+  try { wasm.key(id2, "Nope", false); } catch (_) { badKey = true; }
+  check("invalid key rejected", badKey);
+  wasm.apply(id2, { state: { selection: ["r1"] } });
+  hooks2.events.length = 0;
+
   // Transition binding: fixed 0..40 domain (row c) so the bar top moves through the transition.
   const transFrom = {
     coordinate: "cartesian",

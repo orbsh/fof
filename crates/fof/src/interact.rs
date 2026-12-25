@@ -58,6 +58,20 @@ pub enum PointerEvent {
     },
 }
 
+/// Keyboard key input for accessible row navigation (view-level keys; host maps DOM key names).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    ArrowRight,
+    ArrowLeft,
+    ArrowDown,
+    ArrowUp,
+    Home,
+    End,
+    Enter,
+    Space,
+    Escape,
+}
+
 /// An interaction event carrying data identity and pointer context.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -89,6 +103,16 @@ pub enum Event {
         rows: Vec<EventRow>,
         start: (f64, f64),
         end: (f64, f64),
+    },
+    /// Keyboard focus moved to a row (or cleared when `row` is `None`).
+    Focus {
+        row: Option<EventRow>,
+    },
+    /// Enter/Space activated the focused row and updated selection.
+    Activate {
+        row: Option<EventRow>,
+        selection: Vec<String>,
+        extend: bool,
     },
 }
 
@@ -335,6 +359,101 @@ fn event_row(scene: &Scene, row: &DataRow) -> EventRow {
         series,
         fields: row.fields.clone(),
     }
+}
+
+/// Apply a keyboard event: returns the next reader state and the events to export. Keyboard
+/// navigation is offered only when the spec declares selection or hover; arrow keys move focus
+/// through visible rows in scene order (clamped at the ends), Home/End jump to the ends, Escape
+/// clears focus, and Enter/Space activate the focused row when selection is declared (single
+/// replaces, multi replaces or toggles with `extend`).
+pub fn key_event(
+    scene: &Scene,
+    key: Key,
+    extend: bool,
+    state: &ReaderState,
+) -> (ReaderState, Vec<Event>) {
+    let interaction = &scene.controls.interaction;
+    if interaction.select.is_none() && !interaction.hover {
+        return (state.clone(), Vec::new());
+    }
+    let rows = &scene.rows;
+    let mut next = state.clone();
+    let mut out = Vec::new();
+    let current = state
+        .focus
+        .as_deref()
+        .and_then(|id| rows.iter().position(|row| row.id == id));
+    let set_focus = |index: usize, next: &mut ReaderState, out: &mut Vec<Event>| {
+        let row = &rows[index];
+        if next.focus.as_deref() == Some(row.id.as_str()) {
+            return;
+        }
+        next.focus = Some(row.id.clone());
+        out.push(Event::Focus {
+            row: Some(event_row(scene, row)),
+        });
+    };
+    match key {
+        Key::ArrowRight | Key::ArrowDown => {
+            if !rows.is_empty() {
+                let index = current.map_or(0, |index| (index + 1).min(rows.len() - 1));
+                set_focus(index, &mut next, &mut out);
+            }
+        }
+        Key::ArrowLeft | Key::ArrowUp => {
+            if !rows.is_empty() {
+                let index = current.map_or(rows.len() - 1, |index| index.saturating_sub(1));
+                set_focus(index, &mut next, &mut out);
+            }
+        }
+        Key::Home => {
+            if !rows.is_empty() {
+                set_focus(0, &mut next, &mut out);
+            }
+        }
+        Key::End => {
+            if !rows.is_empty() {
+                set_focus(rows.len() - 1, &mut next, &mut out);
+            }
+        }
+        Key::Escape => {
+            if next.focus.is_some() {
+                next.focus = None;
+                out.push(Event::Focus { row: None });
+            }
+        }
+        Key::Enter | Key::Space => {
+            let Some(mode) = interaction.select else {
+                return (state.clone(), Vec::new());
+            };
+            let Some(focus_id) = state.focus.as_deref() else {
+                return (state.clone(), Vec::new());
+            };
+            let Some(row) = rows.iter().find(|row| row.id == focus_id) else {
+                return (state.clone(), Vec::new());
+            };
+            let selection = match mode {
+                SelectMode::Single => vec![row.id.clone()],
+                SelectMode::Multi if extend => {
+                    let mut selection = state.selection.clone();
+                    if let Some(position) = selection.iter().position(|id| id == &row.id) {
+                        selection.remove(position);
+                    } else {
+                        selection.push(row.id.clone());
+                    }
+                    selection
+                }
+                SelectMode::Multi => vec![row.id.clone()],
+            };
+            next.selection = selection.clone();
+            out.push(Event::Activate {
+                row: Some(event_row(scene, row)),
+                selection,
+                extend,
+            });
+        }
+    }
+    (next, out)
 }
 
 /// Apply a pointer event: returns the next reader state and the events to export. Unoffered

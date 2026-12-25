@@ -16,10 +16,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 
 use fof::{
-    AxisPart, Data, DataDelta, Datum, Easing, Event, EventRow, LayoutAxis, LegendOrientation,
+    AxisPart, Data, DataDelta, Datum, Easing, Event, EventRow, Key, LayoutAxis, LegendOrientation,
     LinkSlot, Margin, MorphTransition, PointerEvent, ReaderState, Scene, SceneError, Spec, Style,
     TooltipSide, Transition, TransitionBaselines, TransitionTiming, build_scene_with, events,
-    link_slot_from_json, link_slot_from_selection, link_slot_to_json,
+    key_event, link_slot_from_json, link_slot_from_selection, link_slot_to_json,
     linked_rows as fof_linked_rows, state_with_link, tooltip_layout as fof_tooltip_layout,
 };
 use serde::Deserialize;
@@ -519,6 +519,26 @@ fn event_payload(event: &Event) -> (&'static str, serde_json::Value) {
                 "end": [end.0, end.1],
             }),
         ),
+        Event::Focus { row } => (
+            "focus",
+            serde_json::json!({
+                "type": "focus",
+                "row": row.as_ref().map(row_json),
+            }),
+        ),
+        Event::Activate {
+            row,
+            selection,
+            extend,
+        } => (
+            "activate",
+            serde_json::json!({
+                "type": "activate",
+                "row": row.as_ref().map(row_json),
+                "selection": selection,
+                "extend": extend,
+            }),
+        ),
     }
 }
 
@@ -557,6 +577,57 @@ fn pointer_input(context: &mut Context, pointer: PointerEvent) {
             context.doc.state = previous;
             report_error(context, &message);
         }
+    }
+}
+
+fn parse_key(name: &str) -> Option<Key> {
+    match name {
+        "ArrowRight" => Some(Key::ArrowRight),
+        "ArrowLeft" => Some(Key::ArrowLeft),
+        "ArrowDown" => Some(Key::ArrowDown),
+        "ArrowUp" => Some(Key::ArrowUp),
+        "Home" => Some(Key::Home),
+        "End" => Some(Key::End),
+        "Enter" => Some(Key::Enter),
+        " " | "Space" | "Spacebar" => Some(Key::Space),
+        "Escape" => Some(Key::Escape),
+        _ => None,
+    }
+}
+
+fn key_input(context: &mut Context, key: Key, extend: bool) {
+    let (next_state, event_list) = key_event(&context.scene, key, extend, &context.doc.state);
+    if next_state == context.doc.state && event_list.is_empty() {
+        return;
+    }
+    let previous = context.doc.state.clone();
+    context.doc.state = next_state;
+    match build(&context.doc) {
+        Ok(scene) => {
+            context.scene = scene;
+            context.transition = None;
+            clear_error(context);
+            paint_context(context);
+            for event in &event_list {
+                send_event(&context.hooks, event);
+            }
+        }
+        Err(message) => {
+            context.doc.state = previous;
+            report_error(context, &message);
+        }
+    }
+}
+
+/// Handle a keyboard key (DOM `KeyboardEvent.key` names: `ArrowRight`, `ArrowLeft`, `ArrowDown`,
+/// `ArrowUp`, `Home`, `End`, `Enter`, `Space`/`" "`, `Escape`) as accessible row navigation /
+/// activation. Updates focus/selection state, repaints and emits `focus`/`activate` events.
+#[wasm_bindgen]
+pub fn key(id: u32, key: &str, extend: bool) -> Result<(), JsValue> {
+    let parsed = parse_key(key).ok_or_else(|| err(format!("fof: unknown key {key:?}")))?;
+    match with_context(id, |context| key_input(context, parsed, extend)) {
+        Some(()) => Ok(()),
+        None => Err(err(format!("fof: unknown context {id}"))),
     }
 }
 

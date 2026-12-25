@@ -84,5 +84,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M31 已落地：进行中的刷选拖拽预览（`PointerEvent::BrushPreview`/`Event::BrushPreview` 实时更新状态并发出 wasm `brush_preview` 事件；wasm 超过 4px 拖拽阈值即预览，松开提交 `brush`）（ADR 0037）。
 - M32 已落地：tooltip 声明与布局（`interaction.tooltip { fields, title? }` 校验；确定性的 `tooltip_layout` 尺寸/位置/边界夹取；wasm `tooltip(ctx, row_id, x, y)` 导出；parity 106 项）（ADR 0038）。
 - M33 已落地：坐标轴与图例命中测试（`Scene::hit_test_axis[_all]` 标签/刻度/基线；`Scene::legend_layout` + `Scene::hit_test_legend`；wasm `axis_hit`/`legend_layout`/`legend_hit`；parity 111 项）（ADR 0039）。
+- M34 已落地：键盘导航与无障碍行焦点（`ReaderState.focus`/`Controls.focus`；`Key`/`key_event` 导航与 Enter/Space 激活；wasm `key(ctx, key, extend)` 与 `focus`/`activate` 事件；parity 115 项）（ADR 0040）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。
