@@ -64,6 +64,7 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M11 已落地：显式顺序色板 token（`Style.sequential_colors`）与极坐标标签防碰撞布局（按方向选 anchor、沿径向/射线推出、`PolarTick.label_at`/`label_anchor` 读数）（ADR 0017）。
 - M12 已落地：行驱动的 `Transition`/`TransitionTiming`/`Easing` 与调用方时钟（`Transition::at(elapsed_ms)`；数值行字段插值，duration 0 直接返回目标帧）（ADR 0018）。
 - M13 已落地：本地值槽的跨图联动（`LinkSlot`、`link_slot_from_selection`、`linked_rows`、`state_with_link`）（ADR 0019）。
-- M14 已落地：过渡中的进入/退出行的处理（仅目标帧的行数值字段从零增长，仅源帧的行数值字段缩为零并在目标帧消失；目标帧保持精确）（ADR 0020）。仍开放：acc 直转桥仍开放；wasm JS linkage 绑定是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
+- M14 已落地：过渡中的进入/退出行的处理（仅目标帧的行数值字段从零增长，仅源帧的行数值字段缩为零并在目标帧消失；目标帧保持精确）（ADR 0020）。
+- M15 已落地：`fof-wasm` 的联动绑定（`link_slot`、`link_rows`、`apply_link`；本地槽 JS 形态 `{ field, values }`/`null`；严格标量解析、原子重建、不发事件；parity 页面加第三个 host）（ADR 0021）。仍开放：acc 直转桥仍开放；多字段/远程联动与过渡的 JS 绑定是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

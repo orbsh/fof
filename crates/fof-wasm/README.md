@@ -13,6 +13,9 @@ update(ctx, data)
 apply(ctx, delta)
 resize(ctx, w, h)
 unmount(ctx)
+link_slot(ctx, field) -> { field, values } | null
+link_rows(ctx, slot) -> [rowId]
+apply_link(ctx, slot | null)
 ```
 
 - `data`: `{ spec, data?, state? }` — FoF spec JSON, optional data table (defaults to the spec's
@@ -26,6 +29,10 @@ unmount(ctx)
 - `update`: full replacement of `{ spec, data?, state? }`; style and margin stay mount-time.
 - `resize`: CSS pixels; the canvas backing store uses `devicePixelRatio`, the scene is rebuilt at
   the new view size.
+- Linkage: `link_slot(ctx, field)` derives `{ field, values }` from the context's current
+  selection (`null` when nothing is selected); `link_rows(ctx, slot)` returns matching row ids;
+  `apply_link(ctx, slot)` projects the slot onto the state and repaints atomically (`null` clears
+  the linked selection); slot values must be JSON scalars; linkage emits no events.
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; modifier keys (shift/ctrl/meta) set the
   multi-select `extend` flag. Events go up as `host.send(event, payload)` with `event` one of

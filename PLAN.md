@@ -13,7 +13,8 @@ non-cartesian coordinates, layout polish and small multiples, `0013` log scales,
 colour, shape channel and per-series mark overrides, `0014` cartesian grid, polar axes and theta
 donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales, `0017`
 sequential palette token and polar label collision handling, `0018` row-driven transitions,
-`0019` cross-chart linkage local slot, `0020` transition entering/exiting rows.
+`0019` cross-chart linkage local slot, `0020` transition entering/exiting rows, `0021` wasm
+linkage binding.
 
 ## 0. The name
 
@@ -276,6 +277,11 @@ The core works on typed Rust values; serialization lives outside the core.
   disappear at the target; output order target rows then exiting rows; endpoints deterministic —
   ADR 0020. Still open: acc direct text bridge, wasm JS linkage binding, per-field baselines,
   path morphing, non-numeric interpolation.
+- **M15** — wasm linkage binding: `fof-wasm` exports `link_slot(id, field)`, `link_rows(id, slot)`
+  and `apply_link(id, slot)` over the local slot (`{ field, values }` or `null`); strict scalar
+  parsing, atomic rebuild, no events, parity page extended with a third host — ADR 0021. Still
+  open: acc direct text bridge, fluxen wasm build step, multi-field/remote linkage, JS bindings
+  for transitions.
 
 ## 9. Open questions
 

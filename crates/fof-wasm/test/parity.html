@@ -3,10 +3,11 @@
 <title>FoF wasm parity</title>
 <style>
   body { margin: 0; background: #fff; }
-  #host, #host2 { width: 400px; height: 300px; }
+  #host, #host2, #host3 { width: 400px; height: 300px; }
 </style>
 <div id="host"></div>
 <div id="host2"></div>
+<div id="host3"></div>
 <script type="module">
 import init, * as wasm from "../pkg/fof_wasm.js";
 
@@ -131,6 +132,39 @@ async function run() {
   const el2 = document.getElementById("host2");
   const hooks2 = { events: [], send(event, value) { this.events.push({ event, value }); } };
   const id2 = wasm.mount(el2, interactive, hooks2, { style, margin });
+
+  // Linkage binding: select r1 on the source, derive a slot, project onto a target chart.
+  const linkedSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "t1", fields: { month: "Jan", sales: 5 } },
+      { id: "t2", fields: { month: "Feb", sales: 8 } },
+      { id: "t3", fields: { month: "Jan", sales: 6 } },
+    ] },
+    interaction: { select: "multi" },
+    mark: "point",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+  };
+  const el3 = document.getElementById("host3");
+  const hooks3 = { events: [], send(event, value) { this.events.push({ event, value }); } };
+  const id3 = wasm.mount(el3, { spec: linkedSpec }, hooks3, { style, margin });
+  wasm.apply(id2, { state: { selection: ["r1"] } });
+  const slot = wasm.link_slot(id2, "month");
+  check("link_slot field", slot && slot.field === "month", slot);
+  check("link_slot values", slot && Array.isArray(slot.values) && slot.values.length === 1 && slot.values[0] === "Jan", slot);
+  const linkedRows = wasm.link_rows(id3, slot);
+  check("link_rows target", Array.isArray(linkedRows) && linkedRows.length === 2 && linkedRows[0] === "t1" && linkedRows[1] === "t3", linkedRows);
+  wasm.apply_link(id3, slot);
+  const projected = wasm.link_slot(id3, "month");
+  check("apply_link projects selection", projected && projected.values.length === 1 && projected.values[0] === "Jan", projected);
+  wasm.apply_link(id3, null);
+  check("apply_link null clears selection", wasm.link_slot(id3, "month") === null);
+  check("linkage emits no events", hooks3.events.length === 0, hooks3.events);
+  wasm.unmount(id3);
+
   const rect = el2.getBoundingClientRect();
   window.__fofCid = id2;
   window.__fofHost = hooks2;

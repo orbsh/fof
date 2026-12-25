@@ -16,7 +16,7 @@
 //! chrome and theta donut hole (ADR 0014). M9: rect/rule/text marks and the text channel (ADR 0015).
 //! M10: time scales (ADR 0016). M11: sequential palette token and polar label collision (ADR 0017).
 //! M12: row-driven transitions (ADR 0018). M13: cross-chart linkage through a local slot (ADR 0019).
-//! M14: entering/exiting rows in transitions (ADR 0020).
+//! M14: entering/exiting rows in transitions (ADR 0020). M15: wasm linkage binding (ADR 0021).
 
 #![cfg_attr(
     test,

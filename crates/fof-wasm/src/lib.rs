@@ -16,8 +16,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use fof::{
-    Data, DataDelta, Datum, Event, EventRow, LayoutAxis, Margin, PointerEvent, ReaderState, Scene,
-    SceneError, Spec, Style, build_scene_with, events,
+    Data, DataDelta, Datum, Event, EventRow, LayoutAxis, LinkSlot, Margin, PointerEvent,
+    ReaderState, Scene, SceneError, Spec, Style, build_scene_with, events,
+    link_slot_from_selection, linked_rows as fof_linked_rows, state_with_link,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -117,12 +118,55 @@ fn view_of(doc: &Document) -> fof::View {
     }
 }
 
+fn scene_error_text(error: SceneError) -> String {
+    match error {
+        SceneError::Invalid(errors) => format!("invalid spec: {errors}"),
+        SceneError::Render { path, message } => format!("{path}: {message}"),
+    }
+}
+
 fn build(doc: &Document) -> Result<Scene, String> {
-    build_scene_with(&doc.spec, &doc.data, &doc.state, &view_of(doc), &doc.style).map_err(|error| {
-        match error {
-            SceneError::Invalid(errors) => format!("invalid spec: {errors}"),
-            SceneError::Render { path, message } => format!("{path}: {message}"),
-        }
+    build_scene_with(&doc.spec, &doc.data, &doc.state, &view_of(doc), &doc.style)
+        .map_err(scene_error_text)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SlotPayload {
+    field: String,
+    values: Vec<serde_json::Value>,
+}
+
+fn slot_from_js(value: &JsValue) -> Result<Option<LinkSlot>, String> {
+    if value.is_null() || value.is_undefined() {
+        return Ok(None);
+    }
+    let payload: SlotPayload = from_js(value, "slot")?;
+    let mut values = Vec::with_capacity(payload.values.len());
+    for value in payload.values {
+        let datum = match value {
+            serde_json::Value::Null => Datum::Null,
+            serde_json::Value::Bool(flag) => Datum::Bool(flag),
+            serde_json::Value::Number(number) => Datum::Number(
+                number
+                    .as_f64()
+                    .ok_or_else(|| "slot: number is not finite".to_string())?,
+            ),
+            serde_json::Value::String(text) => Datum::Str(text),
+            _ => return Err("slot: values must be scalar".to_string()),
+        };
+        values.push(datum);
+    }
+    Ok(Some(LinkSlot {
+        field: payload.field,
+        values,
+    }))
+}
+
+fn slot_json(slot: &LinkSlot) -> serde_json::Value {
+    serde_json::json!({
+        "field": slot.field,
+        "values": slot.values.iter().map(datum_json).collect::<Vec<_>>(),
     })
 }
 
@@ -582,6 +626,64 @@ pub fn update(id: u32, data: JsValue) -> Result<(), JsValue> {
         context.scene = scene;
         clear_error(context);
         size_canvas(&context.canvas, context.doc.width, context.doc.height);
+        paint_context(context);
+        Ok(())
+    });
+    match result {
+        Some(Ok(())) => Ok(()),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Derive a linkage slot from the context's current selection. Returns `{ field, values }` or
+/// `null` when nothing is selected.
+#[wasm_bindgen]
+pub fn link_slot(id: u32, field: &str) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<Option<serde_json::Value>, String> {
+        let slot = link_slot_from_selection(&context.scene, &context.doc.state, field)
+            .map_err(scene_error_text)?;
+        Ok(slot.as_ref().map(slot_json))
+    });
+    match result {
+        Some(Ok(Some(value))) => Ok(json_to_js(&value)),
+        Some(Ok(None)) => Ok(JsValue::NULL),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Return the row ids of a context that match a linkage slot (`null` yields an empty array).
+#[wasm_bindgen]
+pub fn link_rows(id: u32, slot: JsValue) -> Result<JsValue, JsValue> {
+    let slot = slot_from_js(&slot).map_err(err)?;
+    let result = with_context(id, |context| -> Result<Vec<String>, String> {
+        match &slot {
+            Some(slot) => fof_linked_rows(&context.scene, slot).map_err(scene_error_text),
+            None => Ok(Vec::new()),
+        }
+    });
+    match result {
+        Some(Ok(rows)) => Ok(json_to_js(&serde_json::json!(rows))),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Apply a linkage slot to the context's reader state (`null` clears the linked selection).
+/// Headless and atomic: no events are emitted and a failed rebuild leaves the previous state.
+#[wasm_bindgen]
+pub fn apply_link(id: u32, slot: JsValue) -> Result<(), JsValue> {
+    let slot = slot_from_js(&slot).map_err(err)?;
+    let result = with_context(id, |context| -> Result<(), String> {
+        let next_state = state_with_link(&context.scene, &context.doc.state, slot.as_ref())
+            .map_err(scene_error_text)?;
+        let mut next_doc = context.doc.clone();
+        next_doc.state = next_state;
+        let scene = build(&next_doc)?;
+        context.doc = next_doc;
+        context.scene = scene;
+        clear_error(context);
         paint_context(context);
         Ok(())
     });
