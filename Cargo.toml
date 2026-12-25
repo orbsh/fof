@@ -7,8 +7,8 @@ acc = { git = "https://github.com/orbsh/acc", branch = "main", features = ["serd
 acc_derive = { git = "https://github.com/orbsh/acc", branch = "main" }
 ab_glyph = "=0.2.33"
 schemars = "=1.2.2"
-serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = "=1.0.151"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
 tiny-skia = "=0.11.4"
 
 [workspace.lints.clippy]
