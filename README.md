@@ -129,5 +129,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M76 landed: `reverse` data transform (`Transform::Reverse`, reverses current row order; parity 214 checks) (ADR 0082).
 - M77 landed: `range` aggregate/window op (`AggregateKind::Range`, max minus min; parity 216 checks) (ADR 0083).
 - M78 landed: null filter predicates (`Predicate::IsNull`/`NotNull`, boolean composition; parity 218 checks) (ADR 0084).
+- M79 landed: `sample` data transform (`Transform::Sample { stride }`, deterministic stride downsampling; parity 220 checks) (ADR 0085).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

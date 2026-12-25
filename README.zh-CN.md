@@ -129,5 +129,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M76 已落地：`reverse` 数据变换（`Transform::Reverse`，反转当前行序；parity 214 项）（ADR 0082）。
 - M77 已落地：`range` 聚合/窗口算子（`AggregateKind::Range`，最大值减最小值；parity 216 项）（ADR 0083）。
 - M78 已落地：空值过滤谓词（`Predicate::IsNull`/`NotNull`，可与布尔子句组合；parity 218 项）（ADR 0084）。
+- M79 已落地：`sample` 数据变换（`Transform::Sample { stride }`，确定步长降采样；parity 220 项）（ADR 0085）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

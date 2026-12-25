@@ -279,6 +279,10 @@ pub enum Transform {
     },
     /// Reverse the current row order (ADR 0082).
     Reverse,
+    /// Keep every `stride`-th row starting at the first row (ADR 0085).
+    Sample {
+        stride: usize,
+    },
 }
 
 /// A row predicate for `filter`.

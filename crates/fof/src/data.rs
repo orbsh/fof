@@ -1182,6 +1182,20 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
             Transform::Reverse => {
                 rows.reverse();
             }
+            Transform::Sample { stride } => {
+                if *stride == 0 {
+                    return Err(render_error(
+                        base.clone().field("stride"),
+                        "sample stride must be at least 1",
+                    ));
+                }
+                rows = rows
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(index, _)| index % stride == 0)
+                    .map(|(_, row)| row)
+                    .collect();
+            }
             Transform::Limit { count, offset } => {
                 if *count == 0 {
                     return Err(render_error(

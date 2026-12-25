@@ -149,6 +149,7 @@ pub enum Code {
     DuplicateFillOutput,
     EmptyDropNullFields,
     DuplicateDropNullField,
+    InvalidSampleStride,
 }
 
 impl Code {
@@ -231,6 +232,7 @@ impl Code {
             Code::DuplicateFillOutput => "duplicate_fill_output",
             Code::EmptyDropNullFields => "empty_drop_null_fields",
             Code::DuplicateDropNullField => "duplicate_drop_null_field",
+            Code::InvalidSampleStride => "invalid_sample_stride",
         }
     }
 }
@@ -1032,6 +1034,15 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                 }
             }
             Transform::Reverse => {}
+            Transform::Sample { stride } => {
+                if *stride == 0 {
+                    ck.error(
+                        base.clone().field("stride"),
+                        Code::InvalidSampleStride,
+                        "sample stride must be at least 1",
+                    );
+                }
+            }
             Transform::Limit { count, .. } => {
                 if *count == 0 {
                     ck.error(

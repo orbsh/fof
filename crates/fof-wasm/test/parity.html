@@ -1828,6 +1828,42 @@ async function run() {
   );
   wasm.unmount(notNullId);
 
+  const sampleSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: 20 } },
+      { id: "c", fields: { month: "Mar", sales: 30 } },
+      { id: "d", fields: { month: "Apr", sales: 40 } },
+      { id: "e", fields: { month: "May", sales: 50 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "month", scale: "point" },
+      y: { field: "sales", scale: "linear" },
+    },
+    transforms: [{ type: "sample", stride: 2 }],
+  };
+  const sampleId = wasm.mount(el6, { spec: sampleSpec }, hooks6, { style, margin });
+  const sampleSnap = wasm.scene_json(sampleId);
+  check(
+    "sample transform snapshot",
+    sampleSnap.rows.map((row) => row.id).join(",") === "a,c,e"
+      && sampleSnap.rows.map((row) => row.fields.sales).join(",") === "10,30,50",
+    sampleSnap.rows,
+  );
+  wasm.unmount(sampleId);
+  const badSample = wasm.validate({
+    ...sampleSpec,
+    transforms: [{ type: "sample", stride: 0 }],
+  });
+  check(
+    "sample validation stride diagnostic",
+    badSample.ok === false
+      && badSample.diagnostics.some((item) => item.code === "invalid_sample_stride"),
+    badSample,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [
