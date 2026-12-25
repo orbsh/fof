@@ -98,13 +98,17 @@ fn selection_derives_a_slot_and_projects_onto_another_chart() {
     };
     let source_scene =
         build_scene_with(&source, &source.data, &source_state, &view(), &style()).unwrap();
-    let slot = link_slot_from_selection(&source_scene, &source_state, "country")
+    let fields = vec!["country".to_string()];
+    let slot = link_slot_from_selection(&source_scene, &source_state, &fields)
         .unwrap()
         .unwrap();
-    assert_eq!(slot.field, "country");
+    assert_eq!(slot.fields, fields);
     assert_eq!(
-        slot.values,
-        vec![Datum::Str("A".to_string()), Datum::Str("C".to_string())]
+        slot.tuples,
+        vec![
+            vec![Datum::Str("A".to_string())],
+            vec![Datum::Str("C".to_string())]
+        ]
     );
 
     let target = target_spec();
@@ -151,10 +155,11 @@ fn brush_selection_feeds_the_same_slot_and_clearing_clears_targets() {
     };
     let source_scene =
         build_scene_with(&source, &source.data, &source_state, &view(), &style()).unwrap();
-    let slot = link_slot_from_selection(&source_scene, &source_state, "country")
+    let fields = vec!["country".to_string()];
+    let slot = link_slot_from_selection(&source_scene, &source_state, &fields)
         .unwrap()
         .unwrap();
-    assert_eq!(slot.values, vec![Datum::Str("B".to_string())]);
+    assert_eq!(slot.tuples, vec![vec![Datum::Str("B".to_string())]]);
 
     let target = target_spec();
     let target_state = ReaderState {
@@ -178,7 +183,7 @@ fn empty_selection_yields_none_and_numeric_values_link() {
     let empty_state = ReaderState::default();
     let source_scene = build_scene(&source, &view(), &style()).unwrap();
     assert_eq!(
-        link_slot_from_selection(&source_scene, &empty_state, "country").unwrap(),
+        link_slot_from_selection(&source_scene, &empty_state, &["country".to_string()]).unwrap(),
         None
     );
 
@@ -188,10 +193,11 @@ fn empty_selection_yields_none_and_numeric_values_link() {
     };
     let numeric_scene =
         build_scene_with(&source, &source.data, &numeric_state, &view(), &style()).unwrap();
-    let slot = link_slot_from_selection(&numeric_scene, &numeric_state, "population")
-        .unwrap()
-        .unwrap();
-    assert_eq!(slot.values, vec![Datum::Number(20.0)]);
+    let slot =
+        link_slot_from_selection(&numeric_scene, &numeric_state, &["population".to_string()])
+            .unwrap()
+            .unwrap();
+    assert_eq!(slot.tuples, vec![vec![Datum::Number(20.0)]]);
     let target = parse(json!({
         "coordinate": "cartesian",
         "data": {"rows": [
@@ -217,14 +223,11 @@ fn unknown_link_field_is_refused() {
     };
     let source_scene = build_scene_with(&source, &source.data, &state, &view(), &style()).unwrap();
     assert!(matches!(
-        link_slot_from_selection(&source_scene, &state, "missing").unwrap_err(),
+        link_slot_from_selection(&source_scene, &state, &["missing".to_string()]).unwrap_err(),
         SceneError::Render { ref path, .. } if path.to_string() == "link.field"
     ));
 
-    let slot = LinkSlot {
-        field: "missing".to_string(),
-        values: vec![Datum::Str("A".to_string())],
-    };
+    let slot = LinkSlot::single("missing", vec![Datum::Str("A".to_string())]);
     let target = target_spec();
     let target_scene = build_scene(&target, &view(), &style()).unwrap();
     assert!(matches!(

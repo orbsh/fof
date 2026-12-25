@@ -43,7 +43,7 @@ core, with no network, no host-global state and no grammar extension.
 
 - Linkage is testable and replayable without sockets, and one pure chain covers selection and
   brush (brush rows become selection values).
-- Cross-chart linkage is single-field and selection-based; multi-field linkage, independent local
-  selection on target charts, remote/persistent slots remain open (the wasm JS binding for the
-  slot landed in M15, ADR 0021). Row insertion/removal transitions landed in M14 (ADR 0020); the
-  acc direct text bridge remains open.
+- Cross-chart linkage is selection-based; independent local selection on target charts and
+  remote/persistent slots remain open. Multi-field tuple slots landed in M17 (ADR 0023), the wasm
+  JS binding in M15 (ADR 0021), and row insertion/removal transitions in M14 (ADR 0020); the acc
+  direct text bridge remains open.

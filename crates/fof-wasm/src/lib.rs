@@ -169,8 +169,22 @@ fn build(doc: &Document) -> Result<Scene, String> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SlotPayload {
-    field: String,
-    values: Vec<serde_json::Value>,
+    fields: Vec<String>,
+    tuples: Vec<Vec<serde_json::Value>>,
+}
+
+fn scalar_from_json(value: serde_json::Value) -> Result<Datum, String> {
+    match value {
+        serde_json::Value::Null => Ok(Datum::Null),
+        serde_json::Value::Bool(flag) => Ok(Datum::Bool(flag)),
+        serde_json::Value::Number(number) => Ok(Datum::Number(
+            number
+                .as_f64()
+                .ok_or_else(|| "slot: number is not finite".to_string())?,
+        )),
+        serde_json::Value::String(text) => Ok(Datum::Str(text)),
+        _ => Err("slot: values must be scalar".to_string()),
+    }
 }
 
 fn slot_from_js(value: &JsValue) -> Result<Option<LinkSlot>, String> {
@@ -178,32 +192,48 @@ fn slot_from_js(value: &JsValue) -> Result<Option<LinkSlot>, String> {
         return Ok(None);
     }
     let payload: SlotPayload = from_js(value, "slot")?;
-    let mut values = Vec::with_capacity(payload.values.len());
-    for value in payload.values {
-        let datum = match value {
-            serde_json::Value::Null => Datum::Null,
-            serde_json::Value::Bool(flag) => Datum::Bool(flag),
-            serde_json::Value::Number(number) => Datum::Number(
-                number
-                    .as_f64()
-                    .ok_or_else(|| "slot: number is not finite".to_string())?,
-            ),
-            serde_json::Value::String(text) => Datum::Str(text),
-            _ => return Err("slot: values must be scalar".to_string()),
-        };
-        values.push(datum);
+    let mut tuples = Vec::with_capacity(payload.tuples.len());
+    for tuple in payload.tuples {
+        let mut converted = Vec::with_capacity(tuple.len());
+        for value in tuple {
+            converted.push(scalar_from_json(value)?);
+        }
+        tuples.push(converted);
     }
     Ok(Some(LinkSlot {
-        field: payload.field,
-        values,
+        fields: payload.fields,
+        tuples,
     }))
 }
 
 fn slot_json(slot: &LinkSlot) -> serde_json::Value {
     serde_json::json!({
-        "field": slot.field,
-        "values": slot.values.iter().map(datum_json).collect::<Vec<_>>(),
+        "fields": slot.fields,
+        "tuples": slot
+            .tuples
+            .iter()
+            .map(|tuple| tuple.iter().map(datum_json).collect::<Vec<_>>())
+            .collect::<Vec<_>>(),
     })
+}
+
+fn fields_from_js(value: &JsValue) -> Result<Vec<String>, String> {
+    match js_to_json(value, "fields")? {
+        serde_json::Value::String(field) => Ok(vec![field]),
+        serde_json::Value::Array(items) => {
+            let mut fields = Vec::with_capacity(items.len());
+            for item in items {
+                match item {
+                    serde_json::Value::String(field) => fields.push(field),
+                    _ => {
+                        return Err("fields: expected a string or an array of strings".to_string());
+                    }
+                }
+            }
+            Ok(fields)
+        }
+        _ => Err("fields: expected a string or an array of strings".to_string()),
+    }
 }
 
 fn device_scale() -> f64 {
@@ -769,12 +799,13 @@ pub fn transition_cancel(id: u32) -> Result<(), JsValue> {
     }
 }
 
-/// Derive a linkage slot from the context's current selection. Returns `{ field, values }` or
-/// `null` when nothing is selected.
+/// Derive a linkage slot from the context's current selection for a field name or array of field
+/// names. Returns `{ fields, tuples }` or `null` when nothing is selected.
 #[wasm_bindgen]
-pub fn link_slot(id: u32, field: &str) -> Result<JsValue, JsValue> {
+pub fn link_slot(id: u32, fields: JsValue) -> Result<JsValue, JsValue> {
+    let fields = fields_from_js(&fields).map_err(err)?;
     let result = with_context(id, |context| -> Result<Option<serde_json::Value>, String> {
-        let slot = link_slot_from_selection(&context.scene, &context.doc.state, field)
+        let slot = link_slot_from_selection(&context.scene, &context.doc.state, &fields)
             .map_err(scene_error_text)?;
         Ok(slot.as_ref().map(slot_json))
     });

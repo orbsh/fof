@@ -14,7 +14,7 @@ colour, shape channel and per-series mark overrides, `0014` cartesian grid, pola
 donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales, `0017`
 sequential palette token and polar label collision handling, `0018` row-driven transitions,
 `0019` cross-chart linkage local slot, `0020` transition entering/exiting rows, `0021` wasm
-linkage binding, `0022` wasm transition binding.
+linkage binding, `0022` wasm transition binding, `0023` multi-field linkage tuples.
 
 ## 0. The name
 
@@ -287,6 +287,11 @@ The core works on typed Rust values; serialization lives outside the core.
   completion commits the target document and clears the active transition, other mutations cancel
   it, no events; parity page fourth host — ADR 0022. Still open: acc direct text bridge, fluxen
   wasm build step, multi-field/remote linkage, JS timer wrapper.
+- **M17** — multi-field linkage slots as key tuples: `LinkSlot { fields, tuples }` with
+  `LinkSlot::single` convenience, tuple-exact matching (no Cartesian products), field/tuple
+  validation (`link.fields`, `link.tuples`, `link.field`), wasm `link_slot(id, fields)` accepting
+  a string or array and canonical `{ fields, tuples }` JS shape — ADR 0023. Still open: acc direct
+  text bridge, fluxen wasm build step, remote/persistent slots, JS timer wrapper.
 
 ## 9. Open questions
 

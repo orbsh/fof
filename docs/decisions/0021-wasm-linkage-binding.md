@@ -12,8 +12,9 @@ drive linkage without reimplementing scalar conversion and state application the
 
 The wasm carrier exports three functions over the local slot contract:
 
-- `link_slot(id, field) -> { field, values } | null`: derives the source slot from the context's
-  current selection (`state.selection`, brush rows included) at the given field; returns `null`
+- `link_slot(id, fields) -> { fields, tuples } | null`: derives the source slot from the context's
+  current selection (`state.selection`, brush rows included) for one field name or an array of
+  field names (M17, ADR 0023 replaces the single-field `{ field, values }` shape); returns `null`
   when nothing is selected; scalar values are emitted as JSON scalars.
 - `link_rows(id, slot) -> [rowId]`: returns matching row ids in scene order; a `null` slot yields
   an empty array.
@@ -37,6 +38,6 @@ by linkage.
 - A host can keep one `LinkSlot` JS object in memory, derive it with `link_slot` after source
   events, and push it to peer contexts with `apply_link`; no server round-trip or duplicate scalar
   conversion is needed.
-- Multi-field linkage, persistent/remote slots and the acc direct text bridge remain open; the
-  fluxen container build step for wasm artifacts still waits for FoF publication. The transition
-  binding landed in M16 (ADR 0022).
+- Multi-field tuple slots landed in M17 (ADR 0023); persistent/remote slots and the acc direct
+  text bridge remain open; the fluxen container build step for wasm artifacts still waits for FoF
+  publication. The transition binding landed in M16 (ADR 0022).

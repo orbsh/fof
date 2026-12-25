@@ -17,7 +17,7 @@
 //! M10: time scales (ADR 0016). M11: sequential palette token and polar label collision (ADR 0017).
 //! M12: row-driven transitions (ADR 0018). M13: cross-chart linkage through a local slot (ADR 0019).
 //! M14: entering/exiting rows in transitions (ADR 0020). M15: wasm linkage binding (ADR 0021).
-//! M16: wasm transition binding (ADR 0022).
+//! M16: wasm transition binding (ADR 0022). M17: multi-field linkage tuples (ADR 0023).
 
 #![cfg_attr(
     test,

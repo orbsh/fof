@@ -154,15 +154,20 @@ async function run() {
   const id3 = wasm.mount(el3, { spec: linkedSpec }, hooks3, { style, margin });
   wasm.apply(id2, { state: { selection: ["r1"] } });
   const slot = wasm.link_slot(id2, "month");
-  check("link_slot field", slot && slot.field === "month", slot);
-  check("link_slot values", slot && Array.isArray(slot.values) && slot.values.length === 1 && slot.values[0] === "Jan", slot);
+  check("link_slot fields", slot && Array.isArray(slot.fields) && slot.fields.length === 1 && slot.fields[0] === "month", slot);
+  check("link_slot tuples", slot && Array.isArray(slot.tuples) && slot.tuples.length === 1 && slot.tuples[0].length === 1 && slot.tuples[0][0] === "Jan", slot);
   const linkedRows = wasm.link_rows(id3, slot);
   check("link_rows target", Array.isArray(linkedRows) && linkedRows.length === 2 && linkedRows[0] === "t1" && linkedRows[1] === "t3", linkedRows);
   wasm.apply_link(id3, slot);
   const projected = wasm.link_slot(id3, "month");
-  check("apply_link projects selection", projected && projected.values.length === 1 && projected.values[0] === "Jan", projected);
+  check("apply_link projects selection", projected && projected.fields.length === 1 && projected.tuples.length === 1 && projected.tuples[0][0] === "Jan", projected);
   wasm.apply_link(id3, null);
   check("apply_link null clears selection", wasm.link_slot(id3, "month") === null);
+  const multiSlot = wasm.link_slot(id2, ["month", "sales"]);
+  check("link_slot multi fields", multiSlot && multiSlot.fields.length === 2 && multiSlot.fields[1] === "sales", multiSlot);
+  check("link_slot multi tuple", multiSlot && multiSlot.tuples.length === 1 && multiSlot.tuples[0].length === 2 && multiSlot.tuples[0][0] === "Jan" && multiSlot.tuples[0][1] === 12, multiSlot);
+  const multiRows = wasm.link_rows(id3, multiSlot);
+  check("link_rows multi tuple", Array.isArray(multiRows) && multiRows.length === 0, multiRows);
   check("linkage emits no events", hooks3.events.length === 0, hooks3.events);
   wasm.unmount(id3);
 

@@ -13,7 +13,7 @@ update(ctx, data)
 apply(ctx, delta)
 resize(ctx, w, h)
 unmount(ctx)
-link_slot(ctx, field) -> { field, values } | null
+link_slot(ctx, fields) -> { fields, tuples } | null
 link_rows(ctx, slot) -> [rowId]
 apply_link(ctx, slot | null)
 transition_start(ctx, { spec, data?, state?, duration_ms, easing? })
@@ -32,10 +32,12 @@ transition_cancel(ctx)
 - `update`: full replacement of `{ spec, data?, state? }`; style and margin stay mount-time.
 - `resize`: CSS pixels; the canvas backing store uses `devicePixelRatio`, the scene is rebuilt at
   the new view size.
-- Linkage: `link_slot(ctx, field)` derives `{ field, values }` from the context's current
-  selection (`null` when nothing is selected); `link_rows(ctx, slot)` returns matching row ids;
-  `apply_link(ctx, slot)` projects the slot onto the state and repaints atomically (`null` clears
-  the linked selection); slot values must be JSON scalars; linkage emits no events.
+- Linkage: `link_slot(ctx, fields)` takes a field name or an array of field names and derives
+  `{ fields, tuples }` from the context's current selection (`null` when nothing is selected);
+  a row links when all fields equal one tuple (no per-field cross products);
+  `link_rows(ctx, slot)` returns matching row ids; `apply_link(ctx, slot)` projects the slot onto
+  the state and repaints atomically (`null` clears the linked selection); slot values must be
+  JSON scalars; linkage emits no events.
 - Transition: `transition_start(ctx, { spec, data?, state?, duration_ms, easing? })` animates from
   the committed document to the target (`easing`: `linear` (default), `ease_out_cubic` or
   `ease_in_out_cubic`); `transition_at(ctx, elapsed_ms)` paints a frame and returns `true` when
