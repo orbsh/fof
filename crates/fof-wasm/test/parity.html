@@ -994,6 +994,55 @@ async function run() {
   );
   wasm.unmount(markHitId);
 
+  const scaleMapSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { day: 0, y: 1 } },
+      { id: "b", fields: { day: 86400000, y: 100 } },
+    ] },
+    mark: "line",
+    encoding: {
+      x: { field: "day", scale: "time" },
+      y: { field: "y", scale: "log" },
+    },
+  };
+  const scaleMapId = wasm.mount(el6, { spec: scaleMapSpec }, hooks6, { style, margin });
+  const timeMid = wasm.pixel_at_value(scaleMapId, "x", 43200000);
+  check(
+    "pixel_at_value time roundtrip",
+    wasm.pixel_at_value(scaleMapId, "x", 0) === 50
+      && wasm.pixel_at_value(scaleMapId, "x", 86400000) === 380
+      && Math.abs(timeMid - 215) < 1e-6
+      && Math.abs(wasm.value_at_pixel(scaleMapId, "x", timeMid) - 43200000) < 1e-3,
+    { timeMid, value: wasm.value_at_pixel(scaleMapId, "x", timeMid) },
+  );
+  check(
+    "pixel_at_value log geometric midpoint",
+    wasm.pixel_at_value(scaleMapId, "y", 1) === 260
+      && wasm.pixel_at_value(scaleMapId, "y", 100) === 20
+      && Math.abs(wasm.pixel_at_value(scaleMapId, "y", 10) - 140) < 1e-6
+      && Math.abs(wasm.value_at_pixel(scaleMapId, "y", 140) - 10) < 1e-9,
+    {
+      mid: wasm.pixel_at_value(scaleMapId, "y", 10),
+      value: wasm.value_at_pixel(scaleMapId, "y", 140),
+    },
+  );
+  let scaleMapUnknown = false;
+  try {
+    wasm.pixel_at_value(9999, "x", 1);
+  } catch (error) {
+    scaleMapUnknown = String(error).includes("unknown context 9999");
+  }
+  check(
+    "pixel_at_value nulls and clamp",
+    wasm.pixel_at_value(scaleMapId, "y", 0) === null
+      && wasm.pixel_at_value(scaleMapId, "color", 1) === null
+      && Math.abs(wasm.value_at_pixel(scaleMapId, "y", 999) - 1) < 1e-9
+      && scaleMapUnknown,
+    { unknown: scaleMapUnknown },
+  );
+  wasm.unmount(scaleMapId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

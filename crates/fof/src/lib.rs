@@ -39,7 +39,7 @@
 //! aggregate/window op (ADR 0060). M55: lag data transform (ADR 0061). M56: first/last
 //! aggregate and window ops (ADR 0062). M57: variance/std_dev aggregate and window ops (ADR
 //! 0063). M58: count_distinct aggregate and window op (ADR 0064). M59: wasm mark hit testing
-//! exports (ADR 0065).
+//! exports (ADR 0065). M60: continuous-scale pixel/value mapping and wasm exports (ADR 0066).
 
 #![cfg_attr(
     test,

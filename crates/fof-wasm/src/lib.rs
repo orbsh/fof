@@ -1323,6 +1323,40 @@ pub fn scene_json(id: u32) -> Result<JsValue, JsValue> {
     }
 }
 
+/// Pixel position on a continuous position channel (`x`/`y`) for a data value. Returns `null`
+/// for non-continuous scales, non-positive log values or an unknown context.
+#[wasm_bindgen]
+pub fn pixel_at_value(id: u32, channel: &str, value: f64) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        Ok(match context.scene.pixel_at_value(channel, value) {
+            Some(pixel) => serde_json::json!(pixel),
+            None => serde_json::Value::Null,
+        })
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Data value on a continuous position channel (`x`/`y`) at a pixel, clamped to the scale's
+/// range. Returns `null` for non-continuous scales or an unknown context.
+#[wasm_bindgen]
+pub fn value_at_pixel(id: u32, channel: &str, pixel: f64) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        Ok(match context.scene.value_at_pixel(channel, pixel) {
+            Some(value) => serde_json::json!(value),
+            None => serde_json::Value::Null,
+        })
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Hit test marks at view pixel `(x, y)` with the given tolerance. Returns the topmost hit
 /// `{ mark, row_id, series }` or `null`.
 #[wasm_bindgen]

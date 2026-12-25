@@ -26,6 +26,8 @@ transition_cancel(ctx)
 tooltip(ctx, row_id, x, y) -> { title, entries, anchor, x, y, width, height, side } | null
 mark_hit(ctx, x, y, tolerance) -> { mark, row_id, series } | null
 mark_hits(ctx, x, y, tolerance) -> [{ mark, row_id, series }]
+pixel_at_value(ctx, channel, value) -> number | null
+value_at_pixel(ctx, channel, pixel) -> number | null
 axis_hit(ctx, x, y, tolerance) -> { channel, part, label, value, position } | null
 legend_layout(ctx, x, y, horizontal) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
 legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, series, hidden } | null
@@ -106,6 +108,11 @@ await promise; // true when finished, false when cancelled
   and returns `{ title, entries, anchor, x, y, width, height, side }`, or `null` when no
   tooltip is declared or the row is not visible. The engine never creates a tooltip the spec did
   not declare.
+- Scale mapping: `pixel_at_value(ctx, channel, value)` maps a value on a continuous position
+  channel (`linear`, `log` or `time`, cartesian) to a view pixel, and `value_at_pixel(...)`
+  inverts it with clamping to the scale range; both return `null` for band/point scales,
+  non-position channels, non-point log values invalid for the scale (e.g. `<= 0`) or non-finite
+  arguments (M60, ADR 0066).
 - Mark hits: `mark_hit(ctx, x, y, tolerance)` returns the topmost mark hit
   (`{ mark, row_id, series }`) or `null`; `mark_hits(...)` returns every hit in draw order
   (later marks on top); tolerance is in view pixels and clamped at zero (M59, ADR 0065).

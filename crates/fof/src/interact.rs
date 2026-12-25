@@ -323,12 +323,15 @@ impl Scene {
         self.hit_test_all(x, y, tolerance).pop()
     }
 
-    fn linear_scale(&self, channel: &str) -> Option<(f64, f64, f64, f64)> {
+    fn continuous_scale(&self, channel: &str) -> Option<(ScaleType, f64, f64, f64, f64)> {
         if self.coordinate != crate::spec::Coordinate::Cartesian {
             return None;
         }
         let scale = self.scales.iter().find(|scale| scale.channel == channel)?;
-        if scale.scale != ScaleType::Linear {
+        if !matches!(
+            scale.scale,
+            ScaleType::Linear | ScaleType::Log | ScaleType::Time
+        ) {
             return None;
         }
         let Domain::Continuous { min, max } = scale.domain else {
@@ -338,20 +341,42 @@ impl Scene {
         if start == end {
             return None;
         }
-        Some((min, max, start, end))
+        if scale.scale == ScaleType::Log && (min <= 0.0 || max <= 0.0) {
+            return None;
+        }
+        Some((scale.scale, min, max, start, end))
     }
 
-    /// Pixel position on a linear position channel for a data value.
+    /// Pixel position on a continuous position channel (linear, log or time) for a data value.
+    /// Returns `None` for other scales, non-positive log values or a degenerate range.
     pub fn pixel_at_value(&self, channel: &str, value: f64) -> Option<f64> {
-        let (min, max, start, end) = self.linear_scale(channel)?;
-        Some(start + (value - min) / (max - min) * (end - start))
+        let (kind, min, max, start, end) = self.continuous_scale(channel)?;
+        if !value.is_finite() {
+            return None;
+        }
+        let t = match kind {
+            ScaleType::Log => {
+                if value <= 0.0 {
+                    return None;
+                }
+                (value.ln() - min.ln()) / (max.ln() - min.ln())
+            }
+            _ => (value - min) / (max - min),
+        };
+        Some(start + t * (end - start))
     }
 
-    /// Data value on a linear position channel at a pixel, clamped to the scale's range.
+    /// Data value on a continuous position channel at a pixel, clamped to the scale's range.
     pub fn value_at_pixel(&self, channel: &str, pixel: f64) -> Option<f64> {
-        let (min, max, start, end) = self.linear_scale(channel)?;
+        let (kind, min, max, start, end) = self.continuous_scale(channel)?;
+        if !pixel.is_finite() {
+            return None;
+        }
         let t = ((pixel - start) / (end - start)).clamp(0.0, 1.0);
-        Some(min + t * (max - min))
+        Some(match kind {
+            ScaleType::Log => min * (max / min).powf(t),
+            _ => min + t * (max - min),
+        })
     }
 }
 
