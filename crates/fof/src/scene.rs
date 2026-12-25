@@ -57,6 +57,9 @@ pub struct Style {
     pub label_gap: f64,
     /// Palette used for series/colour categories, cycled in first-appearance order.
     pub series_colors: Vec<Color>,
+    /// Optional sequential palette for continuous colour scales; `None` reuses `series_colors`.
+    #[serde(default)]
+    pub sequential_colors: Option<Vec<Color>>,
     pub stroke_width: f64,
     /// Point radius when no `size` channel is declared.
     pub point_radius: f64,
@@ -200,6 +203,10 @@ pub struct PolarTick {
     pub value: Option<f64>,
     pub position: f64,
     pub at: (f64, f64),
+    /// Where the label was actually placed after collision resolution.
+    pub label_at: (f64, f64),
+    /// Anchor used for the placed label.
+    pub label_anchor: TextAnchor,
 }
 
 /// Polar axis readout: centre, radius and the angular/radial tick lists.
@@ -729,13 +736,19 @@ impl ColorScale {
         let Some((field, continuous)) = color_field_and_continuity(spec) else {
             return Ok(None);
         };
-        if style.series_colors.is_empty() {
-            return Err(render_error(
-                style_error("series_colors"),
-                "style has no series colours",
-            ));
-        }
         if continuous {
+            let stops = match &style.sequential_colors {
+                Some(palette) => palette.clone(),
+                None => {
+                    if style.series_colors.is_empty() {
+                        return Err(render_error(
+                            style_error("series_colors"),
+                            "style has no series colours",
+                        ));
+                    }
+                    style.series_colors.clone()
+                }
+            };
             let path = encoding_path("color").field("field");
             let log = spec
                 .encoding
@@ -773,9 +786,15 @@ impl ColorScale {
                 min,
                 max,
                 log,
-                stops: style.series_colors.clone(),
+                stops,
             }))
         } else {
+            if style.series_colors.is_empty() {
+                return Err(render_error(
+                    style_error("series_colors"),
+                    "style has no series colours",
+                ));
+            }
             let categories = unique_datums(rows.iter().filter_map(|row| row.get(&field)));
             Ok(Some(ColorScale::Discrete {
                 categories,
@@ -1119,6 +1138,53 @@ fn ring_points(cx: f64, cy: f64, radius: f64) -> Vec<(f64, f64)> {
     points
 }
 
+type LabelBox = (f64, f64, f64, f64);
+
+fn estimated_text_width(text: &str, size: f64) -> f64 {
+    text.chars().count() as f64 * size * 0.6
+}
+
+fn label_box(at: (f64, f64), anchor: TextAnchor, text: &str, size: f64) -> LabelBox {
+    let width = estimated_text_width(text, size);
+    let x0 = match anchor {
+        TextAnchor::Start => at.0,
+        TextAnchor::Middle => at.0 - width / 2.0,
+        TextAnchor::End => at.0 - width,
+    };
+    (x0, at.1 - size / 2.0, x0 + width, at.1 + size / 2.0)
+}
+
+fn boxes_overlap(a: &LabelBox, b: &LabelBox) -> bool {
+    a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
+}
+
+/// Place a polar label at `candidate`, pushing it along `direction` while its approximate box
+/// overlaps an already placed label. The final position and anchor are reported in the readout.
+fn place_polar_label(
+    candidate: (f64, f64),
+    direction: (f64, f64),
+    anchor: TextAnchor,
+    text: &str,
+    size: f64,
+    placed: &mut Vec<LabelBox>,
+) -> (f64, f64) {
+    let step = size * 0.75;
+    let mut at = candidate;
+    for _ in 0..=8 {
+        let candidate_box = label_box(at, anchor, text, size);
+        if !placed
+            .iter()
+            .any(|existing| boxes_overlap(&candidate_box, existing))
+        {
+            placed.push(candidate_box);
+            return at;
+        }
+        at = (at.0 + direction.0 * step, at.1 + direction.1 * step);
+    }
+    placed.push(label_box(at, anchor, text, size));
+    at
+}
+
 fn build_polar_axes(
     coordinate: Coordinate,
     plot: Plot,
@@ -1167,6 +1233,7 @@ fn build_polar_axes(
             });
         }
     }
+    let mut placed: Vec<LabelBox> = Vec::new();
     let mut angular = Vec::new();
     for tick in angular_ticks {
         let angle = polar_angle(tick.position.clamp(0.0, 1.0));
@@ -1176,9 +1243,24 @@ fn build_polar_axes(
             cx + dir.0 * (radius + style.tick_length),
             cy + dir.1 * (radius + style.tick_length),
         );
-        let label_at = (
+        let candidate_label = (
             cx + dir.0 * (radius + style.tick_length + style.label_gap),
             cy + dir.1 * (radius + style.tick_length + style.label_gap),
+        );
+        let anchor = if dir.0 > 0.35 {
+            TextAnchor::Start
+        } else if dir.0 < -0.35 {
+            TextAnchor::End
+        } else {
+            TextAnchor::Middle
+        };
+        let label_at = place_polar_label(
+            candidate_label,
+            dir,
+            anchor,
+            &tick.label,
+            style.font_size,
+            &mut placed,
         );
         elements.push(Element::Line {
             x1: at.0,
@@ -1192,7 +1274,7 @@ fn build_polar_axes(
             x: label_at.0,
             y: label_at.1,
             text: tick.label.clone(),
-            anchor: TextAnchor::Middle,
+            anchor,
             size: style.font_size,
             fill: style.text_color,
         });
@@ -1201,13 +1283,23 @@ fn build_polar_axes(
             value: tick.value,
             position: tick.position,
             at,
+            label_at,
+            label_anchor: anchor,
         });
     }
     let mut radial = Vec::new();
     for tick in radial_ticks {
         let fraction = tick.position.clamp(0.0, 1.0);
         let point = (cx + fraction * radius, cy);
-        let label_at = (point.0 + style.tick_length / 2.0 + style.label_gap, point.1);
+        let candidate_label = (point.0 + style.tick_length / 2.0 + style.label_gap, point.1);
+        let label_at = place_polar_label(
+            candidate_label,
+            (1.0, 0.0),
+            TextAnchor::Start,
+            &tick.label,
+            style.font_size,
+            &mut placed,
+        );
         elements.push(Element::Line {
             x1: point.0,
             y1: point.1 - style.tick_length / 2.0,
@@ -1229,6 +1321,8 @@ fn build_polar_axes(
             value: tick.value,
             position: tick.position,
             at: point,
+            label_at,
+            label_anchor: TextAnchor::Start,
         });
     }
     Some(PolarAxes {
@@ -3058,6 +3152,14 @@ fn build_scene_with_impl(
         return Err(render_error(
             style_error("grid_width"),
             "grid width must be finite and positive when a grid colour is set",
+        ));
+    }
+    if let Some(palette) = &style.sequential_colors
+        && palette.len() < 2
+    {
+        return Err(render_error(
+            style_error("sequential_colors"),
+            "sequential palette requires at least 2 colours",
         ));
     }
     if !style.donut_hole.is_finite() || !(0.0..=1.0).contains(&style.donut_hole) {

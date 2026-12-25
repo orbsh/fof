@@ -53,6 +53,8 @@ token.
 - Grid lines and polar chrome are optional, style-driven and part of the paint list, so SVG, PNG
   and the canvas carrier inherit them without backend changes.
 - Polar label anchor placement is a simple middle-anchor rule; label collision avoidance and
-  radial-label angle selection remain open.
+  radial-label angle selection are added in M11 (ADR 0017: direction-aware anchors, deterministic
+  outward/ray pushes with placed label positions reported on `PolarTick`); radial-label angle
+  selection beyond the east ray remains open.
 - Theta slice labels beyond the `x` category/radial mapping and `rect`/`rule`/`text` marks remain
   outside the current surface.

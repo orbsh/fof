@@ -31,6 +31,7 @@ fn style(background: Option<Color>) -> Style {
         grid_color: None,
         grid_width: 1.0,
         donut_hole: 0.0,
+        sequential_colors: None,
         background,
         selection_color: None,
         hover_color: None,

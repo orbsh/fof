@@ -28,6 +28,7 @@ fn style(grid: Option<Color>, donut_hole: f64) -> Style {
         grid_color: grid,
         grid_width: 1.5,
         donut_hole,
+        sequential_colors: None,
         background: None,
         selection_color: None,
         hover_color: None,

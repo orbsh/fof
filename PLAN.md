@@ -11,7 +11,8 @@ deltas, reader state and canonical build, `0010` hit testing, interaction events
 interaction state, `0011` wasm carrier, canvas 2D backend and fluxen Addon module, `0012` carriers,
 non-cartesian coordinates, layout polish and small multiples, `0013` log scales, continuous
 colour, shape channel and per-series mark overrides, `0014` cartesian grid, polar axes and theta
-donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales.
+donut hole, `0015` rect/rule/text marks and the text channel, `0016` time scales, `0017`
+sequential palette token and polar label collision handling.
 
 ## 0. The name
 
@@ -255,6 +256,11 @@ The core works on typed Rust values; serialization lives outside the core.
   `scale_requires_time` validation, continuous ms readout — ADR 0016. Still open: explicit
   sequential palette token, polar label collision handling, acc direct text bridge, cross-chart
   linkage, animation.
+- **M11** — sequential palette token and polar label collision handling.
+  Done (2026-12-24): `Style.sequential_colors` (continuous stops, ≥2 colours, fallback to
+  `series_colors`), deterministic polar label placement (angle-dependent anchors, outward/ray
+  pushes against placed boxes, `PolarTick.label_at`/`label_anchor`) — ADR 0017. Still open: acc
+  direct text bridge, cross-chart linkage, animation.
 
 ## 9. Open questions
 

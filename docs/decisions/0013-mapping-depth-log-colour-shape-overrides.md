@@ -29,7 +29,8 @@ loudly there). Time scales, extra marks and polar chrome remain later work.
 ### Continuous colour
 
 - A `color` channel with `linear` or `log` scale builds a continuous colour scale over the
-  numeric field, using `Style.series_colors` as evenly spaced gradient stops (RGB interpolated,
+  numeric field, using `Style.sequential_colors` when set (M11, ADR 0017) or `Style.series_colors`
+  as evenly spaced gradient stops (RGB interpolated,
   endpoints exact). The colour domain is computed over all rows (hidden series do not shift the
   gradient), and `Scene.scales` reports `Continuous` domain plus ticks (normalised `0..1` position).
 - A discrete `color` channel (or the declared series field when no colour channel is present)

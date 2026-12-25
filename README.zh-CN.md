@@ -60,6 +60,7 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M7 已落地：`log` scale（x/y/连续颜色，正值校验，十的幂刻度）、基于 `Style.series_colors` 的连续线形/对数颜色渐变、point 的 `shape` 通道（circle/square/triangle/diamond 映射，导出 `Scene.shapes`）、逐 series 混合 mark 覆盖与按 mark 的 scale 校验（ADR 0013）。
 - M8 已落地：笛卡尔网格（`Style.grid_color`/`grid_width`）、极坐标轴与网格装饰（外环、角向/径向刻度与标签、可选辐条/网格环、`Scene.polar_axes` 读数）、theta 的 `Style.donut_hole` 环形内径（ADR 0014）。
 - M9 已落地：`rect` 双 band 单元热力图 mark、`rule` 全图阈值线 mark、`text` mark 与 `text` 通道（`Geometry::Text`）（ADR 0015）。
-- M10 已落地：UTC 日期 `time` scale（ISO-8601 字符串或 epoch 毫秒；小时/日/月/年日历刻度；`scale_requires_time` 校验）（ADR 0016）。仍开放：显式顺序色板 token、极坐标标签碰撞处理；acc 直转桥仍开放；跨图联动是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
+- M10 已落地：UTC 日期 `time` scale（ISO-8601 字符串或 epoch 毫秒；小时/日/月/年日历刻度；`scale_requires_time` 校验）（ADR 0016）。
+- M11 已落地：显式顺序色板 token（`Style.sequential_colors`）与极坐标标签防碰撞布局（按方向选 anchor、沿径向/射线推出、`PolarTick.label_at`/`label_anchor` 读数）（ADR 0017）。仍开放：acc 直转桥仍开放；跨图联动是开放问题；fluxen 容器镜像里构建 wasm 产物的步骤等 FoF 发布为仓库后再加。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。
