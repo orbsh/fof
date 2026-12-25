@@ -1043,6 +1043,57 @@ async function run() {
   );
   wasm.unmount(scaleMapId);
 
+  const categoryMapSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: 20 } },
+      { id: "c", fields: { month: "Mar", sales: 15 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+  };
+  const categoryMapId = wasm.mount(el6, { spec: categoryMapSpec }, hooks6, { style, margin });
+  check(
+    "pixel_at_label band centres",
+    wasm.pixel_at_label(categoryMapId, "x", "Jan") === 105
+      && wasm.pixel_at_label(categoryMapId, "x", "Feb") === 215
+      && wasm.pixel_at_label(categoryMapId, "x", "Mar") === 325
+      && wasm.pixel_at_label(categoryMapId, "x", "Apr") === null,
+    {
+      jan: wasm.pixel_at_label(categoryMapId, "x", "Jan"),
+      apr: wasm.pixel_at_label(categoryMapId, "x", "Apr"),
+    },
+  );
+  check(
+    "label_at_pixel boundaries and clamp",
+    wasm.label_at_pixel(categoryMapId, "x", 159.9) === "Jan"
+      && wasm.label_at_pixel(categoryMapId, "x", 160) === "Feb"
+      && wasm.label_at_pixel(categoryMapId, "x", 390) === "Mar"
+      && wasm.label_at_pixel(categoryMapId, "x", 0) === "Jan",
+    {
+      first: wasm.label_at_pixel(categoryMapId, "x", 159.9),
+      clamped: wasm.label_at_pixel(categoryMapId, "x", 0),
+    },
+  );
+  let categoryUnknown = false;
+  try {
+    wasm.label_at_pixel(9999, "x", 1);
+  } catch (error) {
+    categoryUnknown = String(error).includes("unknown context 9999");
+  }
+  check(
+    "label_at_pixel continuous null and unknown context",
+    wasm.pixel_at_label(categoryMapId, "y", "10") === null
+      && wasm.label_at_pixel(categoryMapId, "y", 100) === null
+      && categoryUnknown,
+    { categoryUnknown },
+  );
+  wasm.unmount(categoryMapId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

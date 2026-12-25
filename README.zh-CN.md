@@ -111,5 +111,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M58 已落地：`count_distinct` 聚合与窗口算子（`AggregateKind::CountDistinct`，统计不同标量标签数；window 仅此算子允许非数值输入；parity 173 项）（ADR 0064）。
 - M59 已落地：wasm 图元命中测试导出（`mark_hit` 顶层命中 / `mark_hits` 按绘制顺序返回，基于核心 hit 测试；parity 176 项）（ADR 0065）。
 - M60 已落地：连续比例尺像素/数值映射（核心映射方法支持 log/time；wasm `pixel_at_value`/`value_at_pixel` 导出；parity 179 项）（ADR 0066）。
+- M61 已落地：离散比例尺分类像素映射（band/point `pixel_at_label`/`label_at_pixel` 核心方法与 wasm 导出；parity 182 项）（ADR 0067）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

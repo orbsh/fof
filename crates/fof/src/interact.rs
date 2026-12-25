@@ -378,6 +378,44 @@ impl Scene {
             _ => min + t * (max - min),
         })
     }
+
+    fn discrete_scale(&self, channel: &str) -> Option<(&[String], f64, f64)> {
+        if self.coordinate != crate::spec::Coordinate::Cartesian {
+            return None;
+        }
+        let scale = self.scales.iter().find(|scale| scale.channel == channel)?;
+        if !matches!(scale.scale, ScaleType::Band | ScaleType::Point) {
+            return None;
+        }
+        let Domain::Discrete(labels) = &scale.domain else {
+            return None;
+        };
+        let (start, end) = scale.range?;
+        if labels.is_empty() || start == end {
+            return None;
+        }
+        Some((labels.as_slice(), start, end))
+    }
+
+    /// Pixel position of the centre of a category on a band or point position channel.
+    pub fn pixel_at_label(&self, channel: &str, label: &str) -> Option<f64> {
+        let (labels, start, end) = self.discrete_scale(channel)?;
+        let index = labels.iter().position(|existing| existing == label)?;
+        let step = (end - start) / labels.len() as f64;
+        Some(start + (index as f64 + 0.5) * step)
+    }
+
+    /// Category label whose band/point contains a pixel, clamped to the first/last category
+    /// outside the scale's range.
+    pub fn label_at_pixel(&self, channel: &str, pixel: f64) -> Option<String> {
+        let (labels, start, end) = self.discrete_scale(channel)?;
+        if !pixel.is_finite() {
+            return None;
+        }
+        let t = ((pixel - start) / (end - start)).clamp(0.0, 1.0);
+        let index = ((t * labels.len() as f64).floor() as usize).min(labels.len() - 1);
+        Some(labels[index].clone())
+    }
 }
 
 fn event_row(scene: &Scene, row: &DataRow) -> EventRow {

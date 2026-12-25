@@ -28,6 +28,8 @@ mark_hit(ctx, x, y, tolerance) -> { mark, row_id, series } | null
 mark_hits(ctx, x, y, tolerance) -> [{ mark, row_id, series }]
 pixel_at_value(ctx, channel, value) -> number | null
 value_at_pixel(ctx, channel, pixel) -> number | null
+pixel_at_label(ctx, channel, label) -> number | null
+label_at_pixel(ctx, channel, pixel) -> string | null
 axis_hit(ctx, x, y, tolerance) -> { channel, part, label, value, position } | null
 legend_layout(ctx, x, y, horizontal) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
 legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, series, hidden } | null
@@ -112,7 +114,10 @@ await promise; // true when finished, false when cancelled
   channel (`linear`, `log` or `time`, cartesian) to a view pixel, and `value_at_pixel(...)`
   inverts it with clamping to the scale range; both return `null` for band/point scales,
   non-position channels, non-point log values invalid for the scale (e.g. `<= 0`) or non-finite
-  arguments (M60, ADR 0066).
+  arguments (M60, ADR 0066). `pixel_at_label(ctx, channel, label)` returns the centre pixel
+  of a band/point category and `label_at_pixel(...)` returns the category containing a pixel,
+  clamped to the first/last category outside the range; both are `null` for continuous scales
+  or unknown labels (M61, ADR 0067).
 - Mark hits: `mark_hit(ctx, x, y, tolerance)` returns the topmost mark hit
   (`{ mark, row_id, series }`) or `null`; `mark_hits(...)` returns every hit in draw order
   (later marks on top); tolerance is in view pixels and clamped at zero (M59, ADR 0065).

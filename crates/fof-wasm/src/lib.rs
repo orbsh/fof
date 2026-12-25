@@ -1357,6 +1357,41 @@ pub fn value_at_pixel(id: u32, channel: &str, pixel: f64) -> Result<JsValue, JsV
     }
 }
 
+/// Pixel position of a category centre on a band or point position channel. Returns `null` for
+/// continuous scales, unknown labels or an unknown context.
+#[wasm_bindgen]
+pub fn pixel_at_label(id: u32, channel: &str, label: &str) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        Ok(match context.scene.pixel_at_label(channel, label) {
+            Some(pixel) => serde_json::json!(pixel),
+            None => serde_json::Value::Null,
+        })
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Category label containing a pixel on a band or point position channel, clamped to the first
+/// or last category outside the range. Returns `null` for continuous scales or an unknown
+/// context.
+#[wasm_bindgen]
+pub fn label_at_pixel(id: u32, channel: &str, pixel: f64) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        Ok(match context.scene.label_at_pixel(channel, pixel) {
+            Some(label) => serde_json::json!(label),
+            None => serde_json::Value::Null,
+        })
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Hit test marks at view pixel `(x, y)` with the given tolerance. Returns the topmost hit
 /// `{ mark, row_id, series }` or `null`.
 #[wasm_bindgen]

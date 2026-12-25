@@ -28,7 +28,7 @@ export, `0048` focus highlight painting, `0049` cumsum transform, `0050` wasm sc
 transform, `0055` accessible table interaction state, `0056` static legend painting, `0057`
 limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median aggregate,
 `0061` lag transform, `0062` first/last aggregate ops, `0063` variance/std_dev ops, `0064`
-count_distinct op, `0065` wasm mark hit testing, `0066` continuous-scale pixel mapping.
+count_distinct op, `0065` wasm mark hit testing, `0066` continuous-scale pixel mapping, `0067` discrete-scale category mapping.
 
 ## 0. The name
 
@@ -429,6 +429,8 @@ The core works on typed Rust values; serialization lives outside the core.
   parity checks — ADR 0065.
 - **M60** — continuous-scale pixel/value mapping: log/time support in core mapping methods and
   wasm `pixel_at_value`/`value_at_pixel` exports with parity checks — ADR 0066.
+- **M61** — discrete-scale category mapping: band/point `pixel_at_label`/`label_at_pixel` core
+  methods and wasm exports with parity checks — ADR 0067.
 
 ## 9. Open questions
 

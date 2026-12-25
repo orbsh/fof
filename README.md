@@ -111,5 +111,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M58 landed: `count_distinct` aggregate and window op (`AggregateKind::CountDistinct`, distinct scalar labels; window accepts non-numeric only for this op; parity 173 checks) (ADR 0064).
 - M59 landed: wasm mark hit testing (`mark_hit` topmost / `mark_hits` draw-order export over core hit tests; parity 176 checks) (ADR 0065).
 - M60 landed: continuous-scale pixel/value mapping (log/time support in core mapping methods; wasm `pixel_at_value`/`value_at_pixel` exports; parity 179 checks) (ADR 0066).
+- M61 landed: discrete-scale category pixel mapping (band/point `pixel_at_label`/`label_at_pixel` in core and wasm; parity 182 checks) (ADR 0067).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.
