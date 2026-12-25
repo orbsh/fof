@@ -104,6 +104,39 @@ impl AccessibleTable {
         }
         out
     }
+
+    /// Render the table as an HTML `<table>` with `thead`/`tbody`, escaping cell text
+    /// (`&`, `<`, `>`, `"`, `'`) and turning CR/LF into `<br>` (ADR 0103).
+    pub fn to_html(&self) -> String {
+        let mut out = String::from("<table>\n<thead>\n<tr>");
+        for column in &self.columns {
+            out.push_str("<th>");
+            out.push_str(&html_cell(column));
+            out.push_str("</th>");
+        }
+        out.push_str("</tr>\n</thead>\n<tbody>\n");
+        for row in &self.rows {
+            out.push_str("<tr>");
+            for cell in row {
+                out.push_str("<td>");
+                out.push_str(&html_cell(cell));
+                out.push_str("</td>");
+            }
+            out.push_str("</tr>\n");
+        }
+        out.push_str("</tbody>\n</table>\n");
+        out
+    }
+}
+
+fn html_cell(cell: &str) -> String {
+    cell.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+        .replace("\r\n", "<br>")
+        .replace(['\r', '\n'], "<br>")
 }
 
 fn markdown_cell(cell: &str) -> String {
@@ -134,6 +167,12 @@ impl Scene {
     /// [`AccessibleTable::to_markdown`]).
     pub fn to_markdown(&self) -> String {
         self.accessible_table().to_markdown()
+    }
+
+    /// Render the accessible table readout of the current scene as HTML (see
+    /// [`AccessibleTable::to_html`]).
+    pub fn to_html(&self) -> String {
+        self.accessible_table().to_html()
     }
 
     /// Derive the accessible table readout for the current scene.

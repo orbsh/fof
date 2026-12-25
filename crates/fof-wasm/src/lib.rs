@@ -1422,6 +1422,16 @@ pub fn markdown(id: u32) -> Result<String, JsValue> {
     }
 }
 
+/// Export the accessible data table as an HTML `<table>` (M97, ADR 0103). Unknown context
+/// rejects.
+#[wasm_bindgen]
+pub fn html(id: u32) -> Result<String, JsValue> {
+    match with_context(id, |context| context.scene.to_html()) {
+        Some(text) => Ok(text),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Export the accessible data table as CSV text with header row and RFC 4180 quoting (M74,
 /// ADR 0080). Unknown context rejects.
 #[wasm_bindgen]

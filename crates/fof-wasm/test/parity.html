@@ -2133,6 +2133,30 @@ async function run() {
   );
   wasm.unmount(markdownEscapedId);
 
+  const htmlId = wasm.mount(el6, { spec: csvSpec }, hooks6, { style, margin });
+  const htmlText = wasm.html(htmlId);
+  check(
+    "html export table",
+    htmlText
+      === "<table>\n<thead>\n<tr><th>id</th><th>region</th><th>month</th><th>sales</th></tr>\n</thead>\n<tbody>\n<tr><td>a</td><td>east</td><td>Jan</td><td>10</td></tr>\n<tr><td>b</td><td>west</td><td>Feb</td><td>20</td></tr>\n</tbody>\n</table>\n",
+    htmlText,
+  );
+  wasm.unmount(htmlId);
+  const htmlEscapedId = wasm.mount(
+    el6,
+    { spec: csvEscapedSpec },
+    hooks6,
+    { style, margin },
+  );
+  const htmlEscaped = wasm.html(htmlEscapedId);
+  check(
+    "html export escaping",
+    htmlEscaped
+      === "<table>\n<thead>\n<tr><th>id</th><th>region</th><th>month</th><th>sales</th></tr>\n</thead>\n<tbody>\n<tr><td>a</td><td>say &quot;hi&quot;</td><td>Jan, East</td><td>10</td></tr>\n</tbody>\n</table>\n",
+    htmlEscaped,
+  );
+  wasm.unmount(htmlEscapedId);
+
   const sequenceRows = [
     { id: "a", fields: { month: "Jan", region: "east", sales: 10 } },
     { id: "b", fields: { month: "Jan", region: "west", sales: 100 } },

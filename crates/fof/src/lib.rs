@@ -58,7 +58,7 @@
 //! integration (ADR 0097). M92: round numeric transform (ADR 0098). M93: ewma transform
 //! (ADR 0099). M94: zscore transform and shared group_by duplicate validation (ADR 0100). M95:
 //! like predicate ignore_case option (ADR 0101). M96: percent group-share transform
-//! (ADR 0102).
+//! (ADR 0102). M97: HTML accessible-table export (ADR 0103).
 
 #![cfg_attr(
     test,
