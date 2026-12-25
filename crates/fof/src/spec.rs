@@ -335,6 +335,21 @@ pub enum SelectMode {
     Multi,
 }
 
+/// Tooltip declaration (ADR 0038): the row fields a host may show in a tooltip. The engine
+/// derives no tooltip unless the spec declares one.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Tooltip {
+    /// Field names shown as label/value entries, in declared order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<String>,
+    /// Optional field name shown as the tooltip title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
 /// Interaction offered to the reader (ADR 0002, ADR 0010). The engine ships no defaults: an
 /// empty interaction offers no hover, selection or brush.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -351,11 +366,14 @@ pub struct Interaction {
     /// Position axis a range brush may operate on; absent means no brush. Must be linear.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brush: Option<LayoutAxis>,
+    /// Tooltip content declaration; absent means no tooltip layout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<Tooltip>,
 }
 
 impl Interaction {
     /// True when no interaction is offered.
     pub fn is_empty(&self) -> bool {
-        self.select.is_none() && !self.hover && self.brush.is_none()
+        self.select.is_none() && !self.hover && self.brush.is_none() && self.tooltip.is_none()
     }
 }

@@ -17,9 +17,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use fof::{
     Data, DataDelta, Datum, Easing, Event, EventRow, LayoutAxis, LinkSlot, Margin, MorphTransition,
-    PointerEvent, ReaderState, Scene, SceneError, Spec, Style, Transition, TransitionBaselines,
-    TransitionTiming, build_scene_with, events, link_slot_from_json, link_slot_from_selection,
-    link_slot_to_json, linked_rows as fof_linked_rows, state_with_link,
+    PointerEvent, ReaderState, Scene, SceneError, Spec, Style, TooltipSide, Transition,
+    TransitionBaselines, TransitionTiming, build_scene_with, events, link_slot_from_json,
+    link_slot_from_selection, link_slot_to_json, linked_rows as fof_linked_rows, state_with_link,
+    tooltip_layout as fof_tooltip_layout,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -990,6 +991,47 @@ pub fn transition_cancel(id: u32) -> Result<(), JsValue> {
     });
     match result {
         Some(Ok(())) => Ok(()),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Lay out the tooltip declared by `interaction.tooltip` for a visible row around the pointer
+/// anchor `(x, y)` in view pixels. Returns `null` when no tooltip is declared or the row is not
+/// visible.
+#[wasm_bindgen]
+pub fn tooltip(id: u32, row_id: &str, x: f64, y: f64) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        let layout = fof_tooltip_layout(&context.scene, &context.doc.style, row_id, (x, y));
+        Ok(match layout {
+            Some(layout) => serde_json::json!({
+                "title": layout.title.map(|entry| serde_json::json!({
+                    "field": entry.field,
+                    "value": entry.value,
+                })),
+                "entries": layout
+                    .entries
+                    .into_iter()
+                    .map(|entry| serde_json::json!({
+                        "field": entry.field,
+                        "value": entry.value,
+                    }))
+                    .collect::<Vec<_>>(),
+                "anchor": [layout.anchor.0, layout.anchor.1],
+                "x": layout.x,
+                "y": layout.y,
+                "width": layout.width,
+                "height": layout.height,
+                "side": match layout.side {
+                    TooltipSide::Right => "right",
+                    TooltipSide::Left => "left",
+                },
+            }),
+            None => serde_json::Value::Null,
+        })
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
         Some(Err(message)) => Err(err(message)),
         None => Err(err(format!("fof: unknown context {id}"))),
     }

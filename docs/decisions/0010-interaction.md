@@ -84,6 +84,5 @@ identity, its series label and its field values; events also carry pointer coord
 - Selection survives streaming appends by id; removed rows are pruned via the same rule.
 - Deferred: cross-chart linkage channel (settled in M13, ADR 0019: local value slot via
   `LinkSlot`, `link_slot_from_selection`, `linked_rows`, `state_with_link`), in-progress drag
-  state (host passes the
-  completed drag for a brush), tooltip content layout, keyboard/accessibility interaction,
+  state (landed M31, ADR 0037), tooltip content layout (landed M32, ADR 0038), keyboard/accessibility interaction,
   axis/legend hit testing and per-series mark overrides.

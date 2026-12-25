@@ -23,6 +23,7 @@ transition_delta(ctx, { delta, duration_ms, easing?, baselines? })
 morph_transition_start(ctx, { spec, data?, state?, duration_ms, easing? })
 transition_at(ctx, elapsed_ms) -> bool
 transition_cancel(ctx)
+tooltip(ctx, row_id, x, y) -> { title, entries, anchor, x, y, width, height, side } | null
 ```
 
 JS helper (`js/transition.js`):
@@ -82,6 +83,11 @@ await promise; // true when finished, false when cancelled
   helper strips the marker); otherwise `transition_start`. The optional fifth argument accepts
   `{ timeout_ms }` and the returned controller adds `finish()`; both force the target frame via
   `transition_at(ctx, duration_ms)` and resolve `true` (M30, ADR 0036).
+- Tooltip: `tooltip(ctx, row_id, x, y)` lays out the declared `interaction.tooltip` for a
+  visible row around the pointer anchor (fixed metrics/placement/clamping from M32, ADR 0038)
+  and returns `{ title, entries, anchor, x, y, width, height, side }`, or `null` when no
+  tooltip is declared or the row is not visible. The engine never creates a tooltip the spec did
+  not declare.
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; while dragging with a declared brush,
   `pointermove` emits `brush_preview` events and updates the live brush/selection, and release

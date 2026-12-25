@@ -100,6 +100,7 @@ pub enum Code {
     BrushRequiresLinear,
     ScaleRequiresPositive,
     ScaleRequiresTime,
+    EmptyTooltipFields,
 }
 
 impl Code {
@@ -133,6 +134,7 @@ impl Code {
             Code::BrushRequiresLinear => "brush_requires_linear",
             Code::ScaleRequiresPositive => "scale_requires_positive",
             Code::ScaleRequiresTime => "scale_requires_time",
+            Code::EmptyTooltipFields => "empty_tooltip_fields",
         }
     }
 }
@@ -749,6 +751,27 @@ fn validate_spec(spec: &Spec) -> Vec<Diagnostic> {
                 Path::new().field("interaction").field("brush"),
                 Code::BrushRequiresLinear,
                 "brush requires a linear scale on its axis",
+            );
+        }
+    }
+    if let Some(tooltip) = &spec.interaction.tooltip {
+        let base = Path::new().field("interaction").field("tooltip");
+        if tooltip.fields.is_empty() && tooltip.title.is_none() {
+            ck.error(
+                base.clone(),
+                Code::EmptyTooltipFields,
+                "tooltip must declare at least one field or a title field",
+            );
+        }
+        if let Some(title) = &tooltip.title {
+            require_field(&mut ck, &final_schema, title, base.clone().field("title"));
+        }
+        for (index, field) in tooltip.fields.iter().enumerate() {
+            require_field(
+                &mut ck,
+                &final_schema,
+                field,
+                base.clone().field("fields").index(index),
             );
         }
     }

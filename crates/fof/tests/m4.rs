@@ -591,6 +591,7 @@ fn reader_state_interaction_fields_round_trip_json() {
         select: Some(SelectMode::Multi),
         hover: true,
         brush: Some(LayoutAxis::Y),
+        ..Interaction::default()
     };
     let text = serde_json::to_string(&spec).unwrap();
     let back: Spec = serde_json::from_str(&text).unwrap();

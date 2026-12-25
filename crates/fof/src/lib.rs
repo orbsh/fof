@@ -25,7 +25,8 @@
 //! morphing (ADR 0031). M26: cross-mark scene morphing (ADR 0032). M27: `MorphTransition`
 //! cross-spec transition wrapper (ADR 0033). M28: fluxen container wasm build step (ADR 0034).
 //! M29: wasm/JS binding for `MorphTransition` (ADR 0035). M30: JS timer wrapper timeout and
-//! force-finish (ADR 0036). M31: in-progress brush drag preview (ADR 0037).
+//! force-finish (ADR 0036). M31: in-progress brush drag preview (ADR 0037). M32: tooltip
+//! declaration and layout (ADR 0038).
 
 #![cfg_attr(
     test,
@@ -49,6 +50,7 @@ mod scene;
 mod spec;
 mod state;
 mod svg;
+mod tooltip;
 mod validate;
 
 pub use anim::{Easing, MorphTransition, Transition, TransitionBaselines, TransitionTiming};
@@ -69,10 +71,11 @@ pub use scene::{
 pub use spec::{
     AggregateKind, AggregateOp, Channel, CompareOp, Coordinate, Data, DataDelta, Encoding,
     Interaction, LayoutAxis, Mark, Predicate, Presentation, Row, ScaleType, SelectMode, Series,
-    SortKey, SortOrder, Spec, StackMode, Transform, Value,
+    SortKey, SortOrder, Spec, StackMode, Tooltip, Transform, Value,
 };
 pub use state::{Brush, ReaderState, SeriesOverride};
 pub use svg::to_svg;
+pub use tooltip::{TooltipEntry, TooltipLayout, TooltipSide, tooltip_layout};
 pub use validate::{Code, Diagnostic, Path, PathSegment, ValidationErrors, validate};
 
 #[cfg(feature = "png")]

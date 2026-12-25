@@ -362,6 +362,7 @@ async function run() {
       { id: "b", fields: { cat: "B", v: 20 } },
     ] },
     mark: "bar",
+    interaction: { tooltip: { title: "cat", fields: ["cat", "v"] } },
     encoding: {
       x: { field: "cat", scale: "band" },
       y: { field: "v", scale: "linear" },
@@ -449,6 +450,25 @@ async function run() {
     badTimeout = error instanceof RangeError;
   }
   check("invalid timeout_ms rejected", badTimeout);
+  const tip = wasm.tooltip(id5, "b", 100, 100);
+  check(
+    "tooltip layout",
+    tip && tip.title && tip.title.field === "cat" && tip.title.value === "B"
+      && tip.entries.length === 2 && tip.entries[0].field === "cat" && tip.entries[0].value === "B"
+      && tip.entries[1].field === "v" && tip.entries[1].value === "20"
+      && Math.abs(tip.width - 59.2) < 0.01 && Math.abs(tip.height - 66.4) < 0.01
+      && Math.abs(tip.x - 112) < 0.01 && Math.abs(tip.y - 112) < 0.01 && tip.side === "right",
+    tip,
+  );
+  check("tooltip anchor echo", tip && Array.isArray(tip.anchor) && tip.anchor[0] === 100 && tip.anchor[1] === 100, tip && tip.anchor);
+  check("tooltip missing row null", wasm.tooltip(id5, "missing", 0, 0) === null);
+  const tipEdge = wasm.tooltip(id5, "b", 380, 280);
+  check(
+    "tooltip edge flip",
+    tipEdge && tipEdge.side === "left" && tipEdge.x >= 0 && tipEdge.y >= 0
+      && tipEdge.x + tipEdge.width <= 400 && tipEdge.y + tipEdge.height <= 300,
+    tipEdge,
+  );
   wasm.unmount(id5);
 
   const rect = el2.getBoundingClientRect();

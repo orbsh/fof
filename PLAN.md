@@ -19,7 +19,8 @@ transition timer wrapper, `0025` persistent linkage slot text, `0026` transition
 baselines, `0027` transition from delta, `0028` time-string interpolation, `0029` acc direct
 JSON bridge, `0030` inferred transition baselines, `0031` geometry path morphing, `0032`
 cross-mark scene morphing, `0033` `MorphTransition` wrapper, `0034` fluxen wasm build step,
-`0035` wasm morph transition binding, `0036` JS timeout/force-finish, `0037` brush drag preview.
+`0035` wasm morph transition binding, `0036` JS timeout/force-finish, `0037` brush drag preview,
+`0038` tooltip declaration/layout.
 
 ## 0. The name
 
@@ -223,7 +224,7 @@ The core works on typed Rust values; serialization lives outside the core.
   pointer, state)` for hover/leave/click/brush returning next state and `EventRow`-carrying
   events, mark selected/hovered flags with optional style highlight tokens, exported controls —
   ADR 0010. Still open: cross-chart linkage channel, in-progress drag state (landed M31,
-  ADR 0037), tooltip content layout, axis/legend hit testing.
+  ADR 0037), tooltip content layout (landed M32, ADR 0038), axis/legend hit testing.
 - **M5** — wasm + canvas 2D backend; fluxen Addon module; parity check on the existing examples.
   Done (2026-12-24): `crates/fof-wasm` (Addon contract mount/apply/update/resize/unmount,
   canvas 2D backend with DPR scaling and pointer wiring, JS-value JSON boundary),
@@ -355,6 +356,9 @@ The core works on typed Rust values; serialization lives outside the core.
 - **M31** — in-progress brush drag preview: `PointerEvent::BrushPreview`/`Event::BrushPreview`
   update brush and selection live and emit `brush_preview`; wasm pointermove previews after the
   4 px drag threshold, pointerup commits `brush` — ADR 0037.
+- **M32** — tooltip declaration and layout: `interaction.tooltip { fields, title? }` with
+  validation, deterministic `tooltip_layout` metrics/placement, wasm `tooltip(ctx, row_id, x, y)`
+  export and parity checks — ADR 0038.
 
 ## 9. Open questions
 

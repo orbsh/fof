@@ -82,5 +82,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M29 landed: wasm/JS binding for `MorphTransition` (`morph_transition_start` export; `transition_at`/`transition_cancel` drive both transition kinds; JS `playTransition` accepts `{ morph: true, ... }` and strips the marker; parity 90 checks) (ADR 0035).
 - M30 landed: JS timer wrapper timeout/force-finish (`playTransition` `options.timeout_ms` and controller `finish()`; scheduler timeout pair or global fallback; all payload forms; parity 102 checks) (ADR 0036).
 - M31 landed: in-progress brush drag preview (`PointerEvent::BrushPreview`/`Event::BrushPreview` live state and `brush_preview` wasm event; 4 px wasm drag threshold, release commits `brush`) (ADR 0037).
+- M32 landed: tooltip declaration and layout (`interaction.tooltip { fields, title? }` validation; deterministic `tooltip_layout` metrics/placement/clamping; wasm `tooltip(ctx, row_id, x, y)` export; parity 106 checks) (ADR 0038).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.
