@@ -24,6 +24,9 @@ morph_transition_start(ctx, { spec, data?, state?, duration_ms, easing? })
 transition_at(ctx, elapsed_ms) -> bool
 transition_cancel(ctx)
 tooltip(ctx, row_id, x, y) -> { title, entries, anchor, x, y, width, height, side } | null
+axis_hit(ctx, x, y, tolerance) -> { channel, part, label, value, position } | null
+legend_layout(ctx, x, y, horizontal) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
+legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, series, hidden } | null
 ```
 
 JS helper (`js/transition.js`):
@@ -88,6 +91,10 @@ await promise; // true when finished, false when cancelled
   and returns `{ title, entries, anchor, x, y, width, height, side }`, or `null` when no
   tooltip is declared or the row is not visible. The engine never creates a tooltip the spec did
   not declare.
+- Axis/legend chrome: `axis_hit(ctx, x, y, tolerance)` tests baseline/tick/label boxes for the
+  nearest-first axis hit (`part` `line`/`tick`/`label`); `legend_layout(ctx, x, y, horizontal)`
+  lays out `Controls.legend` with fixed metrics and `legend_hit(...)` returns the entry hit
+  (`{ index, series, hidden }`) or `null` (M33, ADR 0039).
 - Pointer wiring: `pointermove` → hover, `pointerleave` → leave, `pointerdown` + `pointerup`
   → click or (drag ≥ 4 px with a declared brush) brush; while dragging with a declared brush,
   `pointermove` emits `brush_preview` events and updates the live brush/selection, and release

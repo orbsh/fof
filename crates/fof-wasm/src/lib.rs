@@ -16,11 +16,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 
 use fof::{
-    Data, DataDelta, Datum, Easing, Event, EventRow, LayoutAxis, LinkSlot, Margin, MorphTransition,
-    PointerEvent, ReaderState, Scene, SceneError, Spec, Style, TooltipSide, Transition,
-    TransitionBaselines, TransitionTiming, build_scene_with, events, link_slot_from_json,
-    link_slot_from_selection, link_slot_to_json, linked_rows as fof_linked_rows, state_with_link,
-    tooltip_layout as fof_tooltip_layout,
+    AxisPart, Data, DataDelta, Datum, Easing, Event, EventRow, LayoutAxis, LegendOrientation,
+    LinkSlot, Margin, MorphTransition, PointerEvent, ReaderState, Scene, SceneError, Spec, Style,
+    TooltipSide, Transition, TransitionBaselines, TransitionTiming, build_scene_with, events,
+    link_slot_from_json, link_slot_from_selection, link_slot_to_json,
+    linked_rows as fof_linked_rows, state_with_link, tooltip_layout as fof_tooltip_layout,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -991,6 +991,125 @@ pub fn transition_cancel(id: u32) -> Result<(), JsValue> {
     });
     match result {
         Some(Ok(())) => Ok(()),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Hit test axis chrome (labels, tick marks, baselines) at view pixel `(x, y)` with the given
+/// tolerance. Returns `{ channel, part, label, value, position }` or `null`.
+#[wasm_bindgen]
+pub fn axis_hit(id: u32, x: f64, y: f64, tolerance: f64) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        Ok(
+            match context
+                .scene
+                .hit_test_axis(x, y, &context.doc.style, tolerance)
+            {
+                Some(hit) => serde_json::json!({
+                    "channel": hit.channel,
+                    "part": match hit.part {
+                        AxisPart::Line => "line",
+                        AxisPart::Tick => "tick",
+                        AxisPart::Label => "label",
+                    },
+                    "label": hit.label,
+                    "value": hit.value,
+                    "position": hit.position,
+                }),
+                None => serde_json::Value::Null,
+            },
+        )
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Lay out the series legend entries from `(x, y)` top-left, horizontally when `horizontal` is
+/// true. Returns an array of `{ series, color, hidden, x, y, width, height, swatch_x, swatch_y,
+/// swatch_size }`.
+#[wasm_bindgen]
+pub fn legend_layout(id: u32, x: f64, y: f64, horizontal: bool) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        let orientation = if horizontal {
+            LegendOrientation::Horizontal
+        } else {
+            LegendOrientation::Vertical
+        };
+        let items = context
+            .scene
+            .legend_layout(&context.doc.style, (x, y), orientation)
+            .into_iter()
+            .map(|item| {
+                serde_json::json!({
+                    "series": item.series,
+                    "color": item.color.map(|color| serde_json::json!({
+                        "r": color.r,
+                        "g": color.g,
+                        "b": color.b,
+                        "a": color.a,
+                    })),
+                    "hidden": item.hidden,
+                    "x": item.x,
+                    "y": item.y,
+                    "width": item.width,
+                    "height": item.height,
+                    "swatch_x": item.swatch_x,
+                    "swatch_y": item.swatch_y,
+                    "swatch_size": item.swatch_size,
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(serde_json::Value::Array(items))
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Hit test the legend laid out at `(origin_x, origin_y)` with the same orientation as
+/// `legend_layout`. Returns `{ index, series, hidden }` or `null`.
+#[wasm_bindgen]
+pub fn legend_hit(
+    id: u32,
+    x: f64,
+    y: f64,
+    origin_x: f64,
+    origin_y: f64,
+    horizontal: bool,
+    tolerance: f64,
+) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        let orientation = if horizontal {
+            LegendOrientation::Horizontal
+        } else {
+            LegendOrientation::Vertical
+        };
+        Ok(
+            match context.scene.hit_test_legend(
+                x,
+                y,
+                &context.doc.style,
+                (origin_x, origin_y),
+                orientation,
+                tolerance,
+            ) {
+                Some(hit) => serde_json::json!({
+                    "index": hit.index,
+                    "series": hit.series,
+                    "hidden": hit.hidden,
+                }),
+                None => serde_json::Value::Null,
+            },
+        )
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
         Some(Err(message)) => Err(err(message)),
         None => Err(err(format!("fof: unknown context {id}"))),
     }

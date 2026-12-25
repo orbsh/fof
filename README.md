@@ -83,5 +83,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M30 landed: JS timer wrapper timeout/force-finish (`playTransition` `options.timeout_ms` and controller `finish()`; scheduler timeout pair or global fallback; all payload forms; parity 102 checks) (ADR 0036).
 - M31 landed: in-progress brush drag preview (`PointerEvent::BrushPreview`/`Event::BrushPreview` live state and `brush_preview` wasm event; 4 px wasm drag threshold, release commits `brush`) (ADR 0037).
 - M32 landed: tooltip declaration and layout (`interaction.tooltip { fields, title? }` validation; deterministic `tooltip_layout` metrics/placement/clamping; wasm `tooltip(ctx, row_id, x, y)` export; parity 106 checks) (ADR 0038).
+- M33 landed: axis and legend hit testing (`Scene::hit_test_axis[_all]` labels/ticks/baselines; `Scene::legend_layout` + `Scene::hit_test_legend`; wasm `axis_hit`/`legend_layout`/`legend_hit`; parity 111 checks) (ADR 0039).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

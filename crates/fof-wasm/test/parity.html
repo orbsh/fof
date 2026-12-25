@@ -103,6 +103,24 @@ async function run() {
   const westPixel = readPixel(el, 215, 60);
   check("line east midpoint", eastPixel[2] > 150 && eastPixel[0] < 120, eastPixel);
   check("line west midpoint", westPixel[0] > 150 && westPixel[2] < 120, westPixel);
+  const legend = wasm.legend_layout(id, 10, 10, true);
+  check(
+    "legend layout",
+    legend && legend.length === 2 && legend[0].series === "east" && legend[1].series === "west"
+      && Math.abs(legend[0].width - 46.8) < 0.01 && Math.abs(legend[1].x - 68.8) < 0.01
+      && legend[0].color && legend[0].color.r === 30 && legend[0].hidden === false,
+    legend,
+  );
+  const legendHit = wasm.legend_hit(id, 12, 12, 10, 10, true, 0);
+  check("legend hit first", legendHit && legendHit.index === 0 && legendHit.series === "east" && legendHit.hidden === false, legendHit);
+  check("legend gap null", wasm.legend_hit(id, 62.8, 12, 10, 10, true, 0) === null);
+  const axisHit = wasm.axis_hit(id, 132.5, 275, 0.5);
+  check(
+    "axis label hit",
+    axisHit && axisHit.channel === "x" && axisHit.part === "label" && axisHit.label === "Jan" && axisHit.position === 132.5,
+    axisHit,
+  );
+  check("axis miss null", wasm.axis_hit(id, 399, 1, 0.5) === null);
 
   // Full update to aggregate (sort leaves Feb first, Jan second; 18 and 20).
   const aggregate = await (await fetch("/examples/aggregate.json")).json();
