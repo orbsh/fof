@@ -25,11 +25,14 @@ fluxen vocabulary into the core.
 - **Event path.** FoF `host.send(event, payload)` reaches the fluxen Addon `sink` (for example
   `sink: {dest: fof/select}`) for hover/leave/select/brush events; the module never names a fluxen
   slot or destination.
-- **Shipped example.** `examples/yaml/34.fof.addon.yaml` mounts from the `fof_chart` data slot,
+- **Shipped examples.** `examples/yaml/34.fof.addon.yaml` mounts from the `fof_chart` data slot,
   appends a two-row `row_delta` through the `fof_updates` list slot, declares hover/multi-select/
   y-brush interaction and a presentation mark/stack menu, and routes events to `fof/select`.
-- **Deployment pin.** Fluxen's `Dockerfile` pins `FOF_COMMIT` to `516a1e80aa2e8515918b2748231ca1f5c8436532`
-  (FoF M90) with tarball sha256 `8a486641984b22dcbdf208cfc260e805fb48d4f599a6ccedf024c146bb94759c`;
+  `examples/walkthrough_fof.py` is the streaming walkthrough: a 15-day line grown by
+  `row_delta.append` updates, a `top_n` bar chart and an `aggregate` + `percent` theta donut,
+  all three mounted through the same Addon module and reporting to `fof/select`.
+- **Deployment pin.** Fluxen's `Dockerfile` pins `FOF_COMMIT` to `6603244b50b558f6494f0981ed6a5ca1a5ae0a4c`
+  (FoF M98) with tarball sha256 `16ceafae2e1d13b6ef5305a610e7d649235b334f7d27e65ebdaced5f5ad19919`;
   the deployed `crates/ui_leptos/assets/fof/` copy carries the current wasm/glue/adaptor.
 - **Boundaries.** The existing fluxen `assets/modules/g2chart` stays untouched and usable; FoF
   still knows no fluxen token, slot or uplink vocabulary. A renderer remains a URL on an Addon
@@ -45,7 +48,10 @@ fluxen vocabulary into the core.
   sending the `fof_updates` row delta changed the canvas pixel hash
   `1128827253 -> 3649759967` while the canvas stayed mounted, proving `apply` received only the
   delta and repainted.
-- FoF core unchanged by M91: workspace tests and parity remain at 331 / 242 from M90.
+- Headless Chromium e2e of `examples/walkthrough_fof.py` against `stage serve --port 3102` with
+  the M98 wasm: all three `[data-fof-canvas]` elements mounted at 574×360
+  (`data-module-mounted="true"`, no `data-fof-error`, `window.__errs` empty).
+- FoF core at M98: workspace tests 352/352 and parity 256/256.
 
 ## Consequences
 
