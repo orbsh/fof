@@ -2109,6 +2109,30 @@ async function run() {
     badCumsumGroup,
   );
 
+  const markdownId = wasm.mount(el6, { spec: csvSpec }, hooks6, { style, margin });
+  const markdownText = wasm.markdown(markdownId);
+  check(
+    "markdown export header and rows",
+    markdownText
+      === "| id | region | month | sales |\n| --- | --- | --- | --- |\n| a | east | Jan | 10 |\n| b | west | Feb | 20 |\n",
+    markdownText,
+  );
+  wasm.unmount(markdownId);
+  const markdownEscapedId = wasm.mount(
+    el6,
+    { spec: csvEscapedSpec },
+    hooks6,
+    { style, margin },
+  );
+  const markdownEscaped = wasm.markdown(markdownEscapedId);
+  check(
+    "markdown export escaping",
+    markdownEscaped
+      === "| id | region | month | sales |\n| --- | --- | --- | --- |\n| a | say \"hi\" | Jan, East | 10 |\n",
+    markdownEscaped,
+  );
+  wasm.unmount(markdownEscapedId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

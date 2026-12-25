@@ -88,11 +88,52 @@ fn write_csv_row(out: &mut String, cells: &[String]) {
     out.push('\n');
 }
 
+impl AccessibleTable {
+    /// Render the table as a Markdown table with a header row, pipe escaping and `\n` line
+    /// endings (M85, ADR 0091).
+    pub fn to_markdown(&self) -> String {
+        let mut out = String::new();
+        write_markdown_row(&mut out, &self.columns);
+        out.push('|');
+        for _ in &self.columns {
+            out.push_str(" --- |");
+        }
+        out.push('\n');
+        for row in &self.rows {
+            write_markdown_row(&mut out, row);
+        }
+        out
+    }
+}
+
+fn markdown_cell(cell: &str) -> String {
+    cell.replace('\\', "\\\\")
+        .replace('|', "\\|")
+        .replace("\r\n", "<br>")
+        .replace(['\r', '\n'], "<br>")
+}
+
+fn write_markdown_row(out: &mut String, cells: &[String]) {
+    out.push('|');
+    for cell in cells {
+        out.push(' ');
+        out.push_str(&markdown_cell(cell));
+        out.push_str(" |");
+    }
+    out.push('\n');
+}
+
 impl Scene {
     /// Render the accessible table readout of the current scene as CSV (see
     /// [`AccessibleTable::to_csv`]).
     pub fn to_csv(&self) -> String {
         self.accessible_table().to_csv()
+    }
+
+    /// Render the accessible table readout of the current scene as Markdown (see
+    /// [`AccessibleTable::to_markdown`]).
+    pub fn to_markdown(&self) -> String {
+        self.accessible_table().to_markdown()
     }
 
     /// Derive the accessible table readout for the current scene.
