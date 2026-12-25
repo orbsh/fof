@@ -116,5 +116,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M63 已落地：`window` 对齐方式（`Transform::Window` 可选 `align`：trailing 默认 / leading / centered；parity 186 项）（ADR 0069）。
 - M64 已落地：`mode` 聚合与窗口算子（`AggregateKind::Mode`，取出现次数最多的原始值，并列取最先出现；parity 188 项）（ADR 0070）。
 - M65 已落地：`select` 数据变换（`Transform::Select { fields }`，保留指定字段并投影 schema 与校验错误码；parity 190 项）（ADR 0071）。
+- M66 已落地：wasm 有效状态导出（`state_json(ctx)` 返回当前 `ReaderState` JSON，默认字段省略；parity 193 项）（ADR 0072）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

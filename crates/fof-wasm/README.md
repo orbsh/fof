@@ -44,8 +44,9 @@ png_legend_scaled(ctx, fontData, origin_x, origin_y, horizontal, scale) -> Uint8
 validate(spec) -> { ok, diagnostics }
 spec_schema() -> string
 state_schema() -> string
+state_json(ctx) -> ReaderState JSON
 scene_json(ctx) -> { width, height, scales, shapes, axes, polar_axes, marks, elements, controls, readout, rows, encoding, series_field, coordinate }
-accessible_table(ctx) -> { columns, rows, row_ids, summary }
+accessible_table(ctx) -> { columns, rows, row_ids, selected_row_ids, hovered_row_id, focused_row_id, hidden_series, summary }
 ```
 
 JS helper (`js/transition.js`):
@@ -149,6 +150,8 @@ await promise; // true when finished, false when cancelled
   `png_legend_scaled(ctx, fontData, origin_x, origin_y, horizontal, scale)` multiply every
   paint coordinate/length/stroke/text size and output dimensions by `scale`; scale must be
   finite and positive (M53, ADR 0059).
+- State export: `state_json(ctx)` returns the current effective `ReaderState` JSON with default
+  fields omitted (`{}` when default); unknown contexts throw like other queries (M66, ADR 0072).
 - Schema export: `spec_schema()` and `state_schema()` return the core `Spec` and `ReaderState`
   JSON Schema documents as strings, matching `fof::spec_schema()` / `fof::state_schema()` (M44,
   ADR 0050).

@@ -29,7 +29,8 @@ transform, `0055` accessible table interaction state, `0056` static legend paint
 limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median aggregate,
 `0061` lag transform, `0062` first/last aggregate ops, `0063` variance/std_dev ops, `0064`
 count_distinct op, `0065` wasm mark hit testing, `0066` continuous-scale pixel mapping, `0067` discrete-scale category mapping, `0068` rename
-transform, `0069` window alignment, `0070` mode aggregate op, `0071` select transform.
+transform, `0069` window alignment, `0070` mode aggregate op, `0071` select transform, `0072` wasm state
+export.
 
 ## 0. The name
 
@@ -440,6 +441,8 @@ The core works on typed Rust values; serialization lives outside the core.
   resolution and parity checks — ADR 0070.
 - **M65** — select data transform: keep only listed fields, schema projection and validation
   codes — ADR 0071.
+- **M66** — wasm effective state export: `state_json(ctx)` returns the current `ReaderState`
+  JSON for persistence/inspection with parity checks — ADR 0072.
 
 ## 9. Open questions
 

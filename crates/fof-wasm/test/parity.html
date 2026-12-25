@@ -42,6 +42,9 @@ function decodeBase64(text) {
 }
 const margin = { top: 20, right: 20, bottom: 40, left: 50 };
 const results = { checks: [], errors: [] };
+function initialSelectionMatches(state) {
+  return state.selection && state.selection.length === 1 && state.selection[0] === "b";
+}
 function check(name, ok, detail) {
   results.checks.push({ name, ok: Boolean(ok), detail: detail ?? null });
   if (!ok) results.errors.push(name + ": " + JSON.stringify(detail ?? null));
@@ -1282,6 +1285,56 @@ async function run() {
     selectTable,
   );
   wasm.unmount(selectId);
+
+  const stateSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a", fields: { month: "Jan", sales: 10 } },
+      { id: "b", fields: { month: "Feb", sales: 20 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "month", scale: "band" },
+      y: { field: "sales", scale: "linear" },
+    },
+    interaction: { select: "single" },
+  };
+  const stateId = wasm.mount(
+    el6,
+    { spec: stateSpec, state: { selection: ["b"] } },
+    hooks6,
+    { style, margin },
+  );
+  const initialState = wasm.state_json(stateId);
+  check(
+    "state_json initial selection",
+    initialSelectionMatches(initialState),
+    initialState,
+  );
+  wasm.key(stateId, "Home", false);
+  const focusState = wasm.state_json(stateId);
+  check(
+    "state_json focus after key",
+    focusState.focus === "a" && focusState.selection.join(",") === "b",
+    focusState,
+  );
+  wasm.apply(stateId, { state: { selection: ["a"], hover: "b" } });
+  const appliedState = wasm.state_json(stateId);
+  let stateUnknown = false;
+  try {
+    wasm.state_json(9999);
+  } catch (error) {
+    stateUnknown = String(error).includes("unknown context 9999");
+  }
+  check(
+    "state_json apply and unknown context",
+    appliedState.selection.join(",") === "a"
+      && appliedState.hover === "b"
+      && appliedState.focus === undefined
+      && stateUnknown,
+    { appliedState, stateUnknown },
+  );
+  wasm.unmount(stateId);
 
   const legendSpec = {
     coordinate: "cartesian",

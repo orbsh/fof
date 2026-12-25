@@ -1323,6 +1323,20 @@ pub fn scene_json(id: u32) -> Result<JsValue, JsValue> {
     }
 }
 
+/// Current effective reader state (`ReaderState` JSON; default fields omitted). Reflects
+/// selection, hover, focus, brush, hidden series, presentation choices and overrides.
+#[wasm_bindgen]
+pub fn state_json(id: u32) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        serde_json::to_value(&context.doc.state).map_err(|error| error.to_string())
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Pixel position on a continuous position channel (`x`/`y`) for a data value. Returns `null`
 /// for non-continuous scales, non-positive log values or an unknown context.
 #[wasm_bindgen]
