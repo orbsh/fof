@@ -91,8 +91,10 @@ mod scene;
 mod spec;
 mod state;
 mod svg;
+mod table;
 mod tooltip;
 mod validate;
+mod workspace;
 
 pub use access::AccessibleTable;
 pub use anim::{Easing, MorphTransition, Transition, TransitionBaselines, TransitionTiming};
@@ -130,8 +132,14 @@ pub use spec::{
 };
 pub use state::{Brush, ReaderState, SeriesOverride};
 pub use svg::{to_svg, to_svg_with_legend, to_svg_with_legend_wrapped};
+pub use table::{
+    TableModel, TableRow, TableViewState, build_table_model, first_appearance_columns,
+};
 pub use tooltip::{TooltipEntry, TooltipLayout, TooltipSide, tooltip_layout};
 pub use validate::{Code, Diagnostic, Path, PathSegment, ValidationErrors, validate};
+pub use workspace::{
+    WorkspaceAction, WorkspaceEffect, WorkspaceError, WorkspaceState, WorkspaceUpdate,
+};
 
 #[cfg(feature = "png")]
 pub use png::{

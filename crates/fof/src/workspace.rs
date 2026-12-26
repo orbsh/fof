@@ -1,0 +1,252 @@
+//! v2 workspace/view-model foundation (PLAN-v2.md §4): shared data, selection, filter and
+//! table/chart linkage with a deterministic `Action -> State + Effects` reducer.
+
+use std::fmt;
+
+use crate::spec::{Data, Predicate, SortKey, Spec, Transform, Value};
+use crate::state::ReaderState;
+use crate::table::{TableModel, TableViewState, build_table_model};
+
+/// Shared state for a chart and a table over the same dataset.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkspaceState {
+    /// Source rows and their edits; both views derive from this.
+    pub data: Data,
+    /// Filter shared by chart and table.
+    pub shared_filter: Option<Predicate>,
+    /// Shared selected row ids.
+    pub selection: Vec<String>,
+    /// Shared hovered row id.
+    pub hover: Option<String>,
+    /// Shared focused row id.
+    pub focus: Option<String>,
+    /// Table-local projection, sort, paging and local filter.
+    pub table: TableViewState,
+}
+
+impl WorkspaceState {
+    pub fn new(data: Data) -> Self {
+        Self {
+            data,
+            shared_filter: None,
+            selection: Vec::new(),
+            hover: None,
+            focus: None,
+            table: TableViewState::default(),
+        }
+    }
+
+    /// Current table model (shared filter + table-local state + shared selection flags).
+    pub fn table_model(&self) -> TableModel {
+        build_table_model(
+            &self.data,
+            self.shared_filter.as_ref(),
+            &self.table,
+            &self.selection,
+            self.hover.as_deref(),
+            self.focus.as_deref(),
+        )
+    }
+
+    /// Clone a chart spec and bind it to this workspace's data and shared filter. Table-local
+    /// sorting, paging and local filtering are intentionally not applied to the chart.
+    pub fn chart_spec(&self, base: &Spec) -> Spec {
+        let mut spec = base.clone();
+        spec.data = self.data.clone();
+        if let Some(predicate) = &self.shared_filter {
+            let mut transforms = Vec::with_capacity(spec.transforms.len() + 1);
+            transforms.push(Transform::Filter {
+                predicate: predicate.clone(),
+            });
+            transforms.extend(spec.transforms);
+            spec.transforms = transforms;
+        }
+        spec
+    }
+
+    /// Bind a base reader state to the shared selection/hover/focus.
+    pub fn chart_reader_state(&self, base: &ReaderState) -> ReaderState {
+        ReaderState {
+            selection: self.selection.clone(),
+            hover: self.hover.clone(),
+            focus: self.focus.clone(),
+            ..base.clone()
+        }
+    }
+
+    /// Apply one workspace action, returning the next state and observable effects.
+    pub fn reduce(&self, action: WorkspaceAction) -> Result<WorkspaceUpdate, WorkspaceError> {
+        let mut next = self.clone();
+        let mut effects = Vec::new();
+        match action {
+            WorkspaceAction::SetSelection { ids } => {
+                let mut unique = Vec::new();
+                for id in ids {
+                    if !unique.iter().any(|existing| existing == &id) {
+                        unique.push(id);
+                    }
+                }
+                if unique != next.selection {
+                    next.selection = unique;
+                    effects.push(WorkspaceEffect::SelectionChanged);
+                }
+            }
+            WorkspaceAction::ClearSelection => {
+                if !next.selection.is_empty() || next.hover.is_some() || next.focus.is_some() {
+                    next.selection.clear();
+                    next.hover = None;
+                    next.focus = None;
+                    effects.push(WorkspaceEffect::SelectionChanged);
+                }
+            }
+            WorkspaceAction::SetHover { id } => {
+                if next.hover != id {
+                    next.hover = id;
+                    effects.push(WorkspaceEffect::SelectionChanged);
+                }
+            }
+            WorkspaceAction::SetFocus { id } => {
+                if next.focus != id {
+                    next.focus = id;
+                    effects.push(WorkspaceEffect::SelectionChanged);
+                }
+            }
+            WorkspaceAction::SetSharedFilter { predicate } => {
+                if next.shared_filter != predicate {
+                    next.shared_filter = predicate;
+                    effects.push(WorkspaceEffect::FilterChanged);
+                }
+            }
+            WorkspaceAction::SetTableFilter { predicate } => {
+                if next.table.local_filter != predicate {
+                    next.table.local_filter = predicate;
+                    next.table.page = 0;
+                    effects.push(WorkspaceEffect::TableViewChanged);
+                }
+            }
+            WorkspaceAction::SetTableSort { keys } => {
+                if next.table.sort != keys {
+                    next.table.sort = keys;
+                    next.table.page = 0;
+                    effects.push(WorkspaceEffect::TableViewChanged);
+                }
+            }
+            WorkspaceAction::SetTableProjection { columns } => {
+                if next.table.columns != columns {
+                    next.table.columns = columns;
+                    effects.push(WorkspaceEffect::TableViewChanged);
+                }
+            }
+            WorkspaceAction::SetTablePage { page } => {
+                if next.table.page != page {
+                    next.table.page = page;
+                    effects.push(WorkspaceEffect::TableViewChanged);
+                }
+            }
+            WorkspaceAction::SetTablePageSize { page_size } => {
+                if next.table.page_size != page_size {
+                    next.table.page_size = page_size;
+                    next.table.page = 0;
+                    effects.push(WorkspaceEffect::TableViewChanged);
+                }
+            }
+            WorkspaceAction::EditCell {
+                row_id,
+                field,
+                value,
+            } => {
+                let row = next
+                    .data
+                    .rows
+                    .iter_mut()
+                    .find(|row| row.id == row_id)
+                    .ok_or_else(|| WorkspaceError::RowNotFound(row_id.clone()))?;
+                let Value::Map(pairs) = &mut row.fields else {
+                    return Err(WorkspaceError::RowFieldsNotMap(row_id.clone()));
+                };
+                if let Some((_, slot)) = pairs.iter_mut().find(|(key, _)| key == &field) {
+                    *slot = value;
+                } else {
+                    pairs.push((field.clone(), value));
+                }
+                effects.push(WorkspaceEffect::DataEdited { row_id, field });
+            }
+        }
+        Ok(WorkspaceUpdate {
+            state: next,
+            effects,
+        })
+    }
+}
+
+/// One reducible workspace command.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WorkspaceAction {
+    SetSelection {
+        ids: Vec<String>,
+    },
+    ClearSelection,
+    SetHover {
+        id: Option<String>,
+    },
+    SetFocus {
+        id: Option<String>,
+    },
+    SetSharedFilter {
+        predicate: Option<Predicate>,
+    },
+    SetTableFilter {
+        predicate: Option<Predicate>,
+    },
+    SetTableSort {
+        keys: Vec<SortKey>,
+    },
+    SetTableProjection {
+        columns: Vec<String>,
+    },
+    SetTablePage {
+        page: usize,
+    },
+    SetTablePageSize {
+        page_size: usize,
+    },
+    EditCell {
+        row_id: String,
+        field: String,
+        value: Value,
+    },
+}
+
+/// Observable results of an action; hosts may publish these or re-render on any state change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkspaceEffect {
+    SelectionChanged,
+    FilterChanged,
+    TableViewChanged,
+    DataEdited { row_id: String, field: String },
+}
+
+/// Result of reducing one action.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WorkspaceUpdate {
+    pub state: WorkspaceState,
+    pub effects: Vec<WorkspaceEffect>,
+}
+
+/// Workspace action error.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WorkspaceError {
+    RowNotFound(String),
+    RowFieldsNotMap(String),
+}
+
+impl fmt::Display for WorkspaceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::RowNotFound(id) => write!(f, "row {id:?} was not found"),
+            Self::RowFieldsNotMap(id) => write!(f, "row {id:?} fields are not a map"),
+        }
+    }
+}
+
+impl std::error::Error for WorkspaceError {}

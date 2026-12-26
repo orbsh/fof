@@ -1,0 +1,158 @@
+//! v2 table view model (PLAN-v2.md §4): a table is a projection/page/sort/filter view over the
+//! same dataset as a chart. It never owns data of its own.
+
+use std::cmp::Ordering;
+
+use crate::data::{DataRow, Datum, eval_predicate, rows_from_data};
+use crate::spec::{Data, Predicate, SortKey, SortOrder};
+
+/// Local table view state. Shared filter/selection live on the workspace; sorting, column
+/// projection and paging are table-local by default.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableViewState {
+    /// Column projection; empty means all fields in first-appearance order.
+    pub columns: Vec<String>,
+    /// Table-local sort keys; table sort does not reorder the chart's data path.
+    pub sort: Vec<SortKey>,
+    /// Zero-based page index.
+    pub page: usize,
+    /// Rows per page; `0` means one page containing all filtered rows.
+    pub page_size: usize,
+    /// Table-only filter (the shared filter also applies).
+    pub local_filter: Option<Predicate>,
+}
+
+impl Default for TableViewState {
+    fn default() -> Self {
+        Self {
+            columns: Vec::new(),
+            sort: Vec::new(),
+            page: 0,
+            page_size: 20,
+            local_filter: None,
+        }
+    }
+}
+
+/// One row in the rendered table page.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableRow {
+    pub id: String,
+    /// Cells aligned with `TableModel.columns`.
+    pub cells: Vec<Datum>,
+    pub selected: bool,
+    pub hovered: bool,
+    pub focused: bool,
+}
+
+/// The computed table model for one view state.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableModel {
+    pub columns: Vec<String>,
+    pub rows: Vec<TableRow>,
+    pub total_rows: usize,
+    pub page: usize,
+    pub page_size: usize,
+    pub total_pages: usize,
+}
+
+/// Build the table model from source data, the shared filter and the table's own view state.
+pub fn build_table_model(
+    data: &Data,
+    shared_filter: Option<&Predicate>,
+    view: &TableViewState,
+    selection: &[String],
+    hover: Option<&str>,
+    focus: Option<&str>,
+) -> TableModel {
+    let columns = if view.columns.is_empty() {
+        first_appearance_columns(data)
+    } else {
+        view.columns.clone()
+    };
+    let mut rows: Vec<DataRow> = rows_from_data(data);
+    rows.retain(|row| {
+        shared_filter.is_none_or(|predicate| eval_predicate(predicate, row))
+            && view
+                .local_filter
+                .as_ref()
+                .is_none_or(|predicate| eval_predicate(predicate, row))
+    });
+    apply_sort(&mut rows, &view.sort);
+    let total_rows = rows.len();
+    let total_pages = if view.page_size == 0 {
+        1
+    } else {
+        total_rows.div_ceil(view.page_size).max(1)
+    };
+    let page = view.page.min(total_pages.saturating_sub(1));
+    let (start, end) = if view.page_size == 0 {
+        (0, total_rows)
+    } else {
+        let start = page.saturating_mul(view.page_size);
+        (
+            start.min(total_rows),
+            (start + view.page_size).min(total_rows),
+        )
+    };
+    let page_rows = rows
+        .get(start..end)
+        .unwrap_or(&[])
+        .iter()
+        .map(|row| TableRow {
+            id: row.id.clone(),
+            cells: columns
+                .iter()
+                .map(|column| row.get(column).cloned().unwrap_or(Datum::Null))
+                .collect(),
+            selected: selection.iter().any(|id| id == &row.id),
+            hovered: hover == Some(row.id.as_str()),
+            focused: focus == Some(row.id.as_str()),
+        })
+        .collect();
+    TableModel {
+        columns,
+        rows: page_rows,
+        total_rows,
+        page,
+        page_size: view.page_size,
+        total_pages,
+    }
+}
+
+/// Column order: fields in first-appearance order across raw rows; row ids are not columns.
+pub fn first_appearance_columns(data: &Data) -> Vec<String> {
+    let mut columns = Vec::new();
+    for row in &data.rows {
+        if let crate::spec::Value::Map(pairs) = &row.fields {
+            for (key, _) in pairs {
+                if !columns.iter().any(|existing| existing == key) {
+                    columns.push(key.clone());
+                }
+            }
+        }
+    }
+    columns
+}
+
+/// Stable sort of rows by the table's sort keys. Empty sort keys leave the order unchanged.
+pub fn apply_sort(rows: &mut [DataRow], keys: &[SortKey]) {
+    if keys.is_empty() {
+        return;
+    }
+    rows.sort_by(|left, right| {
+        for key in keys {
+            let left_value = left.get(&key.field).unwrap_or(&Datum::Null);
+            let right_value = right.get(&key.field).unwrap_or(&Datum::Null);
+            let ordering = left_value.cmp_total(right_value);
+            let ordering = match key.order {
+                SortOrder::Asc => ordering,
+                SortOrder::Desc => ordering.reverse(),
+            };
+            if ordering != Ordering::Equal {
+                return ordering;
+            }
+        }
+        Ordering::Equal
+    });
+}

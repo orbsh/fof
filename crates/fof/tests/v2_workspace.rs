@@ -1,0 +1,244 @@
+//! V2-4 workspace/table model tests: linked state, projection/sort/page/filter and edits.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unwrap_in_result,
+    clippy::panic_in_result_fn
+)]
+
+use fof::{
+    Predicate, SortKey, SortOrder, Spec, Value, WorkspaceAction, WorkspaceEffect, WorkspaceState,
+};
+use serde_json::json;
+
+fn data() -> fof::Data {
+    serde_json::from_value(json!({
+        "rows": [
+            {"id": "a", "fields": {"dept": "A", "sales": 10}},
+            {"id": "b", "fields": {"dept": "B", "sales": 30}},
+            {"id": "c", "fields": {"dept": "A", "sales": 20}}
+        ]
+    }))
+    .unwrap()
+}
+
+fn predicate(value: serde_json::Value) -> Predicate {
+    serde_json::from_value(value).unwrap()
+}
+
+#[test]
+fn table_projection_sort_paging_and_selection_are_linked() {
+    let mut state = WorkspaceState::new(data());
+    assert_eq!(state.table_model().columns, vec!["dept", "sales"]);
+    assert_eq!(state.table_model().total_rows, 3);
+
+    let update = state
+        .reduce(WorkspaceAction::SetTablePageSize { page_size: 2 })
+        .unwrap();
+    assert_eq!(update.effects, vec![WorkspaceEffect::TableViewChanged]);
+    state = update.state;
+    let first_page = state.table_model();
+    assert_eq!(first_page.total_pages, 2);
+    assert_eq!(first_page.rows.len(), 2);
+    assert_eq!(first_page.rows[0].id, "a");
+
+    let update = state
+        .reduce(WorkspaceAction::SetSelection {
+            ids: vec!["b".into(), "b".into()],
+        })
+        .unwrap();
+    assert_eq!(update.effects, vec![WorkspaceEffect::SelectionChanged]);
+    state = update.state;
+    assert_eq!(state.selection, vec!["b"]);
+
+    let update = state
+        .reduce(WorkspaceAction::SetTablePage { page: 1 })
+        .unwrap();
+    state = update.state;
+    let second_page = state.table_model();
+    assert_eq!(second_page.rows.len(), 1);
+    assert_eq!(second_page.rows[0].id, "c");
+
+    let update = state
+        .reduce(WorkspaceAction::SetTableProjection {
+            columns: vec!["sales".into()],
+        })
+        .unwrap();
+    state = update.state;
+    assert_eq!(state.table_model().columns, vec!["sales"]);
+
+    let update = state
+        .reduce(WorkspaceAction::SetTableSort {
+            keys: vec![SortKey {
+                field: "sales".into(),
+                order: SortOrder::Desc,
+            }],
+        })
+        .unwrap();
+    state = update.state;
+    assert_eq!(state.table.page, 0);
+    let sorted = state.table_model();
+    assert_eq!(sorted.total_pages, 2);
+    assert_eq!(sorted.rows[0].id, "b");
+    assert_eq!(sorted.rows[1].id, "c");
+
+    assert_eq!(
+        state
+            .reduce(WorkspaceAction::SetTablePage { page: 1 })
+            .unwrap()
+            .state
+            .table_model()
+            .rows[0]
+            .id,
+        "a"
+    );
+}
+
+#[test]
+fn edit_cell_updates_table_and_chart_data() {
+    let base: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": []},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "dept", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let state = WorkspaceState::new(data());
+    let update = state
+        .reduce(WorkspaceAction::EditCell {
+            row_id: "c".into(),
+            field: "sales".into(),
+            value: Value::Int(99),
+        })
+        .unwrap();
+    assert_eq!(
+        update.effects,
+        vec![WorkspaceEffect::DataEdited {
+            row_id: "c".into(),
+            field: "sales".into()
+        }]
+    );
+    let state = update.state;
+    let table = state.table_model();
+    let c = table.rows.iter().find(|row| row.id == "c").unwrap();
+    assert_eq!(c.cells[1], fof::Datum::Number(99.0));
+    let chart_spec = state.chart_spec(&base);
+    assert_eq!(chart_spec.data.rows.len(), 3);
+    assert_eq!(chart_spec.data.rows[2].id, "c");
+
+    let error = state
+        .reduce(WorkspaceAction::EditCell {
+            row_id: "missing".into(),
+            field: "sales".into(),
+            value: Value::Int(1),
+        })
+        .unwrap_err();
+    assert!(matches!(error, fof::WorkspaceError::RowNotFound(_)));
+}
+
+#[test]
+fn shared_filter_links_chart_and_table_while_local_filter_lives_on_table() {
+    let base: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": []},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "dept", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let mut state = WorkspaceState::new(data());
+    let shared = predicate(json!({"op": "compare", "field": "sales", "cmp": "ge", "value": 20}));
+    state = state
+        .reduce(WorkspaceAction::SetSharedFilter {
+            predicate: Some(shared.clone()),
+        })
+        .unwrap()
+        .state;
+    assert_eq!(state.table_model().total_rows, 2);
+    let chart = state.chart_spec(&base);
+    assert_eq!(chart.transforms.len(), 1);
+    assert!(matches!(chart.transforms[0], fof::Transform::Filter { .. }));
+
+    let local = predicate(json!({"op": "compare", "field": "dept", "cmp": "eq", "value": "A"}));
+    state = state
+        .reduce(WorkspaceAction::SetTableFilter {
+            predicate: Some(local),
+        })
+        .unwrap()
+        .state;
+    let table = state.table_model();
+    assert_eq!(table.total_rows, 1);
+    assert_eq!(table.rows[0].id, "c");
+    assert_eq!(state.chart_spec(&base).transforms.len(), 1);
+
+    let local_state = WorkspaceState {
+        table: fof::TableViewState {
+            local_filter: None,
+            ..state.table.clone()
+        },
+        ..state.clone()
+    };
+    assert_eq!(local_state.table_model().total_rows, 2);
+}
+
+#[test]
+fn table_sort_does_not_reorder_chart_rows() {
+    let base: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": []},
+        "mark": "line",
+        "encoding": {
+            "x": {"field": "dept", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let state = WorkspaceState::new(data())
+        .reduce(WorkspaceAction::SetTableSort {
+            keys: vec![SortKey {
+                field: "sales".into(),
+                order: SortOrder::Desc,
+            }],
+        })
+        .unwrap()
+        .state;
+    assert_eq!(state.table_model().rows[0].id, "b");
+    let chart = state.chart_spec(&base);
+    let ids: Vec<&str> = chart.data.rows.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(ids, vec!["a", "b", "c"]);
+}
+
+#[test]
+fn clear_selection_and_hover_share_one_state() {
+    let state = WorkspaceState::new(data());
+    let state = state
+        .reduce(WorkspaceAction::SetSelection {
+            ids: vec!["a".into(), "b".into()],
+        })
+        .unwrap()
+        .state;
+    let state = state
+        .reduce(WorkspaceAction::SetHover {
+            id: Some("c".into()),
+        })
+        .unwrap()
+        .state;
+    let reader = state.chart_reader_state(&fof::ReaderState::default());
+    assert_eq!(reader.selection, vec!["a", "b"]);
+    assert_eq!(reader.hover.as_deref(), Some("c"));
+    let state = state.reduce(WorkspaceAction::ClearSelection).unwrap().state;
+    assert!(state.selection.is_empty());
+    assert_eq!(state.hover, None);
+    assert_eq!(
+        state
+            .chart_reader_state(&fof::ReaderState::default())
+            .selection,
+        Vec::<String>::new()
+    );
+}

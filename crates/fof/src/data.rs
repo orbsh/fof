@@ -134,8 +134,11 @@ fn render_error(path: Path, message: impl Into<String>) -> SceneError {
 }
 
 fn rows_from_spec(spec: &Spec) -> Vec<DataRow> {
-    spec.data
-        .rows
+    rows_from_data(&spec.data)
+}
+
+pub(crate) fn rows_from_data(data: &Data) -> Vec<DataRow> {
+    data.rows
         .iter()
         .map(|row| {
             let mut fields = BTreeMap::new();
@@ -152,7 +155,7 @@ fn rows_from_spec(spec: &Spec) -> Vec<DataRow> {
         .collect()
 }
 
-fn eval_predicate(predicate: &Predicate, row: &DataRow) -> bool {
+pub(crate) fn eval_predicate(predicate: &Predicate, row: &DataRow) -> bool {
     match predicate {
         Predicate::Compare { field, cmp, value } => {
             let Some(left) = row.get(field) else {
