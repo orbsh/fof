@@ -185,7 +185,8 @@ Milestones:
    backend seam (`DatasetDelta` alias), and wasm exports `table_model` and `workspace_reduce`.
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, tooltip `guide_x`/`guide_y` pixel guides, wasm table/
-   workspace exports, optional `fof-leptos` `WorkspaceSignal` adapter, fluxen Addon guide lines,
+   workspace exports (`workspace_reduce`, `workspace_table_model`, `workspace_chart_view`),
+   optional `fof-leptos` `WorkspaceSignal` adapter, fluxen Addon guide lines,
    fluxen Addon table display mode (`options.table`, `table_model`, paging/selection/events),
    polar data↔pixel mapping (`polar_pixel_at`/`polar_pixel_at_label`, wasm exports), overlay slot
    payload builders and `OverlayPlacement` size constraints, host overlay events fed back into

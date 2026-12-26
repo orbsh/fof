@@ -1986,6 +1986,30 @@ pub fn workspace_reduce(state: JsValue, action: JsValue) -> Result<JsValue, JsVa
     }
 }
 
+/// Build the table model for a full `WorkspaceState` JSON/JS value (shared filter, table-local
+/// view state and selection/hover/focus already live on the state).
+#[wasm_bindgen]
+pub fn workspace_table_model(state: JsValue) -> Result<JsValue, JsValue> {
+    let state: WorkspaceState = from_js(&state, "state").map_err(err)?;
+    Ok(json_to_js(&serde_json::json!(state.table_model())))
+}
+
+/// Build a bound chart view `{ spec, reader }` from `(state, base_spec, base_reader)` JSON/JS
+/// values, applying the workspace data, shared filter, selection/hover/focus and presentation.
+#[wasm_bindgen]
+pub fn workspace_chart_view(
+    state: JsValue,
+    spec: JsValue,
+    reader: JsValue,
+) -> Result<JsValue, JsValue> {
+    let state: WorkspaceState = from_js(&state, "state").map_err(err)?;
+    let spec: Spec = from_js(&spec, "spec").map_err(err)?;
+    let reader: ReaderState = from_js(&reader, "reader").map_err(err)?;
+    Ok(json_to_js(&serde_json::json!(
+        state.chart_view(&spec, &reader)
+    )))
+}
+
 /// Return anchored overlay slots for all scene marks of context `id`.
 #[wasm_bindgen]
 pub fn overlay_slots(id: u32) -> Result<JsValue, JsValue> {
