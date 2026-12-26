@@ -167,8 +167,9 @@ Milestones:
    generic axis transforms and two-axis spec into the scene and simplify validation.
 3. **V2-3 Category layout and coordinate** — in progress: weighted category bands,
    `axis_layout.unit_extent` (pie B / donut rings on polar bars) and `axis_layout.band_occupancy`
-   (explicit category band gaps/spacing) landed; next dodge subdivision wiring in layout,
-   axis swap/flip, stacked-bar pie and polar hit testing.
+   (explicit category band gaps/spacing), and stacked polar-bar unit extent (per-category radial
+   stack normalisation) landed; next dodge subdivision wiring in layout, axis swap/flip and polar
+   hit testing.
 4. **V2-4 Workspace and table** — landed: `TableModel`/`TableViewState`, `WorkspaceState` +
    actions/effects, selection modes, linked shared filter/selection/edits, table-local
    projection/sort/page/local filter, `chart_spec`/`chart_reader_state` binding, backend-facing

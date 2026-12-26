@@ -3186,6 +3186,31 @@ fn render_polar_bar(
         overrides,
         focus: ctx.focus,
     };
+    let unit_extent = spec
+        .axis_layout
+        .as_ref()
+        .is_some_and(|layout| layout.unit_extent);
+    let unit_stack_max: Option<BTreeMap<String, f64>> = if unit_extent && stack.is_some() {
+        let mut maxes = BTreeMap::new();
+        if let Some(segments) = stack {
+            for row in rows {
+                let x_datum = field_required(
+                    row,
+                    &spec.encoding.x.field,
+                    &encoding_path("x").field("field"),
+                )?;
+                if let Some((_, top)) = segments.get(&row.id) {
+                    let entry = maxes.entry(x_datum.label()).or_insert(0.0_f64);
+                    if *top > *entry {
+                        *entry = *top;
+                    }
+                }
+            }
+        }
+        Some(maxes)
+    } else {
+        None
+    };
     for row in rows {
         let series = series_label(spec.series.as_ref(), row)?;
         let x_datum = field_required(
@@ -3221,12 +3246,20 @@ fn render_polar_bar(
             }
         };
         let hole = style.donut_hole.clamp(0.0, 1.0);
-        let unit_extent = spec
-            .axis_layout
-            .as_ref()
-            .is_some_and(|layout| layout.unit_extent);
         let (r0, r1) = if unit_extent {
-            (hole * radius, radius)
+            if let (Some(maxes), Some((base, top))) = (
+                &unit_stack_max,
+                stack.and_then(|segments| segments.get(&row.id)),
+            ) {
+                let max = maxes.get(&x_datum.label()).copied().unwrap_or(0.0);
+                let norm = |value: f64| if max > 0.0 { value / max } else { 0.0 };
+                (
+                    (hole + norm(*base) * (1.0 - hole)) * radius,
+                    (hole + norm(*top) * (1.0 - hole)) * radius,
+                )
+            } else {
+                (hole * radius, radius)
+            }
         } else {
             (
                 (hole + map_y(base)? * (1.0 - hole)) * radius,

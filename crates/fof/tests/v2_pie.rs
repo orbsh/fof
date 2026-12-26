@@ -176,3 +176,62 @@ fn band_occupancy_opens_gaps_between_category_bands() {
     };
     approx(*x, 256.25);
 }
+
+#[test]
+fn stacked_polar_bar_with_unit_extent_normalizes_each_category_stack() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "a1", "fields": {"cat": "A", "series": "s1", "share": 10}},
+            {"id": "a2", "fields": {"cat": "A", "series": "s2", "share": 20}},
+            {"id": "b1", "fields": {"cat": "B", "series": "s1", "share": 15}},
+            {"id": "b2", "fields": {"cat": "B", "series": "s2", "share": 5}}
+        ]},
+        "series": {"field": "series"},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "share", "scale": "linear"}
+        },
+        "axis_layout": {"category_weights": "share", "unit_extent": true},
+        "transforms": [{"type": "stack", "axis": "y"}]
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style(0.0)).unwrap();
+    let Geometry::Wedge {
+        r_inner: a1_inner,
+        r_outer: a1_outer,
+        ..
+    } = &scene.marks[0].geometry
+    else {
+        panic!("expected wedge");
+    };
+    let Geometry::Wedge {
+        r_inner: a2_inner,
+        r_outer: a2_outer,
+        ..
+    } = &scene.marks[1].geometry
+    else {
+        panic!("expected wedge");
+    };
+    // Category A total 30: s1 spans 0..1/3, s2 spans 1/3..1 of the radius.
+    approx(*a1_inner, 0.0);
+    approx(*a1_outer, 40.0);
+    approx(*a2_inner, 40.0);
+    approx(*a2_outer, 120.0);
+    let Geometry::Wedge {
+        r_outer: b1_outer, ..
+    } = &scene.marks[2].geometry
+    else {
+        panic!("expected wedge");
+    };
+    let Geometry::Wedge {
+        r_outer: b2_outer, ..
+    } = &scene.marks[3].geometry
+    else {
+        panic!("expected wedge");
+    };
+    // Category B total 20: s1 spans 0..3/4, s2 spans 3/4..1.
+    approx(*b1_outer, 90.0);
+    approx(*b2_outer, 120.0);
+}
