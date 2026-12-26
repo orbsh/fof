@@ -1176,6 +1176,16 @@ impl BuiltScale {
         }
     }
 
+    fn continuous_map(&self, value: f64) -> Option<f64> {
+        match self {
+            BuiltScale::Linear(scale) => Some(scale.map(value)),
+            BuiltScale::Log(scale) => Some(scale.map(value)),
+            BuiltScale::Sqrt(scale) => Some(scale.map(value)),
+            BuiltScale::Time(scale) => Some(scale.map(value)),
+            BuiltScale::Band(_) | BuiltScale::Point(_) => None,
+        }
+    }
+
     fn tick_infos(&self) -> Vec<TickInfo> {
         match self {
             BuiltScale::Linear(scale) => scale
@@ -1422,6 +1432,10 @@ fn build_scale(
             if !seen {
                 min = 0.0;
                 max = 0.0;
+            }
+            if include_zero {
+                min = min.min(0.0);
+                max = max.max(0.0);
             }
             Ok(BuiltScale::Sqrt(SqrtScale::new(min, max, range.0, range.1)))
         }
@@ -3039,12 +3053,14 @@ fn render_polar_bar(
     let hover = ctx.hover;
     let focus = ctx.focus;
     let (cx, cy, radius) = polar_frame(ctx.plot);
-    let y_linear = y_scale.linear().ok_or_else(|| {
-        render_error(
-            encoding_path("y").field("scale"),
-            "polar requires a linear y scale",
-        )
-    })?;
+    let map_y = |value: f64| -> Result<f64, SceneError> {
+        y_scale.continuous_map(value).ok_or_else(|| {
+            render_error(
+                encoding_path("y").field("scale"),
+                "polar requires a continuous y scale",
+            )
+        })
+    };
     let color_scale = ctx.color_scale;
     let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
     let fill_ctx = FillCtx {
@@ -3089,8 +3105,8 @@ fn render_polar_bar(
             }
         };
         let hole = style.donut_hole.clamp(0.0, 1.0);
-        let r0 = (hole + y_linear.map(base) * (1.0 - hole)) * radius;
-        let r1 = (hole + y_linear.map(top) * (1.0 - hole)) * radius;
+        let r0 = (hole + map_y(base)? * (1.0 - hole)) * radius;
+        let r1 = (hole + map_y(top)? * (1.0 - hole)) * radius;
         let (r_inner, r_outer) = if r0 <= r1 { (r0, r1) } else { (r1, r0) };
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
@@ -3254,12 +3270,14 @@ fn render_polar_path(
     let hover = ctx.hover;
     let focus = ctx.focus;
     let (cx, cy, radius) = polar_frame(ctx.plot);
-    let y_linear = y_scale.linear().ok_or_else(|| {
-        render_error(
-            encoding_path("y").field("scale"),
-            "polar requires a linear y scale",
-        )
-    })?;
+    let map_y = |value: f64| -> Result<f64, SceneError> {
+        y_scale.continuous_map(value).ok_or_else(|| {
+            render_error(
+                encoding_path("y").field("scale"),
+                "polar requires a continuous y scale",
+            )
+        })
+    };
     let series_field = spec.series.as_ref().map(|series| series.field.clone());
     let color_scale = ctx.color_scale;
     let mut groups: Vec<(Option<Datum>, Vec<&DataRow>)> = Vec::new();
@@ -3330,7 +3348,7 @@ fn render_polar_path(
                 )
             })?;
             let angle = polar_angle(x_fraction);
-            let r = y_linear.map(y_value) * radius;
+            let r = map_y(y_value)? * radius;
             points.push((cx + angle.cos() * r, cy + angle.sin() * r));
             row_ids.push(row.id.clone());
         }
@@ -3358,12 +3376,12 @@ fn render_polar_path(
                         &encoding_path("x").field("field"),
                     )?);
                     top_points.push((
-                        cx + angle.cos() * y_linear.map(top) * radius,
-                        cy + angle.sin() * y_linear.map(top) * radius,
+                        cx + angle.cos() * map_y(top)? * radius,
+                        cy + angle.sin() * map_y(top)? * radius,
                     ));
                     base_points.push((
-                        cx + angle.cos() * y_linear.map(base) * radius,
-                        cy + angle.sin() * y_linear.map(base) * radius,
+                        cx + angle.cos() * map_y(base)? * radius,
+                        cy + angle.sin() * map_y(base)? * radius,
                     ));
                     let _ = x;
                 }
@@ -3570,8 +3588,8 @@ fn check_mark_compat(mark: Mark, spec: &Spec, path: Path) -> Result<(), SceneErr
     match mark {
         Mark::Bar => {
             let vertical = spec.encoding.x.scale == ScaleType::Band
-                && spec.encoding.y.scale == ScaleType::Linear;
-            let horizontal = spec.encoding.x.scale == ScaleType::Linear
+                && matches!(spec.encoding.y.scale, ScaleType::Linear | ScaleType::Sqrt);
+            let horizontal = matches!(spec.encoding.x.scale, ScaleType::Linear | ScaleType::Sqrt)
                 && spec.encoding.y.scale == ScaleType::Band;
             if !vertical && !horizontal {
                 return Err(render_error(
@@ -3962,9 +3980,14 @@ fn build_scene_with_impl(
     match effective.mark {
         Mark::Bar => {
             let vertical = effective.encoding.x.scale == ScaleType::Band
-                && effective.encoding.y.scale == ScaleType::Linear;
-            let horizontal = effective.encoding.x.scale == ScaleType::Linear
-                && effective.encoding.y.scale == ScaleType::Band;
+                && matches!(
+                    effective.encoding.y.scale,
+                    ScaleType::Linear | ScaleType::Sqrt
+                );
+            let horizontal = matches!(
+                effective.encoding.x.scale,
+                ScaleType::Linear | ScaleType::Sqrt
+            ) && effective.encoding.y.scale == ScaleType::Band;
             if !vertical && !horizontal {
                 return Err(render_error(
                     Path::new().field("mark"),
@@ -4028,10 +4051,13 @@ fn build_scene_with_impl(
     if !cartesian {
         match effective.coordinate {
             Coordinate::Polar => {
-                if effective.encoding.y.scale != ScaleType::Linear {
+                if !matches!(
+                    effective.encoding.y.scale,
+                    ScaleType::Linear | ScaleType::Sqrt
+                ) {
                     return Err(render_error(
                         encoding_path("y").field("scale"),
-                        "polar requires a linear y scale",
+                        "polar requires a linear or sqrt y scale",
                     ));
                 }
                 if effective.mark == Mark::Bar && effective.encoding.x.scale != ScaleType::Band {
@@ -4052,10 +4078,16 @@ fn build_scene_with_impl(
         || has_line_fill
         || (has_bar
             && effective.encoding.x.scale == ScaleType::Band
-            && effective.encoding.y.scale == ScaleType::Linear);
+            && matches!(
+                effective.encoding.y.scale,
+                ScaleType::Linear | ScaleType::Sqrt
+            ));
     let include_zero_x = cartesian
         && has_bar
-        && effective.encoding.x.scale == ScaleType::Linear
+        && matches!(
+            effective.encoding.x.scale,
+            ScaleType::Linear | ScaleType::Sqrt
+        )
         && effective.encoding.y.scale == ScaleType::Band;
     let (x_range, y_range) = if cartesian {
         ((plot.left, plot.right), (plot.bottom, plot.top))

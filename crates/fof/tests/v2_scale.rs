@@ -84,6 +84,36 @@ fn sqrt_scale_maps_and_inverts_non_negative_values() {
 }
 
 #[test]
+fn sqrt_scale_works_on_polar_bars_for_area_proportional_radius() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "a", "fields": {"cat": "A", "value": 4}},
+            {"id": "b", "fields": {"cat": "B", "value": 16}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "sqrt"}
+        }
+    }))
+    .unwrap();
+    assert_eq!(validate(&spec), Ok(()));
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let fof::Geometry::Wedge { r_outer: first, .. } = scene.marks[0].geometry else {
+        panic!("expected wedge");
+    };
+    let fof::Geometry::Wedge {
+        r_outer: second, ..
+    } = scene.marks[1].geometry
+    else {
+        panic!("expected wedge");
+    };
+    approx(first, 60.0);
+    approx(second, 120.0);
+}
+
+#[test]
 fn sqrt_scale_validation_rejects_negative_values() {
     let spec: Spec = serde_json::from_value(json!({
         "coordinate": "cartesian",
