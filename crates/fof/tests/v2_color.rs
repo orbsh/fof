@@ -138,3 +138,22 @@ fn invalid_scheme_configuration_is_reported() {
     let json_value = json!({"lightness": 0.68});
     assert!(serde_json::from_value::<ColorScheme>(json_value).is_err());
 }
+
+#[test]
+fn scheme_helpers_adjust_global_settings_and_pin_categories() {
+    let scheme = ColorScheme::morandi()
+        .with_lightness(0.66)
+        .with_chroma(0.07)
+        .with_category_override("A", Color::rgba(10, 20, 30, 255));
+    assert!((scheme.lightness - 0.66).abs() < 1e-9);
+    assert!((scheme.chroma - 0.07).abs() < 1e-9);
+    assert_eq!(
+        scheme.overrides.get("A"),
+        Some(&Color::rgba(10, 20, 30, 255))
+    );
+    let mut cleared = scheme.clone();
+    assert!(cleared.clear_category_override("A"));
+    assert!(!cleared.clear_category_override("A"));
+    cleared.set_category_override("B", Color::rgba(1, 2, 3, 255));
+    assert_eq!(cleared.overrides["B"], Color::rgba(1, 2, 3, 255));
+}

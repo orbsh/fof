@@ -285,6 +285,34 @@ impl ColorScheme {
     }
 
     /// Validate all finite/range constraints of the scheme and its overrides.
+    /// Copy of this scheme with a different global lightness.
+    pub fn with_lightness(mut self, lightness: f64) -> Self {
+        self.lightness = lightness;
+        self
+    }
+
+    /// Copy of this scheme with a different global chroma.
+    pub fn with_chroma(mut self, chroma: f64) -> Self {
+        self.chroma = chroma;
+        self
+    }
+
+    /// Pin one category name to an explicit colour, bypassing automatic slot generation.
+    pub fn set_category_override(&mut self, category: impl Into<String>, color: Color) {
+        self.overrides.insert(category.into(), color);
+    }
+
+    /// Remove an explicit category pin, returning whether one existed.
+    pub fn clear_category_override(&mut self, category: &str) -> bool {
+        self.overrides.remove(category).is_some()
+    }
+
+    /// Copy of this scheme with one category explicitly pinned.
+    pub fn with_category_override(mut self, category: impl Into<String>, color: Color) -> Self {
+        self.set_category_override(category, color);
+        self
+    }
+
     pub fn validate(&self) -> Result<(), ColorSchemeError> {
         validate_lightness(self.lightness, "lightness")?;
         validate_chroma(self.chroma, "chroma")?;
