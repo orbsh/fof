@@ -5,7 +5,8 @@
 //! transform pipeline's output fields feed the next transform and the encoding.
 
 use crate::spec::{
-    AggregateKind, Channel, Data, Encoding, LayoutAxis, Mark, Predicate, ScaleType, Spec, Transform,
+    AggregateKind, Channel, Coordinate, Data, Encoding, LayoutAxis, Mark, Predicate, ScaleType,
+    Spec, Transform,
 };
 use acc::Value;
 use std::fmt;
@@ -186,6 +187,7 @@ pub enum Code {
     EmptyDropNullFields,
     DuplicateDropNullField,
     InvalidSampleStride,
+    UnsupportedCoordinateMark,
 }
 
 impl Code {
@@ -305,6 +307,7 @@ impl Code {
             Code::EmptyDropNullFields => "empty_drop_null_fields",
             Code::DuplicateDropNullField => "duplicate_drop_null_field",
             Code::InvalidSampleStride => "invalid_sample_stride",
+            Code::UnsupportedCoordinateMark => "unsupported_coordinate_mark",
         }
     }
 }
@@ -1978,6 +1981,29 @@ fn validate_spec(spec: &Spec) -> Vec<Diagnostic> {
             Code::BarNeedsBandScale,
             "bar requires a band scale on x or y",
         );
+    }
+    if spec.coordinate == Coordinate::Polar {
+        if !matches!(spec.mark, Mark::Bar | Mark::Point | Mark::Line) {
+            ck.error(
+                Path::new().field("mark"),
+                Code::UnsupportedCoordinateMark,
+                "polar coordinates support only bar, point and line marks",
+            );
+        }
+        if spec.mark == Mark::Bar && spec.encoding.x.scale != ScaleType::Band {
+            ck.error(
+                Path::new().field("mark"),
+                Code::BarNeedsBandScale,
+                "polar bar requires a band x scale",
+            );
+        }
+        if !matches!(spec.encoding.y.scale, ScaleType::Linear | ScaleType::Sqrt) {
+            ck.error(
+                Path::new().field("encoding").field("y").field("scale"),
+                Code::ScaleNotAllowed,
+                "polar requires a linear or sqrt y scale",
+            );
+        }
     }
     if let Some(series) = &spec.series {
         require_field(

@@ -368,3 +368,43 @@ fn polar_data_to_pixel_mapping_handles_angle_and_radius() {
     // Cartesian-only output is None for polar scenes.
     assert_eq!(scene.pixel_at_value("y", 10.0), Some(0.5));
 }
+
+#[test]
+fn validation_rejects_unsupported_polar_combinations() {
+    let base = |mark: &str, x_scale: &str, y_scale: &str| {
+        serde_json::from_value::<Spec>(json!({
+            "coordinate": "polar",
+            "data": {"rows": [
+                {"id": "a", "fields": {"cat": "A", "value": 10}}
+            ]},
+            "mark": mark,
+            "encoding": {
+                "x": {"field": "cat", "scale": x_scale},
+                "y": {"field": "value", "scale": y_scale}
+            }
+        }))
+        .unwrap()
+    };
+    let rect = base("rect", "band", "linear");
+    let errors = fof::validate(&rect).unwrap_err();
+    assert_eq!(
+        errors.as_slice()[0].code,
+        fof::Code::UnsupportedCoordinateMark
+    );
+    let linear_bar = base("bar", "linear", "linear");
+    let errors = fof::validate(&linear_bar).unwrap_err();
+    assert!(
+        errors
+            .as_slice()
+            .iter()
+            .any(|diagnostic| diagnostic.code == fof::Code::BarNeedsBandScale)
+    );
+    let log_radius = base("bar", "band", "log");
+    let errors = fof::validate(&log_radius).unwrap_err();
+    assert!(
+        errors
+            .as_slice()
+            .iter()
+            .any(|diagnostic| diagnostic.code == fof::Code::ScaleNotAllowed)
+    );
+}

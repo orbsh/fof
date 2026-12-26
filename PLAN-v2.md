@@ -163,8 +163,10 @@ Milestones:
 2. **V2-2 Grammar and axis engine** — in progress: axis primitives (`ScaleTransform`,
    `CategoryLayout`, weighted/explicit intervals, subdivision/dodge), monotone visual smoothing
    `monotone_smooth`), removal of `theta`/`area`, line fill/smooth/closed styles, and a
-   `sqrt` continuous scale (area-proportional radius, including polar bars) landed; next wire
-   generic axis transforms and two-axis spec into the scene and simplify validation.
+   `sqrt` continuous scale (area-proportional radius, including polar bars) and early validation
+   of the polar mark×coordinate matrix (`UnsupportedCoordinateMark`, polar bar band-x and
+   linear/sqrt radius) landed; next wire generic axis transforms and two-axis spec into the
+   scene and simplify validation.
 3. **V2-3 Category layout and coordinate** — in progress: weighted category bands,
    `axis_layout.unit_extent` (pie B / donut rings on polar bars) and `axis_layout.band_occupancy`
    (explicit category band gaps/spacing), and stacked polar-bar unit extent (per-category radial
