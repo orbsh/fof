@@ -1,0 +1,150 @@
+//! V2-3 weighted category bands and pie B (unit radial extent) tests.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unwrap_in_result,
+    clippy::panic_in_result_fn
+)]
+
+use fof::{Color, Element, Geometry, Margin, Spec, Style, View, build_scene, validate};
+use serde_json::json;
+
+fn style(donut_hole: f64) -> Style {
+    Style {
+        font_family: "Test Sans".to_string(),
+        font_size: 12.0,
+        text_color: Color::rgb(20, 20, 20),
+        axis_color: Color::rgb(100, 100, 100),
+        axis_width: 1.0,
+        tick_length: 4.0,
+        label_gap: 5.0,
+        series_colors: vec![Color::rgb(30, 80, 200), Color::rgb(200, 80, 30)],
+        stroke_width: 2.0,
+        point_radius: 4.0,
+        size_range: (3.0, 9.0),
+        grid_color: None,
+        grid_width: 1.0,
+        donut_hole,
+        sequential_colors: None,
+        background: None,
+        selection_color: None,
+        hover_color: None,
+        focus_color: None,
+        color_scheme: None,
+    }
+}
+
+fn view() -> View {
+    View {
+        width: 400.0,
+        height: 300.0,
+        margin: Margin {
+            top: 20.0,
+            right: 20.0,
+            bottom: 40.0,
+            left: 50.0,
+        },
+    }
+}
+
+fn approx(left: f64, right: f64) {
+    assert!((left - right).abs() < 1e-6, "{left} vs {right}");
+}
+
+#[test]
+fn weighted_categories_and_unit_extent_build_a_pie() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "a", "fields": {"cat": "A", "share": 30}},
+            {"id": "b", "fields": {"cat": "B", "share": 70}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "share", "scale": "linear"}
+        },
+        "axis_layout": {"category_weights": "share", "unit_extent": true}
+    }))
+    .unwrap();
+    assert_eq!(validate(&spec), Ok(()));
+    let scene = build_scene(&spec, &view(), &style(0.2)).unwrap();
+    assert_eq!(scene.marks.len(), 2);
+    let Geometry::Wedge {
+        cx: _,
+        cy: _,
+        r_inner: inner_a,
+        r_outer: outer_a,
+        angle_start: start_a,
+        angle_end: end_a,
+    } = scene.marks[0].geometry
+    else {
+        panic!("expected wedge");
+    };
+    let Geometry::Wedge {
+        r_inner: inner_b,
+        r_outer: outer_b,
+        angle_start: start_b,
+        angle_end: end_b,
+        ..
+    } = scene.marks[1].geometry
+    else {
+        panic!("expected wedge");
+    };
+    // Outer radius is 120; donut hole 0.2 -> inner radius 24. Both slices span full radius.
+    approx(inner_a, 24.0);
+    approx(outer_a, 120.0);
+    approx(inner_b, 24.0);
+    approx(outer_b, 120.0);
+    // A gets 30% of the circle and B the remaining 70%, contiguous.
+    approx((end_a - start_a) / std::f64::consts::TAU, 0.3);
+    approx((end_b - start_b) / std::f64::consts::TAU, 0.7);
+    approx(start_b, end_a);
+    let polygon_count = scene
+        .elements
+        .iter()
+        .filter(|element| matches!(element, Element::Polygon { .. }))
+        .count();
+    assert_eq!(polygon_count, 2);
+}
+
+#[test]
+fn unit_extent_requires_polar_bar() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [{"id": "a", "fields": {"x": 1, "y": 2}}]},
+        "mark": "point",
+        "encoding": {
+            "x": {"field": "x", "scale": "linear"},
+            "y": {"field": "y", "scale": "linear"}
+        },
+        "axis_layout": {"unit_extent": true}
+    }))
+    .unwrap();
+    let error = build_scene(&spec, &view(), &style(0.0)).unwrap_err();
+    assert!(
+        error.to_string().contains("axis_layout.unit_extent"),
+        "{error}"
+    );
+}
+
+#[test]
+fn weighted_band_axis_layout_roundtrips_json() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": []},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "share", "scale": "linear"}
+        },
+        "axis_layout": {"category_weights": "share", "unit_extent": true}
+    }))
+    .unwrap();
+    let value = serde_json::to_value(&spec).unwrap();
+    assert_eq!(
+        value["axis_layout"],
+        json!({"category_weights": "share", "unit_extent": true})
+    );
+}

@@ -128,9 +128,10 @@ pub use scene::{
     build_scene_with,
 };
 pub use spec::{
-    AggregateKind, AggregateOp, Channel, CompareOp, Coordinate, Data, DataDelta, Encoding,
-    Interaction, LayoutAxis, LineStyle, Mark, Predicate, Presentation, Row, ScaleType, SelectMode,
-    Series, SortKey, SortOrder, Spec, StackMode, Tooltip, Transform, Value, WindowAlign,
+    AggregateKind, AggregateOp, AxisLayout, Channel, CompareOp, Coordinate, Data, DataDelta,
+    Encoding, Interaction, LayoutAxis, LineStyle, Mark, Predicate, Presentation, Row, ScaleType,
+    SelectMode, Series, SortKey, SortOrder, Spec, StackMode, Tooltip, Transform, Value,
+    WindowAlign,
 };
 pub use state::{Brush, ReaderState, SeriesOverride};
 pub use svg::{to_svg, to_svg_with_legend, to_svg_with_legend_wrapped};

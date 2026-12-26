@@ -39,6 +39,23 @@ pub struct Spec {
     /// Display style for line marks: fill under the path, visual smoothing and closing.
     #[serde(default, skip_serializing_if = "LineStyle::is_default")]
     pub line: LineStyle,
+    /// Optional v2 axis layout modifiers (weighted category bands and unit value extent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axis_layout: Option<AxisLayout>,
+}
+
+/// v2 axis layout modifiers: weighted category band widths and a unit/full value extent.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct AxisLayout {
+    /// Numeric field whose per-category sum weights the category band widths (pie B).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category_weights: Option<String>,
+    /// Treat the value axis as the full 0..1 radial extent (polar bar / donut rings).
+    #[serde(default)]
+    pub unit_extent: bool,
 }
 
 /// Display style for line marks (v2: `area` is a line style, not a separate mark).

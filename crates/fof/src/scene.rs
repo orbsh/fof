@@ -1352,6 +1352,7 @@ fn build_scale(
     rows: &[DataRow],
     range: (f64, f64),
     include_zero: bool,
+    weights_field: Option<&str>,
 ) -> Result<BuiltScale, SceneError> {
     let path = encoding_path(channel).field("field");
     let field = &declared.field;
@@ -1470,6 +1471,39 @@ fn build_scale(
         }
         ScaleType::Band => {
             let domain = unique_datums(rows.iter().filter_map(|row| row.get(field)));
+            if let Some(weight_field) = weights_field {
+                let weight_path = Path::new().field("axis_layout").field("category_weights");
+                let mut weights = Vec::with_capacity(domain.len());
+                for category in &domain {
+                    let mut total = 0.0;
+                    for row in rows {
+                        if row.get(field) == Some(category) {
+                            let datum = field_required(row, weight_field, &weight_path)?;
+                            let value = datum.as_number().ok_or_else(|| {
+                                render_error(
+                                    weight_path.clone(),
+                                    format!(
+                                        "category weights require numeric values in field {weight_field:?}"
+                                    ),
+                                )
+                            })?;
+                            if value < 0.0 {
+                                return Err(render_error(
+                                    weight_path.clone(),
+                                    format!(
+                                        "category weights must be non-negative in field {weight_field:?}"
+                                    ),
+                                ));
+                            }
+                            total += value;
+                        }
+                    }
+                    weights.push(total);
+                }
+                return Ok(BuiltScale::Band(BandScale::weighted(
+                    domain, weights, range.0, range.1,
+                )));
+            }
             Ok(BuiltScale::Band(BandScale::new(domain, range.0, range.1)))
         }
         ScaleType::Point => {
@@ -3178,8 +3212,18 @@ fn render_polar_bar(
             }
         };
         let hole = style.donut_hole.clamp(0.0, 1.0);
-        let r0 = (hole + map_y(base)? * (1.0 - hole)) * radius;
-        let r1 = (hole + map_y(top)? * (1.0 - hole)) * radius;
+        let unit_extent = spec
+            .axis_layout
+            .as_ref()
+            .is_some_and(|layout| layout.unit_extent);
+        let (r0, r1) = if unit_extent {
+            (hole * radius, radius)
+        } else {
+            (
+                (hole + map_y(base)? * (1.0 - hole)) * radius,
+                (hole + map_y(top)? * (1.0 - hole)) * radius,
+            )
+        };
         let (r_inner, r_outer) = if r0 <= r1 { (r0, r1) } else { (r1, r0) };
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
@@ -4171,12 +4215,28 @@ fn build_scene_with_impl(
         ((0.0, 1.0), (0.0, 1.0))
     };
 
+    if effective
+        .axis_layout
+        .as_ref()
+        .is_some_and(|layout| layout.unit_extent)
+        && (effective.coordinate != Coordinate::Polar || effective.mark != Mark::Bar)
+    {
+        return Err(render_error(
+            Path::new().field("axis_layout").field("unit_extent"),
+            "unit_extent requires a polar bar mark",
+        ));
+    }
+    let weights_field = effective
+        .axis_layout
+        .as_ref()
+        .and_then(|layout| layout.category_weights.as_deref());
     let x_scale = build_scale(
         "x",
         &effective.encoding.x,
         &visible_rows,
         x_range,
         include_zero_x,
+        weights_field,
     )?;
     let y_scale = build_scale(
         "y",
@@ -4184,6 +4244,7 @@ fn build_scene_with_impl(
         &visible_rows,
         y_range,
         include_zero_y,
+        weights_field,
     )?;
 
     let (x_scale, y_scale, stack_segments) = if stack_supported {

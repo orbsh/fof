@@ -165,8 +165,9 @@ Milestones:
    `monotone_smooth`), removal of `theta`/`area`, line fill/smooth/closed styles, and a
    `sqrt` continuous scale (area-proportional radius, including polar bars) landed; next wire
    generic axis transforms and two-axis spec into the scene and simplify validation.
-3. **V2-3 Category layout and coordinate** — category weights/spacing/dodge subdivision, unit
-   radial extent, axis swap/flip, pie B + flipped stacked-bar pie, polar axes/hit testing.
+3. **V2-3 Category layout and coordinate** — in progress: weighted category bands and
+   `axis_layout.unit_extent` (pie B / donut rings on polar bars) landed; next explicit category
+   spacing/dodge subdivision, axis swap/flip, stacked-bar pie and polar hit testing.
 4. **V2-4 Workspace and table** — foundation landed: `TableModel`/`TableViewState`,
    `WorkspaceState` + actions/effects, linked shared filter/selection/edits, table-local
    projection/sort/page/local filter, `chart_spec`/`chart_reader_state` binding; next backend

@@ -648,6 +648,9 @@ pub struct BandScale {
     pub labels: Vec<String>,
     pub start: f64,
     pub end: f64,
+    /// Optional non-negative weights per domain entry; weighted bands fill the whole range
+    /// contiguously (used by the v2 pie B category-weight layout).
+    pub weights: Option<Vec<f64>>,
 }
 
 impl BandScale {
@@ -658,6 +661,38 @@ impl BandScale {
             labels,
             start,
             end,
+            weights: None,
+        }
+    }
+
+    /// Build a band scale whose bands are weighted by `weights` (one per domain entry). The
+    /// weights are normalised to the full range without padding, so weighted bands are contiguous.
+    pub fn weighted(domain: Vec<Datum>, mut weights: Vec<f64>, start: f64, end: f64) -> Self {
+        let labels = domain.iter().map(Datum::label).collect();
+        if weights.len() != domain.len()
+            || weights
+                .iter()
+                .any(|weight| !weight.is_finite() || *weight < 0.0)
+            || weights.iter().sum::<f64>() <= 0.0
+        {
+            return Self {
+                domain,
+                labels,
+                start,
+                end,
+                weights: None,
+            };
+        }
+        let total: f64 = weights.iter().sum();
+        for weight in &mut weights {
+            *weight /= total;
+        }
+        Self {
+            domain,
+            labels,
+            start,
+            end,
+            weights: Some(weights),
         }
     }
 
@@ -682,6 +717,14 @@ impl BandScale {
     pub fn band_at(&self, index: usize) -> Option<(f64, f64)> {
         if index >= self.domain.len() {
             return None;
+        }
+        if let Some(weights) = &self.weights {
+            let prefix: f64 = weights.iter().take(index).sum();
+            let width = weights[index];
+            let span = self.end - self.start;
+            let a = self.start + prefix * span;
+            let b = a + width * span;
+            return Some((a, b));
         }
         let start = self.start + index as f64 * self.step() + self.pad();
         Some((start, start + self.bandwidth()))
