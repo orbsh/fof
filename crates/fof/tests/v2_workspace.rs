@@ -299,3 +299,36 @@ fn workspace_action_roundtrips_json_for_wasi_hosts() {
         json!({"select_rows": {"ids": ["a", "b"], "mode": "toggle"}})
     );
 }
+
+#[test]
+fn shared_color_scheme_lives_in_workspace_state() {
+    use fof::{ColorScheme, Data, Row, Value, WorkspaceAction, WorkspaceEffect, WorkspaceState};
+    let data = Data {
+        rows: vec![Row {
+            id: "a".to_string(),
+            fields: Value::Map(vec![]),
+        }],
+    };
+    let state = WorkspaceState::new(data);
+    assert_eq!(state.color_scheme, ColorScheme::morandi());
+    let mut scheme = ColorScheme::morandi();
+    scheme.lightness = 0.6;
+    let update = state
+        .reduce(WorkspaceAction::SetColorScheme {
+            scheme: scheme.clone(),
+        })
+        .unwrap();
+    assert_eq!(update.state.color_scheme, scheme);
+    assert!(
+        update
+            .effects
+            .contains(&WorkspaceEffect::ColorSchemeChanged)
+    );
+    let noop = update
+        .state
+        .reduce(WorkspaceAction::SetColorScheme {
+            scheme: scheme.clone(),
+        })
+        .unwrap();
+    assert!(!noop.effects.contains(&WorkspaceEffect::ColorSchemeChanged));
+}

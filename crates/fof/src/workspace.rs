@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use crate::color::ColorScheme;
+use crate::scene::Style;
 use crate::spec::{Data, Predicate, SortKey, Spec, Transform, Value};
 use crate::state::ReaderState;
 use crate::table::{TableModel, TableQuery, TableViewState, build_table_model};
@@ -23,6 +25,9 @@ pub struct WorkspaceState {
     pub focus: Option<String>,
     /// Table-local projection, sort, paging and local filter.
     pub table: TableViewState,
+    /// Shared global colour scheme (chart/legend/controls read this one value).
+    #[serde(default = "ColorScheme::morandi")]
+    pub color_scheme: ColorScheme,
 }
 
 impl WorkspaceState {
@@ -34,6 +39,7 @@ impl WorkspaceState {
             hover: None,
             focus: None,
             table: TableViewState::default(),
+            color_scheme: ColorScheme::morandi(),
         }
     }
 
@@ -68,6 +74,13 @@ impl WorkspaceState {
             spec.transforms = transforms;
         }
         spec
+    }
+
+    /// Apply the shared colour scheme onto a base chart style without mutating the scheme.
+    pub fn chart_style(&self, base: &Style) -> Style {
+        let mut style = base.clone();
+        style.color_scheme = Some(self.color_scheme.clone());
+        style
     }
 
     /// Bind a base reader state to the shared selection/hover/focus.
@@ -132,6 +145,12 @@ impl WorkspaceState {
                     next.hover = None;
                     next.focus = None;
                     effects.push(WorkspaceEffect::SelectionChanged);
+                }
+            }
+            WorkspaceAction::SetColorScheme { scheme } => {
+                if next.color_scheme != scheme {
+                    next.color_scheme = scheme;
+                    effects.push(WorkspaceEffect::ColorSchemeChanged);
                 }
             }
             WorkspaceAction::SetHover { id } => {
@@ -226,6 +245,9 @@ pub enum WorkspaceAction {
         mode: SelectionMode,
     },
     ClearSelection,
+    SetColorScheme {
+        scheme: ColorScheme,
+    },
     SetHover {
         id: Option<String>,
     },
@@ -274,6 +296,7 @@ pub enum WorkspaceEffect {
     FilterChanged,
     TableViewChanged,
     DataEdited { row_id: String, field: String },
+    ColorSchemeChanged,
 }
 
 /// Result of reducing one action.

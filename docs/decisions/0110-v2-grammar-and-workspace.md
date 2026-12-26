@@ -20,7 +20,9 @@ contract:
   ring instead of rejecting the chart;
 - a global OKLCH `ColorScheme` (`Style.color_scheme`) generates deterministic category colours
   (`2^n` hue slots + fixed-seed FNV-1a + linear probing, explicit `overrides` as pins), continuous
-  data colours and hover/focus/selected highlight variants by changing OKLCH L/C;
+  data colours and hover/focus/selected highlight variants by changing OKLCH L/C; the
+  `WorkspaceState` holds the shared `color_scheme`, updated via `SetColorScheme` and applied to a
+  chart style through `chart_style`;
 - category bands can be weighted by a numeric field (`axis_layout.category_weights`), and polar
   bars can use a unit/full radial extent (`axis_layout.unit_extent`) — together these express
   pie B and donut rings without a dedicated pie chart type;
