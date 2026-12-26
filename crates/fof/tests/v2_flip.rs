@@ -140,3 +140,68 @@ fn flip_roundtrips_json() {
     let value = serde_json::to_value(&spec).unwrap();
     assert_eq!(value["axis_layout"]["flip"], true);
 }
+
+#[test]
+fn flip_swaps_dodge_and_stack_axes_for_horizontal_layouts() {
+    let flipped: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "a1", "fields": {"cat": "A", "value": 10, "series": "s1"}},
+            {"id": "a2", "fields": {"cat": "A", "value": 14, "series": "s2"}},
+            {"id": "b1", "fields": {"cat": "B", "value": 12, "series": "s1"}},
+            {"id": "b2", "fields": {"cat": "B", "value": 16, "series": "s2"}}
+        ]},
+        "series": {"field": "series"},
+        "transforms": [{"type": "dodge", "axis": "x"}],
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        },
+        "axis_layout": {"flip": true}
+    }))
+    .unwrap();
+    let manual: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "a1", "fields": {"cat": "A", "value": 10, "series": "s1"}},
+            {"id": "a2", "fields": {"cat": "A", "value": 14, "series": "s2"}},
+            {"id": "b1", "fields": {"cat": "B", "value": 12, "series": "s1"}},
+            {"id": "b2", "fields": {"cat": "B", "value": 16, "series": "s2"}}
+        ]},
+        "series": {"field": "series"},
+        "transforms": [{"type": "dodge", "axis": "y"}],
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "value", "scale": "linear"},
+            "y": {"field": "cat", "scale": "band"}
+        }
+    }))
+    .unwrap();
+    let flipped_scene = build_scene(&flipped, &view(), &style()).unwrap();
+    let manual_scene = build_scene(&manual, &view(), &style()).unwrap();
+    for index in 0..4 {
+        let Geometry::Rect {
+            x: fx,
+            y: fy,
+            width: fw,
+            height: fh,
+        } = &flipped_scene.marks[index].geometry
+        else {
+            panic!("expected rect");
+        };
+        let Geometry::Rect {
+            x: mx,
+            y: my,
+            width: mw,
+            height: mh,
+        } = &manual_scene.marks[index].geometry
+        else {
+            panic!("expected rect");
+        };
+        assert!((fx - mx).abs() < 1e-6);
+        assert!((fy - my).abs() < 1e-6);
+        assert!((fw - mw).abs() < 1e-6);
+        assert!((fh - mh).abs() < 1e-6);
+    }
+}

@@ -169,8 +169,9 @@ Milestones:
    `axis_layout.unit_extent` (pie B / donut rings on polar bars) and `axis_layout.band_occupancy`
    (explicit category band gaps/spacing), and stacked polar-bar unit extent (per-category radial
    stack normalisation), `axis_layout.flip` (channel swap for horizontal bars/axis flip),
-   `axis_layout.category_intervals` (explicit unequal/gapped category intervals) and polar wedge
-   hit testing landed; next dodge subdivision wiring in layout.
+   `axis_layout.category_intervals` (explicit unequal/gapped category intervals), dodge
+   subdivision wiring in layout (flip swaps dodge/stack transform axes too, so horizontal dodge
+   follows from axis flip) and polar wedge hit testing landed.
 4. **V2-4 Workspace and table** — landed: `TableModel`/`TableViewState`, `WorkspaceState` +
    actions/effects, selection modes, linked shared filter/selection/edits, table-local
    projection/sort/page/local filter, `chart_spec`/`chart_reader_state` binding, backend-facing

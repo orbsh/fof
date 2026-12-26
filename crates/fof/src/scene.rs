@@ -3907,9 +3907,20 @@ fn build_scene_with_impl(
         .is_some_and(|layout| layout.flip)
     {
         std::mem::swap(&mut effective.encoding.x, &mut effective.encoding.y);
+        for transform in &mut effective.transforms {
+            match transform {
+                Transform::Stack { axis } | Transform::Dodge { axis } => {
+                    *axis = match *axis {
+                        LayoutAxis::X => LayoutAxis::Y,
+                        LayoutAxis::Y => LayoutAxis::X,
+                    };
+                }
+                _ => {}
+            }
+        }
     }
 
-    let default_stack = stack_default(spec)?;
+    let default_stack = stack_default(&effective)?;
     let stack_mode = match state.stack {
         Some(mode) => {
             if mode != default_stack.mode && !spec.presentation.stack.contains(&mode) {
