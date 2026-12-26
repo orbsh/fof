@@ -1,0 +1,53 @@
+# 0110 — v2 grammar, colour scheme, table/workspace and overlay primitives
+
+- Status: Accepted
+- Date: 2026-12-27
+
+## Context
+
+The v1 grammar had grown chart-specific renderers: `theta` was a coordinate special case,
+`area` was a separate mark, colour palettes lived in `Style.series_colors`/`sequential_colors`,
+and a table view had no shared model with the chart. The v2 branch re-centres the engine on
+orthogonal axes and display styles while keeping the v1 pure `scene = f(spec, data, state)`
+contract:
+
+- only two coordinates remain: `cartesian` and `polar`;
+- `area` is a `line` display style (`line.fill`), with optional `line.smooth` (monotone
+  PCHIP interpolation that does not overshoot) and `line.closed`;
+- numeric position axes support a `sqrt` scale for area-proportional radius encoding
+  (rose/polar bars included);
+- polar radial values may be negative: the domain includes zero, so zero becomes an inner/outer
+  ring instead of rejecting the chart;
+- a global OKLCH `ColorScheme` (`Style.color_scheme`) generates deterministic category colours
+  (`2^n` hue slots + fixed-seed FNV-1a + linear probing, explicit `overrides` as pins), continuous
+  data colours and hover/focus/selected highlight variants by changing OKLCH L/C;
+- category bands can be weighted by a numeric field (`axis_layout.category_weights`), and polar
+  bars can use a unit/full radial extent (`axis_layout.unit_extent`) — together these express
+  pie B and donut rings without a dedicated pie chart type;
+- a table is a view model next to the scene: `TableModel`/`TableViewState` project, sort, page
+  and locally filter the same data; `WorkspaceState` combines shared data/filter/selection/
+  hover/focus with table-local state behind an `Action -> State + Effects` reducer; table sorting
+  never reorders the chart path;
+- external hosts get `OverlaySlot`/`OverlayEvent` anchors (including `mark_overlay_slots(&Scene)`)
+  and tooltip `guide_x`/`guide_y` pixel guides so DOM/Leptos/fluxen components can be mounted at
+  data positions.
+
+## Decision
+
+Keep the v1 pure-function model and carrier seams. Add v2 modules (`axis`, `curve`, `color`,
+`table`, `workspace`, `overlay`) and wire their semantics into `Spec`/`Style`/`Scene`/wasm
+incrementally on the `v2` branch. `theta` and `area` are removed rather than deprecated; old
+specs using them are rejected. `Style.color_scheme` is optional in JSON so existing test/style
+literals remain valid, but when set it is the source of truth for fills, legends, continuous
+colours and interaction highlights; explicit style highlight tokens still win.
+
+## Consequences
+
+- Charts are expressed as combinations (axes + scale/layout modifiers + mark display styles +
+  coordinate) rather than per-chart renderers.
+- Category colours are stable under insertion of new categories except when the slot capacity
+  doubles (accepted re-colouring).
+- Pie/rose/radar/horizontal bars are compositions; no new `Mark` or `Coordinate` variants.
+- v1 tests that depended on `theta`/`area` were migrated to `polar`/`line.fill`; a `color_scheme`
+  path is covered by `tests/v2_color_scene.rs`, `v2_axis.rs`, `v2_line_style.rs`, `v2_scale.rs`,
+  `v2_pie.rs`, `v2_workspace.rs`, `v2_overlay.rs` and `v2_tooltip_guide.rs`.

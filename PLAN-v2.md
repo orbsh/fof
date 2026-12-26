@@ -177,5 +177,7 @@ Milestones:
    them). Next provider wiring, wasm workspace exports + optional Leptos adapter, fluxen
    tiles/walkthrough, parity and CLI checks.
 
-No v1 migration shims; old `theta`, `area`, `series_colors`/`sequential_colors` are deleted
-when their replacements land.
+No v1 migration shims; `theta` and `area` are deleted. `series_colors`/`sequential_colors` remain
+as a JSON-compatible fallback for styles without `color_scheme`, while `color_scheme` is the v2
+source of truth when present. ADR 0110 records the v2 grammar, colour, table/workspace and overlay
+decisions.

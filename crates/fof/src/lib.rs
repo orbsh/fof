@@ -63,6 +63,14 @@
 //! (ADR 0106). M101: reentrant-safe wasm event dispatch and browser overlay hooks (ADR 0107).
 //! M102: continuous colour legend data and wasm export (ADR 0108). M103: quantile aggregate/window
 //! op (ADR 0109).
+//!
+//! ## v2 grammar
+//!
+//! The `v2` line removes `theta` and `area`: coordinates are `cartesian`/`polar`; `area` is
+//! `line.fill`. It adds the `sqrt` scale, `line.smooth`/`line.closed`, weighted category bands and
+//! `axis_layout.unit_extent` (pie B), the OKLCH [`ColorScheme`] wired into [`Style`], monotone
+//! curve smoothing, `TableModel`/`WorkspaceState` linked table views, and overlay/tooltip guide
+//! primitives (ADR 0110).
 
 #![cfg_attr(
     test,

@@ -27,7 +27,7 @@ GoG 是启发，不是法律。FoF 在四处偏离：
 3. **展示轴与交互是 spec 里的数据。** 读者可以切换哪些坐标、mark、堆叠方式，mark 是否可选中、可刷选，都是声明出来的；引擎不自带这类默认。控制面也作为数据导出，宿主可以用自己的样式 token 画成 HTML，也可以画在 canvas 里。
 4. **不藏数据相关的默认。** 引擎推导出的任何东西，要么由契约里的固定规则决定，要么写进 readout——没有自动 legend、没有自动 tooltip、没有 spec 没要求的"贴心"行为。
 
-词汇遵循同样的立场：mark 用常识词（`bar`、`line`、`area`、`point`、`rect`、`rule`、`text`），不用 GoG 的字面名（`interval`…）；通道是 `x`、`y`、`color`、`size`、`shape`、`text`；scale 为 `linear`、`log`、`time`、`band`、`point`；坐标为 `cartesian`、`theta`、`polar`；transform 是封闭小集合（`filter`、`sort`、`aggregate`，加上布局类的 `stack`、`dodge`、`smooth`）。facet 与小多图一开始不是语法特性，而是几幅图在布局上的组合。
+词汇遵循同样的立场：mark 用常识词（`bar`、`line`、`point`、`rect`、`rule`、`text`），不用 GoG 的字面名（`interval`…）；`area` 是 `line` 的显示风格（`line.fill`），不是独立 mark；通道是 `x`、`y`、`color`、`size`、`shape`、`text`；scale 为 `linear`、`log`、`sqrt`、`time`、`band`、`point`；坐标为 `cartesian`、`polar`；transform 是封闭小集合（`filter`、`sort`、`aggregate`，加上布局类的 `stack`、`dodge`、`smooth`）。v2（ADR 0110）把模型归到正交轴上：scale 变换（`sqrt`）、类别轴布局（`axis_layout.category_weights`/`unit_extent`）、显示风格（`line.fill`/`smooth`/`closed`）、OKLCH `ColorScheme`、联动的 `TableModel`/`WorkspaceState`，以及 overlay/tooltip 导线原语。facet 与小多图一开始不是语法特性，而是几幅图在布局上的组合。
 
 ## 外部接口：八条缝与三个纯函数
 
