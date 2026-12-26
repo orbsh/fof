@@ -33,10 +33,17 @@ contract:
   deleted selections, shared presentation/brush/legend state feeds `chart_reader_state`, and
   `TableSource`/`RowPage` provide the server-side paging seam;
 - external hosts get `OverlaySlot`/`OverlayEvent` anchors (including `mark_overlay_slots(&Scene)`)
-  and tooltip `guide_x`/`guide_y` pixel guides so DOM/Leptos/fluxen components can be mounted at
-  data positions; continuous/category data↔pixel mapping works in polar coordinates too
-  (`polar_pixel_at`/`polar_pixel_at_label` with normalised angle/radius fractions); overlay events
-  return through `WorkspaceAction::OverlayEvent` and update the same selection/hover/focus state.
+  so DOM/Leptos/fluxen components can be mounted at data positions; continuous/category
+  data↔pixel mapping works in polar coordinates too (`polar_pixel_at`/`polar_pixel_at_label` with
+  normalised angle/radius fractions); overlay events return through
+  `WorkspaceAction::OverlayEvent` and update the same selection/hover/focus state;
+- chart tooltips target a guide object rather than the mark stroke: cartesian line/point hovers
+  use a vertical x-category guide spanning the plot with hollow intersection dots and a
+  cross-series comparison list; cartesian bars extend their top edge horizontally while the
+  hovered block uses OKLCH L/C highlight; polar lines use a radial category guide with
+  intersection dots and comparison; polar bars use a concentric ring at the bar's outer radius.
+  `TooltipLayout.guide` (`GuideShape`), `guide.points` and `TooltipLayout.comparison` carry the
+  geometry/data for the host to render.
 
 ## Decision
 

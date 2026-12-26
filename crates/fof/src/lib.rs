@@ -150,7 +150,10 @@ pub use table::{
     DatasetDelta, RowPage, TableModel, TableQuery, TableRow, TableSource, TableViewState,
     build_table_model, first_appearance_columns,
 };
-pub use tooltip::{TooltipEntry, TooltipLayout, TooltipSide, tooltip_layout};
+pub use tooltip::{
+    GuidePoint, GuideShape, TooltipComparison, TooltipEntry, TooltipGuide, TooltipLayout,
+    TooltipSide, tooltip_layout,
+};
 pub use validate::{Code, Diagnostic, Path, PathSegment, ValidationErrors, validate};
 pub use workspace::{
     ChartView, SelectionMode, WorkspaceAction, WorkspaceEffect, WorkspaceError, WorkspaceState,

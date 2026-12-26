@@ -187,8 +187,10 @@ Milestones:
    and wasm exports `table_model`, `workspace_reduce`, `workspace_table_model` and
    `workspace_chart_view`.
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
-   `OverlayRegistry`, scene mark anchors, tooltip `guide_x`/`guide_y` pixel guides, wasm table/
-   tooltip layout row identity and full-row payload for host-rendered overlays, workspace exports
+   `OverlayRegistry`, scene mark anchors, guide-based tooltips (vertical x guides for cartesian
+   lines with intersection dots and cross-series comparison, horizontal bar-top guides with L/C
+   block highlight, radial polar-line guides and concentric polar-bar rings), wasm table/tooltip
+   layout row identity and full-row payload for host-rendered overlays, workspace exports
    (`workspace_reduce`, `workspace_table_model`, `workspace_chart_view`), optional `fof-leptos`
    `WorkspaceSignal` adapter, fluxen Addon guide lines,
    fluxen Addon table display mode (`options.table`, `table_model`, paging/selection/events),

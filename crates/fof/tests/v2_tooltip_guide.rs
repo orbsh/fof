@@ -49,7 +49,7 @@ fn view() -> View {
 }
 
 #[test]
-fn tooltip_exposes_x_and_y_guide_pixels() {
+fn line_tooltip_exposes_vertical_guide_and_intersections() {
     let spec: fof::Spec = serde_json::from_value(json!({
         "coordinate": "cartesian",
         "data": {"rows": [
@@ -66,10 +66,17 @@ fn tooltip_exposes_x_and_y_guide_pixels() {
     .unwrap();
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     let layout: TooltipLayout = tooltip_layout(&scene, &style(), "r1", (100.0, 80.0)).unwrap();
-    assert_eq!(layout.guide_x, scene.pixel_at_value("x", 10.0));
-    assert_eq!(layout.guide_y, scene.pixel_at_value("y", 10.0));
-    assert!(layout.guide_x.is_some());
-    assert!(layout.guide_y.is_some());
+    let guide = layout.guide.as_ref().unwrap();
+    match &guide.shape {
+        fof::GuideShape::Vertical { x, y0, y1 } => {
+            assert_eq!(*x, scene.pixel_at_value("x", 10.0).unwrap());
+            assert!(y0 < y1);
+        }
+        other => panic!("expected vertical guide, got {other:?}"),
+    }
+    assert_eq!(guide.points.len(), 1);
+    assert_eq!(guide.points[0].row_id, "r1");
+    assert_eq!(layout.comparison.len(), 1);
     assert_eq!(layout.row_id, "r1");
     assert_eq!(layout.row_fields.len(), 2);
     assert!(
@@ -81,7 +88,7 @@ fn tooltip_exposes_x_and_y_guide_pixels() {
 }
 
 #[test]
-fn polar_tooltip_keeps_cartesian_guide_lines_disabled() {
+fn polar_bar_tooltip_uses_concentric_ring_guide() {
     let spec: fof::Spec = serde_json::from_value(json!({
         "coordinate": "polar",
         "data": {"rows": [
@@ -97,6 +104,98 @@ fn polar_tooltip_keeps_cartesian_guide_lines_disabled() {
     .unwrap();
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     let layout = tooltip_layout(&scene, &style(), "r1", (100.0, 80.0)).unwrap();
-    assert!(layout.guide_x.is_none());
-    assert!(layout.guide_y.is_none());
+    match &layout.guide.as_ref().unwrap().shape {
+        fof::GuideShape::Ring { r, .. } => assert!(*r > 0.0),
+        other => panic!("expected ring guide for polar bar, got {other:?}"),
+    }
+}
+
+#[test]
+fn cartesian_line_guide_hovers_between_series_and_compares_all_series() {
+    let spec: fof::Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "a1", "fields": {"month": "Jan", "sales": 10, "region": "east"}},
+            {"id": "b1", "fields": {"month": "Jan", "sales": 14, "region": "west"}},
+            {"id": "a2", "fields": {"month": "Feb", "sales": 12, "region": "east"}},
+            {"id": "b2", "fields": {"month": "Feb", "sales": 16, "region": "west"}}
+        ]},
+        "series": {"field": "region"},
+        "mark": "line",
+        "encoding": {
+            "x": {"field": "month", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"},
+            "color": {"field": "region", "scale": "band"}
+        },
+        "interaction": {"hover": true, "tooltip": {"title": "month", "fields": ["sales"]}}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let guide_x = scene.pixel_at_label("x", "Jan").unwrap();
+    let y_mid = scene.pixel_at_value("y", 12.0).unwrap();
+    let (state, events) = fof::events(
+        &scene,
+        &fof::PointerEvent::Move {
+            x: guide_x + 1.0,
+            y: y_mid,
+        },
+        &fof::ReaderState::default(),
+    );
+    assert!(state.hover.is_some());
+    let row_id = match &events[0] {
+        fof::Event::Hover { row: Some(row), .. } => row.id.clone(),
+        other => panic!("expected guide hover, got {other:?}"),
+    };
+    let layout = tooltip_layout(&scene, &style(), &row_id, (guide_x, y_mid)).unwrap();
+    let guide = layout.guide.as_ref().unwrap();
+    match &guide.shape {
+        fof::GuideShape::Vertical { x, .. } => assert_eq!(*x, guide_x),
+        other => panic!("expected vertical guide, got {other:?}"),
+    }
+    assert_eq!(guide.points.len(), 2);
+    assert_eq!(layout.comparison.len(), 2);
+    assert_eq!(guide.points.iter().filter(|point| point.hollow).count(), 1);
+}
+
+#[test]
+fn polar_line_guide_is_radial_and_compares_series() {
+    let spec: fof::Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "a1", "fields": {"dim": "A", "value": 10, "name": "s1"}},
+            {"id": "b1", "fields": {"dim": "A", "value": 6, "name": "s2"}},
+            {"id": "a2", "fields": {"dim": "B", "value": 8, "name": "s1"}},
+            {"id": "b2", "fields": {"dim": "B", "value": 9, "name": "s2"}}
+        ]},
+        "series": {"field": "name"},
+        "mark": "line",
+        "encoding": {
+            "x": {"field": "dim", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"},
+            "color": {"field": "name", "scale": "band"}
+        },
+        "interaction": {"hover": true, "tooltip": {"title": "dim", "fields": ["value"]}}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let angle = scene.pixel_at_label("x", "A").unwrap();
+    let (px, py) = scene.polar_pixel_at(angle, 0.5).unwrap();
+    let (state, events) = fof::events(
+        &scene,
+        &fof::PointerEvent::Move { x: px, y: py },
+        &fof::ReaderState::default(),
+    );
+    assert!(state.hover.is_some());
+    let row_id = match &events[0] {
+        fof::Event::Hover { row: Some(row), .. } => row.id.clone(),
+        other => panic!("expected polar guide hover, got {other:?}"),
+    };
+    let layout = tooltip_layout(&scene, &style(), &row_id, (px, py)).unwrap();
+    let guide = layout.guide.as_ref().unwrap();
+    match &guide.shape {
+        fof::GuideShape::Radial { .. } => {}
+        other => panic!("expected radial guide, got {other:?}"),
+    }
+    assert_eq!(guide.points.len(), 2);
+    assert_eq!(layout.comparison.len(), 2);
 }

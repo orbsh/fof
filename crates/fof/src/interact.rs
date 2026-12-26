@@ -14,6 +14,9 @@ use std::collections::BTreeMap;
 /// Tolerance used by [`events`] when a pointer has no explicit radius.
 pub const HIT_TOLERANCE: f64 = 4.0;
 
+/// Tolerance for guide-line hover (vertical x guide / polar radial guide).
+pub const GUIDE_TOLERANCE: f64 = 10.0;
+
 /// One mark hit at a point.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {
@@ -454,6 +457,105 @@ impl Scene {
         let radius_fraction = self.pixel_at_value("y", value)?;
         self.polar_pixel_at(angle_fraction, radius_fraction)
     }
+
+    fn datum_position(&self, channel: &str, datum: &Datum) -> Option<f64> {
+        match datum {
+            Datum::Number(value) => self.pixel_at_value(channel, *value),
+            Datum::Str(label) => self.pixel_at_label(channel, label),
+            _ => None,
+        }
+    }
+
+    /// Nearest line/point guide target to the pointer (cartesian vertical x guide or polar
+    /// radial category guide). Bars rely on their own mark hit (top-edge/ring guide).
+    pub fn guide_hit_row(&self, x: f64, y: f64, tolerance: f64) -> Option<String> {
+        if self
+            .marks
+            .iter()
+            .any(|mark| mark.mark == crate::spec::Mark::Bar)
+        {
+            return None;
+        }
+        let x_field = &self.encoding.x.field;
+        match self.coordinate {
+            crate::spec::Coordinate::Cartesian => {
+                let y_scale = self.scales.iter().find(|scale| scale.channel == "y")?;
+                let (y_start, y_end) = y_scale.range?;
+                let (y_min, y_max) = (y_start.min(y_end), y_start.max(y_end));
+                if y < y_min - tolerance || y > y_max + tolerance {
+                    return None;
+                }
+                let mut best: Option<(f64, f64, String)> = None;
+                for row in &self.rows {
+                    let Some(datum) = row.fields.get(x_field) else {
+                        continue;
+                    };
+                    let Some(px) = self.datum_position("x", datum) else {
+                        continue;
+                    };
+                    let dx = (px - x).abs();
+                    if dx > tolerance {
+                        continue;
+                    }
+                    let py = row
+                        .fields
+                        .get(&self.encoding.y.field)
+                        .and_then(Datum::as_number)
+                        .and_then(|value| self.pixel_at_value("y", value));
+                    let dy = py.map(|py| (py - y).abs()).unwrap_or(f64::INFINITY);
+                    if best
+                        .as_ref()
+                        .is_none_or(|(best_dx, best_dy, _)| (dx, dy) < (*best_dx, *best_dy))
+                    {
+                        best = Some((dx, dy, row.id.clone()));
+                    }
+                }
+                best.map(|(_, _, id)| id)
+            }
+            crate::spec::Coordinate::Polar => {
+                let axes = self.polar_axes.as_ref()?;
+                let (cx, cy) = axes.center;
+                let dx = x - cx;
+                let dy = y - cy;
+                let radius = dx.hypot(dy);
+                if radius > axes.radius + tolerance || radius < tolerance {
+                    return None;
+                }
+                let pointer_fraction = (dy.atan2(dx) + std::f64::consts::FRAC_PI_2)
+                    .rem_euclid(std::f64::consts::TAU)
+                    / std::f64::consts::TAU;
+                let mut best: Option<(f64, f64, String)> = None;
+                for row in &self.rows {
+                    let Some(datum) = row.fields.get(x_field) else {
+                        continue;
+                    };
+                    let Some(fraction) = self.datum_position("x", datum) else {
+                        continue;
+                    };
+                    let mut diff = (fraction - pointer_fraction).abs();
+                    diff = diff.min(1.0 - diff);
+                    let angular = diff * std::f64::consts::TAU * radius;
+                    if angular > tolerance {
+                        continue;
+                    }
+                    let distance = row
+                        .fields
+                        .get(&self.encoding.y.field)
+                        .and_then(Datum::as_number)
+                        .and_then(|value| self.pixel_at_value("y", value))
+                        .and_then(|rf| self.polar_pixel_at(fraction, rf))
+                        .map(|(px, py)| (px - x).hypot(py - y))
+                        .unwrap_or(f64::INFINITY);
+                    if best.as_ref().is_none_or(|(best_angular, best_dist, _)| {
+                        (angular, distance) < (*best_angular, *best_dist)
+                    }) {
+                        best = Some((angular, distance, row.id.clone()));
+                    }
+                }
+                best.map(|(_, _, id)| id)
+            }
+        }
+    }
 }
 
 fn event_row(scene: &Scene, row: &DataRow) -> EventRow {
@@ -634,10 +736,16 @@ pub fn events(
             if !interaction.hover {
                 return (next, out);
             }
-            let row = scene
+            let mut row = scene
                 .hit_test(*x, *y, HIT_TOLERANCE)
                 .and_then(|hit| scene.row(&hit.row))
                 .map(|row| event_row(scene, row));
+            if row.is_none() && interaction.tooltip.is_some() {
+                row = scene
+                    .guide_hit_row(*x, *y, GUIDE_TOLERANCE)
+                    .and_then(|id| scene.row(&id))
+                    .map(|row| event_row(scene, row));
+            }
             next.hover = row.as_ref().map(|row| row.id.clone());
             out.push(Event::Hover { row, x: *x, y: *y });
         }

@@ -4,7 +4,10 @@
 //! `interaction.tooltip`; this module turns that declaration plus a row and an anchor point
 //! into a deterministic box (content entries + clamped placement).
 
-use crate::scene::{Scene, Style};
+use crate::data::Datum;
+use crate::scene::{Geometry, Scene, Style};
+use crate::spec::{Coordinate, Mark};
+use serde::{Deserialize, Serialize};
 
 /// Placement side chosen for the tooltip box relative to its anchor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +19,47 @@ pub enum TooltipSide {
 /// One tooltip field line: declaration field name plus formatted row value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TooltipEntry {
+    pub field: String,
+    pub value: String,
+}
+
+/// Geometry of the hover guide line/circle in view pixels.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum GuideShape {
+    /// Cartesian line/point hover at an x category: vertical line spanning the plot.
+    Vertical { x: f64, y0: f64, y1: f64 },
+    /// Cartesian bar hover: the bar's top edge extended across the plot.
+    Horizontal { y: f64, x0: f64, x1: f64 },
+    /// Polar line/point hover: radial line from the centre outward at the category angle.
+    Radial { cx: f64, cy: f64, x: f64, y: f64 },
+    /// Polar bar hover: concentric ring at the bar's outer radius.
+    Ring { cx: f64, cy: f64, r: f64 },
+}
+
+/// One guide ∩ mark intersection rendered as a small dot.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GuidePoint {
+    pub row_id: String,
+    pub series: Option<String>,
+    pub x: f64,
+    pub y: f64,
+    /// Intersection dots are hollow except the hovered row.
+    pub hollow: bool,
+}
+
+/// Hover guide geometry plus all series intersections along it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TooltipGuide {
+    pub shape: GuideShape,
+    pub points: Vec<GuidePoint>,
+}
+
+/// One series value in the cross-series comparison shown at a guide.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TooltipComparison {
+    pub row_id: String,
+    pub series: Option<String>,
     pub field: String,
     pub value: String,
 }
@@ -41,10 +85,11 @@ pub struct TooltipLayout {
     /// Full row data (all row fields in sorted field order) so hosts can render rich overlays
     /// (for example images or links) without another lookup.
     pub row_fields: Vec<TooltipEntry>,
-    /// Horizontal guide line pixel (the row's y value position), if the y channel is numeric.
-    pub guide_y: Option<f64>,
-    /// Vertical guide line pixel (the row's x value position), if the x channel is numeric.
-    pub guide_x: Option<f64>,
+    /// Hover guide line/circle (vertical for cartesian lines, horizontal for cartesian bars,
+    /// radial for polar lines, concentric ring for polar bars).
+    pub guide: Option<TooltipGuide>,
+    /// All visible rows sharing the hovered x/category for cross-series comparison.
+    pub comparison: Vec<TooltipComparison>,
 }
 
 const OFFSET: f64 = 12.0;
@@ -125,23 +170,7 @@ pub fn tooltip_layout(
             y = above;
         }
     }
-    let cartesian = scene.coordinate == crate::spec::Coordinate::Cartesian;
-    let guide_y = cartesian
-        .then(|| {
-            row.fields
-                .get(&scene.encoding.y.field)
-                .and_then(|datum| datum.as_number())
-                .and_then(|value| scene.pixel_at_value("y", value))
-        })
-        .flatten();
-    let guide_x = cartesian
-        .then(|| {
-            row.fields
-                .get(&scene.encoding.x.field)
-                .and_then(|datum| datum.as_number())
-                .and_then(|value| scene.pixel_at_value("x", value))
-        })
-        .flatten();
+    let (guide, comparison) = guide_for_row(scene, row, row_id).unwrap_or((None, Vec::new()));
     Some(TooltipLayout {
         title,
         entries,
@@ -153,7 +182,168 @@ pub fn tooltip_layout(
         side,
         row_id: row_id.to_string(),
         row_fields,
-        guide_y,
-        guide_x,
+        guide,
+        comparison,
     })
+}
+
+fn channel_range(scene: &Scene, channel: &str) -> Option<(f64, f64)> {
+    let scale = scene.scales.iter().find(|scale| scale.channel == channel)?;
+    let (start, end) = scale.range?;
+    Some((start.min(end), start.max(end)))
+}
+
+fn position_for(scene: &Scene, channel: &str, datum: &Datum) -> Option<f64> {
+    match datum {
+        Datum::Number(value) => scene.pixel_at_value(channel, *value),
+        Datum::Str(label) => scene.pixel_at_label(channel, label),
+        _ => None,
+    }
+}
+
+fn y_pixel_for(scene: &Scene, row: &crate::data::DataRow) -> Option<f64> {
+    let value = row
+        .fields
+        .get(&scene.encoding.y.field)
+        .and_then(Datum::as_number)?;
+    scene.pixel_at_value("y", value)
+}
+
+fn same_x(left: Option<&Datum>, right: Option<&Datum>) -> bool {
+    match (left, right) {
+        (Some(a), Some(b)) => a.label() == b.label(),
+        _ => false,
+    }
+}
+
+fn guide_for_row(
+    scene: &Scene,
+    row: &crate::data::DataRow,
+    row_id: &str,
+) -> Option<(Option<TooltipGuide>, Vec<TooltipComparison>)> {
+    let x_field = &scene.encoding.x.field;
+    let x_datum = row.fields.get(x_field);
+    let y_field = &scene.encoding.y.field;
+    let bar_geometry = scene
+        .marks
+        .iter()
+        .find(|mark| mark.mark == Mark::Bar && mark.rows.iter().any(|id| id == row_id))
+        .map(|mark| &mark.geometry);
+    match scene.coordinate {
+        Coordinate::Cartesian => {
+            if let Some(geometry) = bar_geometry {
+                let (x0, x1) = channel_range(scene, "x").unwrap_or((0.0, scene.width));
+                let guide = match geometry {
+                    Geometry::Rect { y, .. } => Some(TooltipGuide {
+                        shape: GuideShape::Horizontal { y: *y, x0, x1 },
+                        points: Vec::new(),
+                    }),
+                    _ => None,
+                };
+                return Some((guide, Vec::new()));
+            }
+            let x = x_datum.and_then(|datum| position_for(scene, "x", datum))?;
+            let (y0, y1) = channel_range(scene, "y").unwrap_or((0.0, scene.height));
+            let mut comparison = Vec::new();
+            let mut points = Vec::new();
+            for candidate in &scene.rows {
+                if !same_x(candidate.fields.get(x_field), x_datum) {
+                    continue;
+                }
+                let series = scene
+                    .series_field
+                    .as_ref()
+                    .and_then(|field| candidate.fields.get(field))
+                    .map(Datum::label);
+                comparison.push(TooltipComparison {
+                    row_id: candidate.id.clone(),
+                    series: series.clone(),
+                    field: scene.encoding.y.field.clone(),
+                    value: candidate
+                        .fields
+                        .get(y_field)
+                        .map(Datum::label)
+                        .unwrap_or_default(),
+                });
+                if let Some(y) = y_pixel_for(scene, candidate) {
+                    points.push(GuidePoint {
+                        row_id: candidate.id.clone(),
+                        series,
+                        x,
+                        y,
+                        hollow: candidate.id != row_id,
+                    });
+                }
+            }
+            Some((
+                Some(TooltipGuide {
+                    shape: GuideShape::Vertical { x, y0, y1 },
+                    points,
+                }),
+                comparison,
+            ))
+        }
+        Coordinate::Polar => {
+            if let Some(geometry) = bar_geometry {
+                let guide = match geometry {
+                    Geometry::Wedge {
+                        cx, cy, r_outer, ..
+                    } => Some(TooltipGuide {
+                        shape: GuideShape::Ring {
+                            cx: *cx,
+                            cy: *cy,
+                            r: *r_outer,
+                        },
+                        points: Vec::new(),
+                    }),
+                    _ => None,
+                };
+                return Some((guide, Vec::new()));
+            }
+            let angle = x_datum.and_then(|datum| position_for(scene, "x", datum))?;
+            let axes = scene.polar_axes.as_ref()?;
+            let (cx, cy) = axes.center;
+            let (x, y) = scene.polar_pixel_at(angle, 1.0)?;
+            let mut comparison = Vec::new();
+            let mut points = Vec::new();
+            for candidate in &scene.rows {
+                if !same_x(candidate.fields.get(x_field), x_datum) {
+                    continue;
+                }
+                let series = scene
+                    .series_field
+                    .as_ref()
+                    .and_then(|field| candidate.fields.get(field))
+                    .map(Datum::label);
+                comparison.push(TooltipComparison {
+                    row_id: candidate.id.clone(),
+                    series: series.clone(),
+                    field: scene.encoding.y.field.clone(),
+                    value: candidate
+                        .fields
+                        .get(y_field)
+                        .map(Datum::label)
+                        .unwrap_or_default(),
+                });
+                if let Some(radius_fraction) = y_pixel_for(scene, candidate)
+                    && let Some((px, py)) = scene.polar_pixel_at(angle, radius_fraction)
+                {
+                    points.push(GuidePoint {
+                        row_id: candidate.id.clone(),
+                        series,
+                        x: px,
+                        y: py,
+                        hollow: candidate.id != row_id,
+                    });
+                }
+            }
+            Some((
+                Some(TooltipGuide {
+                    shape: GuideShape::Radial { cx, cy, x, y },
+                    points,
+                }),
+                comparison,
+            ))
+        }
+    }
 }
