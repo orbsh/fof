@@ -4,8 +4,8 @@
 use std::fmt;
 
 use crate::color::ColorScheme;
-use crate::overlay::OverlayEvent;
-use crate::scene::{Color, Style};
+use crate::overlay::{OverlayEvent, OverlaySlot, mark_overlay_slots};
+use crate::scene::{Color, Scene, SceneError, Style, View, build_scene_with};
 use crate::spec::{
     Coordinate, Data, DataDelta, Mark, Predicate, SortKey, Spec, StackMode, Transform, Value,
 };
@@ -109,6 +109,40 @@ impl WorkspaceState {
         let mut style = base.clone();
         style.color_scheme = Some(self.color_scheme.clone());
         style
+    }
+
+    /// Build the fully bound chart scene for the current workspace state.
+    pub fn chart_scene(
+        &self,
+        base_spec: &Spec,
+        base_reader: &ReaderState,
+        view: &View,
+        base_style: &Style,
+    ) -> Result<Scene, SceneError> {
+        let chart = self.chart_view(base_spec, base_reader);
+        build_scene_with(
+            &chart.spec,
+            &chart.spec.data,
+            &chart.reader,
+            view,
+            &self.chart_style(base_style),
+        )
+    }
+
+    /// Anchored overlay slots for the current bound chart scene.
+    pub fn overlay_slots(
+        &self,
+        base_spec: &Spec,
+        base_reader: &ReaderState,
+        view: &View,
+        base_style: &Style,
+    ) -> Result<Vec<OverlaySlot>, SceneError> {
+        Ok(mark_overlay_slots(&self.chart_scene(
+            base_spec,
+            base_reader,
+            view,
+            base_style,
+        )?))
     }
 
     /// Build a chart view (spec bound to workspace data/filter + reader state bound to shared

@@ -181,7 +181,8 @@ Milestones:
    (`SetColorScheme`, `SetColorOverride`, `SetColorParams` actions + `chart_style`), `ApplyDelta` atomic row deltas pruning deleted
    selection, shared presentation/brush/legend state (`SetCoordinate`/`SetMark`/`SetStack`/
    `SetBrush`/`ToggleSeries` bound through `chart_reader_state`, `ChartView` bound spec+reader
-   pair exposed from `WorkspaceState`/`WorkspaceSignal`), `TableSource`/`RowPage` backend seam
+   pair and bound `chart_scene`/`overlay_slots` helpers exposed from
+   `WorkspaceState`/`WorkspaceSignal`), `TableSource`/`RowPage` backend seam
    (`DatasetDelta` alias; `Data` itself implements local filter/sort/page as the default source),
    and wasm exports `table_model`, `workspace_reduce`, `workspace_table_model` and
    `workspace_chart_view`.
