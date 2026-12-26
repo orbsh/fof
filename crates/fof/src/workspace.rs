@@ -6,8 +6,10 @@ use std::fmt;
 use crate::color::ColorScheme;
 use crate::overlay::OverlayEvent;
 use crate::scene::Style;
-use crate::spec::{Data, DataDelta, Predicate, SortKey, Spec, Transform, Value};
-use crate::state::ReaderState;
+use crate::spec::{
+    Coordinate, Data, DataDelta, Mark, Predicate, SortKey, Spec, StackMode, Transform, Value,
+};
+use crate::state::{Brush, ReaderState};
 use crate::table::{TableModel, TableQuery, TableViewState, build_table_model};
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +31,19 @@ pub struct WorkspaceState {
     /// Shared global colour scheme (chart/legend/controls read this one value).
     #[serde(default = "ColorScheme::morandi")]
     pub color_scheme: ColorScheme,
+    /// Shared presentation overrides: coordinate, mark and stack choices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinate: Option<Coordinate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<Mark>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stack: Option<StackMode>,
+    /// Shared range brush on a linear position axis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub brush: Option<Brush>,
+    /// Series labels hidden by legend toggles.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden_series: Vec<String>,
 }
 
 impl WorkspaceState {
@@ -41,6 +56,11 @@ impl WorkspaceState {
             focus: None,
             table: TableViewState::default(),
             color_scheme: ColorScheme::morandi(),
+            coordinate: None,
+            mark: None,
+            stack: None,
+            brush: None,
+            hidden_series: Vec::new(),
         }
     }
 
@@ -84,13 +104,22 @@ impl WorkspaceState {
         style
     }
 
-    /// Bind a base reader state to the shared selection/hover/focus.
+    /// Bind a base reader state to the shared selection/hover/focus and presentation choices.
     pub fn chart_reader_state(&self, base: &ReaderState) -> ReaderState {
         ReaderState {
+            coordinate: self.coordinate.or(base.coordinate),
+            mark: self.mark.or(base.mark),
+            stack: self.stack.or(base.stack),
             selection: self.selection.clone(),
             hover: self.hover.clone(),
             focus: self.focus.clone(),
-            ..base.clone()
+            brush: self.brush.or(base.brush),
+            hidden_series: if self.hidden_series.is_empty() {
+                base.hidden_series.clone()
+            } else {
+                self.hidden_series.clone()
+            },
+            overrides: base.overrides.clone(),
         }
     }
 
@@ -153,6 +182,44 @@ impl WorkspaceState {
                     next.color_scheme = scheme;
                     effects.push(WorkspaceEffect::ColorSchemeChanged);
                 }
+            }
+            WorkspaceAction::SetCoordinate { coordinate } => {
+                if next.coordinate != coordinate {
+                    next.coordinate = coordinate;
+                    effects.push(WorkspaceEffect::PresentationChanged);
+                }
+            }
+            WorkspaceAction::SetMark { mark } => {
+                if next.mark != mark {
+                    next.mark = mark;
+                    effects.push(WorkspaceEffect::PresentationChanged);
+                }
+            }
+            WorkspaceAction::SetStack { stack } => {
+                if next.stack != stack {
+                    next.stack = stack;
+                    effects.push(WorkspaceEffect::PresentationChanged);
+                }
+            }
+            WorkspaceAction::SetBrush { brush } => {
+                if next.brush != brush {
+                    next.brush = brush;
+                    effects.push(WorkspaceEffect::BrushChanged);
+                }
+            }
+            WorkspaceAction::ToggleSeries { series } => {
+                let hidden = if let Some(index) = next
+                    .hidden_series
+                    .iter()
+                    .position(|existing| existing == &series)
+                {
+                    next.hidden_series.remove(index);
+                    false
+                } else {
+                    next.hidden_series.push(series.clone());
+                    true
+                };
+                effects.push(WorkspaceEffect::LegendToggled { series, hidden });
             }
             WorkspaceAction::ApplyDelta { delta } => {
                 if let Err(errors) = next.data.apply_delta(&delta) {
@@ -351,6 +418,22 @@ pub enum WorkspaceAction {
     ApplyDelta {
         delta: DataDelta,
     },
+    /// Reader presentation choices shared by chart and controls.
+    SetCoordinate {
+        coordinate: Option<Coordinate>,
+    },
+    SetMark {
+        mark: Option<Mark>,
+    },
+    SetStack {
+        stack: Option<StackMode>,
+    },
+    SetBrush {
+        brush: Option<Brush>,
+    },
+    ToggleSeries {
+        series: String,
+    },
 }
 
 /// Selection composition mode for [`WorkspaceAction::SelectRows`].
@@ -373,6 +456,9 @@ pub enum WorkspaceEffect {
     ColorSchemeChanged,
     Overlay { slot_id: String, kind: String },
     DataChanged,
+    PresentationChanged,
+    BrushChanged,
+    LegendToggled { series: String, hidden: bool },
 }
 
 /// Result of reducing one action.

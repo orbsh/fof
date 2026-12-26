@@ -474,3 +474,59 @@ fn table_source_seam_returns_pages_for_queries() {
     assert_eq!(page.rows[0].id, "a");
     assert_eq!(page.revision.as_deref(), Some("r1"));
 }
+
+#[test]
+fn presentation_and_brush_choices_flow_into_reader_state() {
+    use fof::{
+        Brush, Coordinate, Data, LayoutAxis, ReaderState, Row, Value, WorkspaceAction,
+        WorkspaceEffect, WorkspaceState,
+    };
+    let state = WorkspaceState::new(Data {
+        rows: vec![Row {
+            id: "a".to_string(),
+            fields: Value::Map(vec![]),
+        }],
+    });
+    let state = state
+        .reduce(WorkspaceAction::SetCoordinate {
+            coordinate: Some(Coordinate::Polar),
+        })
+        .unwrap();
+    assert!(
+        state
+            .effects
+            .contains(&WorkspaceEffect::PresentationChanged)
+    );
+    let state = state
+        .state
+        .reduce(WorkspaceAction::ToggleSeries {
+            series: "s1".to_string(),
+        })
+        .unwrap();
+    assert!(state.effects.contains(&WorkspaceEffect::LegendToggled {
+        series: "s1".to_string(),
+        hidden: true,
+    }));
+    let state = state
+        .state
+        .reduce(WorkspaceAction::SetBrush {
+            brush: Some(Brush {
+                axis: LayoutAxis::X,
+                min: 1.0,
+                max: 5.0,
+            }),
+        })
+        .unwrap();
+    assert!(state.effects.contains(&WorkspaceEffect::BrushChanged));
+    let reader = state.state.chart_reader_state(&ReaderState::default());
+    assert_eq!(reader.coordinate, Some(Coordinate::Polar));
+    assert_eq!(reader.hidden_series, vec!["s1".to_string()]);
+    assert_eq!(reader.brush.unwrap().max, 5.0);
+    let toggled = state
+        .state
+        .reduce(WorkspaceAction::ToggleSeries {
+            series: "s1".to_string(),
+        })
+        .unwrap();
+    assert_eq!(toggled.state.hidden_series, Vec::<String>::new());
+}
