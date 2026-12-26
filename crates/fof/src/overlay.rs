@@ -2,9 +2,11 @@
 //! DOM, images, Leptos or fluxen components; hosts own rendering and asset loading.
 
 use crate::scene::{Geometry, Scene};
+use serde::{Deserialize, Serialize};
 
 /// What kind of external content a slot is intended for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum OverlayKind {
     Tooltip,
     Legend,
@@ -15,7 +17,7 @@ pub enum OverlayKind {
 }
 
 /// An anchored location in scene coordinates plus optional data coordinates and identity.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OverlaySlot {
     pub id: String,
     pub kind: OverlayKind,
@@ -41,7 +43,7 @@ impl OverlaySlot {
 }
 
 /// An event emitted by a host-mounted overlay back into the workspace event stream.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OverlayEvent {
     pub slot_id: String,
     pub kind: String,

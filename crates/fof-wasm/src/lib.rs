@@ -1898,6 +1898,18 @@ pub fn tooltip(id: u32, row_id: &str, x: f64, y: f64) -> Result<JsValue, JsValue
     }
 }
 
+/// Return anchored overlay slots for all scene marks of context `id`.
+#[wasm_bindgen]
+pub fn overlay_slots(id: u32) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> serde_json::Value {
+        serde_json::json!(fof::mark_overlay_slots(&context.scene))
+    });
+    match result {
+        Some(value) => Ok(json_to_js(&value)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Derive a linkage slot from the context's current selection for a field name or array of field
 /// names. Returns `{ fields, tuples }` or `null` when nothing is selected.
 #[wasm_bindgen]
