@@ -79,6 +79,7 @@ mod access;
 mod anim;
 mod carrier;
 mod chrome;
+mod color;
 mod compose;
 mod data;
 mod interact;
@@ -95,6 +96,10 @@ pub use access::AccessibleTable;
 pub use anim::{Easing, MorphTransition, Transition, TransitionBaselines, TransitionTiming};
 pub use carrier::CarrierError;
 pub use chrome::{AxisHit, AxisPart, LegendHit, LegendItemLayout, LegendOrientation};
+pub use color::{
+    ColorScheme, ColorSchemeError, DataColorConfig, HighlightConfig, HighlightKind, HueRange,
+    LcDelta, Oklch, RoleOverride,
+};
 pub use compose::{Composition, GridLayout, Panel, small_multiples};
 pub use data::{DataRow, Datum};
 pub use interact::{
