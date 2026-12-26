@@ -177,8 +177,8 @@ Milestones:
    `workspace_reduce`.
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, tooltip `guide_x`/`guide_y` pixel guides, wasm table/
-   workspace exports, fluxen Addon guide lines and polar weighted donut walkthrough landed. Next
-   optional Leptos adapter, fluxen table tiles, parity and CLI checks.
+   workspace exports, optional `fof-leptos` `WorkspaceSignal` adapter, fluxen Addon guide lines
+   and polar weighted donut walkthrough landed. Next fluxen table tiles, parity and CLI checks.
 
 No v1 migration shims; `theta` and `area` are deleted. `series_colors`/`sequential_colors` remain
 as a JSON-compatible fallback for styles without `color_scheme`, while `color_scheme` is the v2

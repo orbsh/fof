@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/fof", "crates/fof-wasm"]
+members = ["crates/fof", "crates/fof-wasm", "crates/fof-leptos"]
 
 [workspace.dependencies]
 acc = { git = "https://github.com/orbsh/acc", branch = "main", features = ["serde"] }
