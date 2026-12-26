@@ -148,6 +148,9 @@ pub struct TableRow {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TableModel {
     pub columns: Vec<String>,
+    /// Active table-local sort keys, so hosts can render header indicators without reading
+    /// the separate view state.
+    pub sort: Vec<SortKey>,
     pub rows: Vec<TableRow>,
     pub total_rows: usize,
     pub page: usize,
@@ -211,6 +214,7 @@ pub fn build_table_model(
         .collect();
     TableModel {
         columns,
+        sort: view.sort.clone(),
         rows: page_rows,
         total_rows,
         page,

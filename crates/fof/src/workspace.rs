@@ -207,19 +207,29 @@ impl WorkspaceState {
         } else {
             self.hidden_series.clone()
         };
-        let categories: Vec<String> = base_spec
+        let mut category_fields: Vec<String> = base_spec
             .series
-            .as_ref()
-            .map(|series| {
-                let mut names = std::collections::BTreeSet::new();
-                for row in crate::data::rows_from_data(&self.data) {
-                    if let Some(value) = row.fields.get(&series.field) {
-                        names.insert(value.label());
-                    }
+            .iter()
+            .map(|series| series.field.clone())
+            .collect();
+        if let Some(color) = &base_spec.encoding.color
+            && matches!(
+                color.scale,
+                crate::spec::ScaleType::Band | crate::spec::ScaleType::Point
+            )
+            && !category_fields.contains(&color.field)
+        {
+            category_fields.push(color.field.clone());
+        }
+        let mut names = std::collections::BTreeSet::new();
+        for row in crate::data::rows_from_data(&self.data) {
+            for field in &category_fields {
+                if let Some(value) = row.fields.get(field) {
+                    names.insert(value.label());
                 }
-                names.into_iter().collect()
-            })
-            .unwrap_or_default();
+            }
+        }
+        let categories: Vec<String> = names.into_iter().collect();
         ChartControls::build(
             coordinate,
             mark,

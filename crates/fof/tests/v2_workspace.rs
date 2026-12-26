@@ -83,6 +83,8 @@ fn table_projection_sort_paging_and_selection_are_linked() {
     assert_eq!(sorted.total_pages, 2);
     assert_eq!(sorted.rows[0].id, "b");
     assert_eq!(sorted.rows[1].id, "c");
+    assert_eq!(sorted.sort.len(), 1);
+    assert_eq!(sorted.sort[0].field, "sales");
 
     assert_eq!(
         state
@@ -805,4 +807,30 @@ fn controls_derive_from_shared_state_and_track_external_changes() {
             .iter()
             .any(|entry| entry.series == "B" && entry.hidden)
     );
+}
+
+#[test]
+fn controls_include_discrete_colour_categories_without_series() {
+    let base: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": []},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "dept", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"},
+            "color": {"field": "dept", "scale": "band"}
+        }
+    }))
+    .unwrap();
+    let state = WorkspaceState::new(data());
+    let controls = state.controls(&base, &fof::ReaderState::default()).unwrap();
+    assert_eq!(
+        controls
+            .categories
+            .iter()
+            .map(|control| control.category.as_str())
+            .collect::<Vec<_>>(),
+        vec!["A", "B"]
+    );
+    assert_eq!(controls.legend.len(), 2);
 }
