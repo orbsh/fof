@@ -9,7 +9,7 @@
 //! `resize(ctx, w, h)`, `unmount(ctx)`.
 //!
 //! `data` (mount/update payload): `{ spec, data?, state? }`; `options` (mount-time):
-//! `{ style, margin }`; `delta` (apply): any of `{ spec?, data?, row_delta?, state? }`.
+//! `{ style, margin }`; `delta` (apply): any of `{ spec?, data?, row_delta?, state?, style? }`.
 //! A `spec` delta without `data`/`row_delta` resets the table to the new spec's inline rows.
 
 use std::cell::{Cell, RefCell};
@@ -95,6 +95,8 @@ struct Delta {
     row_delta: Option<DataDelta>,
     #[serde(default)]
     state: Option<ReaderState>,
+    #[serde(default)]
+    style: Option<Style>,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -772,6 +774,9 @@ fn apply_delta(document: &mut Document, delta: &Delta) -> Result<(), String> {
     if let Some(state) = &delta.state {
         document.state = state.clone();
     }
+    if let Some(style) = &delta.style {
+        document.style = style.clone();
+    }
     Ok(())
 }
 
@@ -913,7 +918,7 @@ pub fn mount(
     Ok(id)
 }
 
-/// Apply one delta (`spec`, `data`, `row_delta`, `state` — any subset). The delta is atomic:
+/// Apply one delta (`spec`, `data`, `row_delta`, `state`, `style` — any subset). The delta is atomic:
 /// on error the previous document and scene stay.
 #[wasm_bindgen]
 pub fn apply(id: u32, delta: JsValue) -> Result<(), JsValue> {

@@ -198,6 +198,9 @@ Milestones:
    payload builders and `OverlayPlacement` size constraints, host overlay events fed back into
    the reducer (`WorkspaceAction::OverlayEvent`) and polar weighted donut walkthrough landed; parity rebuilt against wasm and passes 264/264 checks with zero errors.
 
+Known gaps:
+- 折线辅助线仍不正确（2026-12-27，待修）：当前 `guide_hit_row` / `TooltipLayout.guide` 在真实折线场景（stage / Addon）尚未验证通过；需要复核垂直 x 辅助线的命中与显示、多 series 交点圆点和横向对比、柱/极坐标辅助线与 Addon 渲染的一致性。
+
 No v1 migration shims; `theta` and `area` are deleted. `series_colors`/`sequential_colors` remain
 as a JSON-compatible fallback for styles without `color_scheme`, while `color_scheme` is the v2
 source of truth when present. ADR 0110 records the v2 grammar, colour, table/workspace and overlay
