@@ -651,6 +651,9 @@ pub struct BandScale {
     /// Optional non-negative weights per domain entry; weighted bands fill the whole range
     /// contiguously (used by the v2 pie B category-weight layout).
     pub weights: Option<Vec<f64>>,
+    /// Fraction of each band step occupied by the band (default [`BAND_OCCUPANCY`]; weighted
+    /// bands default to 1.0 so pie slices touch).
+    pub occupancy: f64,
 }
 
 impl BandScale {
@@ -662,7 +665,16 @@ impl BandScale {
             start,
             end,
             weights: None,
+            occupancy: BAND_OCCUPANCY,
         }
+    }
+
+    /// Set the fraction of each band step occupied by the band (clamped to 0..=1).
+    pub fn with_occupancy(mut self, occupancy: f64) -> Self {
+        if occupancy.is_finite() {
+            self.occupancy = occupancy.clamp(0.0, 1.0);
+        }
+        self
     }
 
     /// Build a band scale whose bands are weighted by `weights` (one per domain entry). The
@@ -681,6 +693,7 @@ impl BandScale {
                 start,
                 end,
                 weights: None,
+                occupancy: BAND_OCCUPANCY,
             };
         }
         let total: f64 = weights.iter().sum();
@@ -693,6 +706,7 @@ impl BandScale {
             start,
             end,
             weights: Some(weights),
+            occupancy: 1.0,
         }
     }
 
@@ -704,9 +718,9 @@ impl BandScale {
         (self.end - self.start) / self.domain.len() as f64
     }
 
-    /// Width of one band (90% of its step).
+    /// Width of one band (its step times the occupancy fraction).
     pub fn bandwidth(&self) -> f64 {
-        self.step() * BAND_OCCUPANCY
+        self.step() * self.occupancy
     }
 
     fn pad(&self) -> f64 {
@@ -722,8 +736,11 @@ impl BandScale {
             let prefix: f64 = weights.iter().take(index).sum();
             let width = weights[index];
             let span = self.end - self.start;
-            let a = self.start + prefix * span;
-            let b = a + width * span;
+            let slot_start = self.start + prefix * span;
+            let slot = width * span;
+            let inset = slot * (1.0 - self.occupancy) / 2.0;
+            let a = slot_start + inset;
+            let b = a + slot * self.occupancy;
             return Some((a, b));
         }
         let start = self.start + index as f64 * self.step() + self.pad();

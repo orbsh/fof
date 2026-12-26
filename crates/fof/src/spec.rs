@@ -56,6 +56,10 @@ pub struct AxisLayout {
     /// Treat the value axis as the full 0..1 radial extent (polar bar / donut rings).
     #[serde(default)]
     pub unit_extent: bool,
+    /// Optional category band occupancy fraction (0..=1); default 0.9 for uniform bands and
+    /// 1.0 for weighted bands. Lower values open gaps between category bands/slices.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub band_occupancy: Option<f64>,
 }
 
 /// Display style for line marks (v2: `area` is a line style, not a separate mark).

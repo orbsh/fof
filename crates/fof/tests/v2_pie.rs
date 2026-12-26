@@ -148,3 +148,31 @@ fn weighted_band_axis_layout_roundtrips_json() {
         json!({"category_weights": "share", "unit_extent": true})
     );
 }
+
+#[test]
+fn band_occupancy_opens_gaps_between_category_bands() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "a", "fields": {"cat": "A", "value": 1}},
+            {"id": "b", "fields": {"cat": "B", "value": 2}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        },
+        "axis_layout": {"band_occupancy": 0.5}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style(0.0)).unwrap();
+    let Geometry::Rect { x, width, .. } = &scene.marks[0].geometry else {
+        panic!("expected rect");
+    };
+    approx(*width, 82.5);
+    approx(*x, 91.25);
+    let Geometry::Rect { x, .. } = &scene.marks[1].geometry else {
+        panic!("expected rect");
+    };
+    approx(*x, 256.25);
+}

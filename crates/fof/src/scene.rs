@@ -1353,6 +1353,7 @@ fn build_scale(
     range: (f64, f64),
     include_zero: bool,
     weights_field: Option<&str>,
+    band_occupancy: Option<f64>,
 ) -> Result<BuiltScale, SceneError> {
     let path = encoding_path(channel).field("field");
     let field = &declared.field;
@@ -1500,11 +1501,19 @@ fn build_scale(
                     }
                     weights.push(total);
                 }
-                return Ok(BuiltScale::Band(BandScale::weighted(
-                    domain, weights, range.0, range.1,
-                )));
+                let scale = BandScale::weighted(domain, weights, range.0, range.1);
+                let scale = match band_occupancy {
+                    Some(occupancy) => scale.with_occupancy(occupancy),
+                    None => scale,
+                };
+                return Ok(BuiltScale::Band(scale));
             }
-            Ok(BuiltScale::Band(BandScale::new(domain, range.0, range.1)))
+            let scale = BandScale::new(domain, range.0, range.1);
+            let scale = match band_occupancy {
+                Some(occupancy) => scale.with_occupancy(occupancy),
+                None => scale,
+            };
+            Ok(BuiltScale::Band(scale))
         }
         ScaleType::Point => {
             let domain = unique_datums(rows.iter().filter_map(|row| row.get(field)));
@@ -4230,6 +4239,18 @@ fn build_scene_with_impl(
         .axis_layout
         .as_ref()
         .and_then(|layout| layout.category_weights.as_deref());
+    let band_occupancy = effective
+        .axis_layout
+        .as_ref()
+        .and_then(|layout| layout.band_occupancy);
+    if let Some(occupancy) = band_occupancy
+        && (!occupancy.is_finite() || !(0.0..=1.0).contains(&occupancy))
+    {
+        return Err(render_error(
+            Path::new().field("axis_layout").field("band_occupancy"),
+            "band_occupancy must be finite and between 0 and 1",
+        ));
+    }
     let x_scale = build_scale(
         "x",
         &effective.encoding.x,
@@ -4237,6 +4258,7 @@ fn build_scene_with_impl(
         x_range,
         include_zero_x,
         weights_field,
+        band_occupancy,
     )?;
     let y_scale = build_scale(
         "y",
@@ -4245,6 +4267,7 @@ fn build_scene_with_impl(
         y_range,
         include_zero_y,
         weights_field,
+        band_occupancy,
     )?;
 
     let (x_scale, y_scale, stack_segments) = if stack_supported {
