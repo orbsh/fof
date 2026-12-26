@@ -33,7 +33,8 @@ contract:
 - external hosts get `OverlaySlot`/`OverlayEvent` anchors (including `mark_overlay_slots(&Scene)`)
   and tooltip `guide_x`/`guide_y` pixel guides so DOM/Leptos/fluxen components can be mounted at
   data positions; continuous/category data↔pixel mapping works in polar coordinates too
-  (`polar_pixel_at`/`polar_pixel_at_label` with normalised angle/radius fractions).
+  (`polar_pixel_at`/`polar_pixel_at_label` with normalised angle/radius fractions); overlay events
+  return through `WorkspaceAction::OverlayEvent` and update the same selection/hover/focus state.
 
 ## Decision
 

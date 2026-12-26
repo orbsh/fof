@@ -332,3 +332,46 @@ fn shared_color_scheme_lives_in_workspace_state() {
         .unwrap();
     assert!(!noop.effects.contains(&WorkspaceEffect::ColorSchemeChanged));
 }
+
+#[test]
+fn overlay_events_feed_back_into_workspace_state() {
+    use fof::{Data, OverlayEvent, Row, Value, WorkspaceAction, WorkspaceEffect, WorkspaceState};
+    let data = Data {
+        rows: vec![
+            Row {
+                id: "a".to_string(),
+                fields: Value::Map(vec![]),
+            },
+            Row {
+                id: "b".to_string(),
+                fields: Value::Map(vec![]),
+            },
+        ],
+    };
+    let state = WorkspaceState::new(data);
+    let mut event = OverlayEvent::new("slot-1", "select");
+    event.row_id = Some("a".to_string());
+    let update = state
+        .reduce(WorkspaceAction::OverlayEvent { event })
+        .unwrap();
+    assert_eq!(update.state.selection, vec!["a".to_string()]);
+    assert!(update.effects.contains(&WorkspaceEffect::SelectionChanged));
+    assert!(update.effects.contains(&WorkspaceEffect::Overlay {
+        slot_id: "slot-1".to_string(),
+        kind: "select".to_string(),
+    }));
+    let mut hover = OverlayEvent::new("slot-2", "hover");
+    hover.row_id = Some("b".to_string());
+    let update = update
+        .state
+        .reduce(WorkspaceAction::OverlayEvent { event: hover })
+        .unwrap();
+    assert_eq!(update.state.hover.as_deref(), Some("b"));
+    let mut toggle = OverlayEvent::new("slot-1", "toggle");
+    toggle.row_id = Some("a".to_string());
+    let update = update
+        .state
+        .reduce(WorkspaceAction::OverlayEvent { event: toggle })
+        .unwrap();
+    assert!(update.state.selection.is_empty());
+}

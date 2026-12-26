@@ -4,6 +4,7 @@
 use std::fmt;
 
 use crate::color::ColorScheme;
+use crate::overlay::OverlayEvent;
 use crate::scene::Style;
 use crate::spec::{Data, Predicate, SortKey, Spec, Transform, Value};
 use crate::state::ReaderState;
@@ -153,6 +154,46 @@ impl WorkspaceState {
                     effects.push(WorkspaceEffect::ColorSchemeChanged);
                 }
             }
+            WorkspaceAction::OverlayEvent { event } => {
+                effects.push(WorkspaceEffect::Overlay {
+                    slot_id: event.slot_id.clone(),
+                    kind: event.kind.clone(),
+                });
+                match event.kind.as_str() {
+                    "select" => {
+                        if let Some(row_id) = event.row_id {
+                            if next.selection != vec![row_id.clone()] {
+                                next.selection = vec![row_id];
+                                effects.push(WorkspaceEffect::SelectionChanged);
+                            }
+                        }
+                    }
+                    "toggle" => {
+                        if let Some(row_id) = event.row_id {
+                            if let Some(index) = next.selection.iter().position(|id| id == &row_id)
+                            {
+                                next.selection.remove(index);
+                            } else {
+                                next.selection.push(row_id);
+                            }
+                            effects.push(WorkspaceEffect::SelectionChanged);
+                        }
+                    }
+                    "hover" => {
+                        if next.hover != event.row_id {
+                            next.hover = event.row_id;
+                            effects.push(WorkspaceEffect::SelectionChanged);
+                        }
+                    }
+                    "focus" => {
+                        if next.focus != event.row_id {
+                            next.focus = event.row_id;
+                            effects.push(WorkspaceEffect::SelectionChanged);
+                        }
+                    }
+                    _ => {}
+                }
+            }
             WorkspaceAction::SetHover { id } => {
                 if next.hover != id {
                     next.hover = id;
@@ -277,6 +318,10 @@ pub enum WorkspaceAction {
         field: String,
         value: Value,
     },
+    /// A host-mounted overlay emitted an event back into the workspace reducer.
+    OverlayEvent {
+        event: OverlayEvent,
+    },
 }
 
 /// Selection composition mode for [`WorkspaceAction::SelectRows`].
@@ -297,6 +342,7 @@ pub enum WorkspaceEffect {
     TableViewChanged,
     DataEdited { row_id: String, field: String },
     ColorSchemeChanged,
+    Overlay { slot_id: String, kind: String },
 }
 
 /// Result of reducing one action.
