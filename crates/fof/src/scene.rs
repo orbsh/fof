@@ -8,7 +8,7 @@
 
 use crate::curve::monotone_smooth;
 use crate::data::{DataRow, Datum, evaluate};
-use crate::scale::{BandScale, LinearScale, LogScale, PointScale, TimeScale, time_ms};
+use crate::scale::{BandScale, LinearScale, LogScale, PointScale, SqrtScale, TimeScale, time_ms};
 use crate::spec::{
     Channel, Coordinate, Data, Encoding, Interaction, LayoutAxis, Mark, ScaleType, Spec, StackMode,
     Transform,
@@ -1117,6 +1117,7 @@ struct Plot {
 enum BuiltScale {
     Linear(LinearScale),
     Log(LogScale),
+    Sqrt(SqrtScale),
     Time(TimeScale),
     Band(BandScale),
     Point(PointScale),
@@ -1127,6 +1128,7 @@ impl BuiltScale {
         match self {
             BuiltScale::Linear(_) => ScaleType::Linear,
             BuiltScale::Log(_) => ScaleType::Log,
+            BuiltScale::Sqrt(_) => ScaleType::Sqrt,
             BuiltScale::Time(_) => ScaleType::Time,
             BuiltScale::Band(_) => ScaleType::Band,
             BuiltScale::Point(_) => ScaleType::Point,
@@ -1143,6 +1145,10 @@ impl BuiltScale {
                 min: scale.min,
                 max: scale.max,
             },
+            BuiltScale::Sqrt(scale) => Domain::Continuous {
+                min: scale.min,
+                max: scale.max,
+            },
             BuiltScale::Time(scale) => Domain::Continuous {
                 min: scale.min,
                 max: scale.max,
@@ -1156,6 +1162,7 @@ impl BuiltScale {
         match self {
             BuiltScale::Linear(scale) => (scale.start, scale.end),
             BuiltScale::Log(scale) => (scale.start, scale.end),
+            BuiltScale::Sqrt(scale) => (scale.start, scale.end),
             BuiltScale::Time(scale) => (scale.start, scale.end),
             BuiltScale::Band(scale) => (scale.start, scale.end),
             BuiltScale::Point(scale) => (scale.start, scale.end),
@@ -1181,6 +1188,15 @@ impl BuiltScale {
                 })
                 .collect(),
             BuiltScale::Log(scale) => scale
+                .ticks()
+                .into_iter()
+                .map(|(value, label)| TickInfo {
+                    value: Some(value),
+                    label,
+                    position: scale.map(value),
+                })
+                .collect(),
+            BuiltScale::Sqrt(scale) => scale
                 .ticks()
                 .into_iter()
                 .map(|(value, label)| TickInfo {
@@ -1243,6 +1259,15 @@ impl BuiltScale {
                     render_error(
                         path.clone(),
                         format!("log scale requires numeric values in field {field:?}"),
+                    )
+                }),
+            BuiltScale::Sqrt(scale) => datum
+                .as_number()
+                .map(|value| scale.map(value))
+                .ok_or_else(|| {
+                    render_error(
+                        path.clone(),
+                        format!("sqrt scale requires numeric values in field {field:?}"),
                     )
                 }),
             BuiltScale::Time(scale) => time_ms(datum)
@@ -1371,6 +1396,34 @@ fn build_scale(
                 max = 1.0;
             }
             Ok(BuiltScale::Log(LogScale::new(min, max, range.0, range.1)))
+        }
+        ScaleType::Sqrt => {
+            let mut min = f64::INFINITY;
+            let mut max = f64::NEG_INFINITY;
+            let mut seen = false;
+            for row in rows {
+                let datum = field_required(row, field, &path)?;
+                let Some(value) = datum.as_number() else {
+                    return Err(render_error(
+                        path.clone(),
+                        format!("sqrt scale requires numeric values in field {field:?}"),
+                    ));
+                };
+                if value < 0.0 {
+                    return Err(render_error(
+                        path.clone(),
+                        format!("sqrt scale requires non-negative values in field {field:?}"),
+                    ));
+                }
+                seen = true;
+                min = min.min(value);
+                max = max.max(value);
+            }
+            if !seen {
+                min = 0.0;
+                max = 0.0;
+            }
+            Ok(BuiltScale::Sqrt(SqrtScale::new(min, max, range.0, range.1)))
         }
         ScaleType::Time => {
             let mut min = f64::INFINITY;
@@ -1792,7 +1845,9 @@ fn dodge_offset(scale: &BuiltScale, slot: usize, count: usize) -> f64 {
     let span = match scale {
         BuiltScale::Band(band) => band.bandwidth(),
         BuiltScale::Point(point) => point.step(),
-        BuiltScale::Linear(_) | BuiltScale::Log(_) | BuiltScale::Time(_) => return 0.0,
+        BuiltScale::Linear(_) | BuiltScale::Log(_) | BuiltScale::Sqrt(_) | BuiltScale::Time(_) => {
+            return 0.0;
+        }
     };
     ((slot as f64 + 0.5) / count as f64 - 0.5) * span
 }
@@ -3529,11 +3584,11 @@ fn check_mark_compat(mark: Mark, spec: &Spec, path: Path) -> Result<(), SceneErr
         Mark::Line => {
             if !matches!(
                 spec.encoding.y.scale,
-                ScaleType::Linear | ScaleType::Log | ScaleType::Time
+                ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
             ) {
                 return Err(render_error(
                     encoding_path("y").field("scale"),
-                    "line requires a linear, log or time y scale",
+                    "line requires a linear, log, sqrt or time y scale",
                 ));
             }
             if spec.line.fill && spec.encoding.y.scale != ScaleType::Linear {
@@ -3558,11 +3613,11 @@ fn check_mark_compat(mark: Mark, spec: &Spec, path: Path) -> Result<(), SceneErr
             let horizontal =
                 matches!(
                     spec.encoding.y.scale,
-                    ScaleType::Linear | ScaleType::Log | ScaleType::Time
+                    ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
                 ) && matches!(spec.encoding.x.scale, ScaleType::Band | ScaleType::Point);
             let vertical = matches!(
                 spec.encoding.x.scale,
-                ScaleType::Linear | ScaleType::Log | ScaleType::Time
+                ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
             ) && matches!(spec.encoding.y.scale, ScaleType::Band | ScaleType::Point);
             if !horizontal && !vertical {
                 return Err(render_error(
@@ -3920,11 +3975,11 @@ fn build_scene_with_impl(
         Mark::Line => {
             if !matches!(
                 effective.encoding.y.scale,
-                ScaleType::Linear | ScaleType::Log | ScaleType::Time
+                ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
             ) {
                 return Err(render_error(
                     encoding_path("y").field("scale"),
-                    "line requires a linear, log or time y scale",
+                    "line requires a linear, log, sqrt or time y scale",
                 ));
             }
             if effective.line.fill && effective.encoding.y.scale != ScaleType::Linear {

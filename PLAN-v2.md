@@ -160,8 +160,9 @@ Milestones:
    category hash slots + explicit pins, continuous data colour mapping, deterministic unit tests.
 2. **V2-2 Grammar and axis engine** — in progress: axis primitives (`ScaleTransform`,
    `CategoryLayout`, weighted/explicit intervals, subdivision/dodge), monotone visual smoothing
-   (`monotone_smooth`), removal of `theta`/`area`, and line fill/smooth/closed styles landed;
-   next wire generic axis transforms and two-axis spec into the scene and simplify validation.
+   `monotone_smooth`), removal of `theta`/`area`, line fill/smooth/closed styles, and a
+   `sqrt` continuous scale (area-proportional radius) landed; next wire generic axis transforms
+   and two-axis spec into the scene and simplify validation.
 3. **V2-3 Category layout and coordinate** — category weights/spacing/dodge subdivision, unit
    radial extent, axis swap/flip, pie B + flipped stacked-bar pie, polar axes/hit testing.
 4. **V2-4 Workspace and table** — foundation landed: `TableModel`/`TableViewState`,

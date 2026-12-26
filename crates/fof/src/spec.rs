@@ -156,6 +156,7 @@ pub struct Channel {
 pub enum ScaleType {
     Linear,
     Log,
+    Sqrt,
     Time,
     Band,
     Point,

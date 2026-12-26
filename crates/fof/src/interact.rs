@@ -330,7 +330,7 @@ impl Scene {
         let scale = self.scales.iter().find(|scale| scale.channel == channel)?;
         if !matches!(
             scale.scale,
-            ScaleType::Linear | ScaleType::Log | ScaleType::Time
+            ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
         ) {
             return None;
         }
@@ -361,6 +361,12 @@ impl Scene {
                 }
                 (value.ln() - min.ln()) / (max.ln() - min.ln())
             }
+            ScaleType::Sqrt => {
+                if value < 0.0 {
+                    return None;
+                }
+                (value.sqrt() - min.sqrt()) / (max.sqrt() - min.sqrt())
+            }
             _ => (value - min) / (max - min),
         };
         Some(start + t * (end - start))
@@ -375,6 +381,10 @@ impl Scene {
         let t = ((pixel - start) / (end - start)).clamp(0.0, 1.0);
         Some(match kind {
             ScaleType::Log => min * (max / min).powf(t),
+            ScaleType::Sqrt => {
+                let root = min.sqrt() + t * (max.sqrt() - min.sqrt());
+                root * root
+            }
             _ => min + t * (max - min),
         })
     }

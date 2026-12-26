@@ -84,6 +84,7 @@ pub enum Code {
     FieldMissingInRows,
     FieldHasNullValues,
     ScaleRequiresNumeric,
+    ScaleRequiresNonNegative,
     ScaleNotAllowed,
     BarNeedsBandScale,
     EmptySortKeys,
@@ -202,6 +203,7 @@ impl Code {
             Code::FieldMissingInRows => "field_missing_in_rows",
             Code::FieldHasNullValues => "field_has_null_values",
             Code::ScaleRequiresNumeric => "scale_requires_numeric",
+            Code::ScaleRequiresNonNegative => "scale_requires_non_negative",
             Code::ScaleNotAllowed => "scale_not_allowed",
             Code::BarNeedsBandScale => "bar_needs_band_scale",
             Code::EmptySortKeys => "empty_sort_keys",
@@ -390,6 +392,7 @@ struct Profile {
     nulls: usize,
     non_numeric: usize,
     non_positive: usize,
+    negative: usize,
     invalid_time: usize,
     total: usize,
 }
@@ -407,6 +410,10 @@ impl Profile {
         self.non_numeric == 0 && self.non_positive == 0
     }
 
+    fn non_negative_all(&self) -> bool {
+        self.non_numeric == 0 && self.negative == 0
+    }
+
     fn time_all(&self) -> bool {
         self.invalid_time == 0 && self.nulls == 0
     }
@@ -417,6 +424,7 @@ impl Profile {
             nulls: 0,
             non_numeric: 0,
             non_positive: 0,
+            negative: 0,
             invalid_time: 0,
             total,
         }
@@ -428,6 +436,7 @@ impl Profile {
             nulls: 0,
             non_numeric: total,
             non_positive: 0,
+            negative: 0,
             invalid_time: total,
             total,
         }
@@ -520,6 +529,7 @@ fn validate_rows(data: &Data, ck: &mut Checker) -> Schema {
                 nulls: 0,
                 non_numeric: 0,
                 non_positive: 0,
+                negative: 0,
                 invalid_time: 0,
                 total,
             });
@@ -540,6 +550,9 @@ fn validate_rows(data: &Data, ck: &mut Checker) -> Schema {
                     if *i <= 0 {
                         profile.non_positive += 1;
                     }
+                    if *i < 0 {
+                        profile.negative += 1;
+                    }
                 }
                 Value::Uint(u) => {
                     if *u == 0 {
@@ -549,6 +562,9 @@ fn validate_rows(data: &Data, ck: &mut Checker) -> Schema {
                 Value::Float(f) => {
                     if !f.is_finite() || *f <= 0.0 {
                         profile.non_positive += 1;
+                    }
+                    if *f < 0.0 {
+                        profile.negative += 1;
                     }
                     if !f.is_finite() {
                         profile.invalid_time += 1;
@@ -1861,6 +1877,7 @@ fn scale_name(scale: ScaleType) -> &'static str {
     match scale {
         ScaleType::Linear => "linear",
         ScaleType::Log => "log",
+        ScaleType::Sqrt => "sqrt",
         ScaleType::Time => "time",
         ScaleType::Band => "band",
         ScaleType::Point => "point",
@@ -1895,7 +1912,11 @@ fn validate_channel(ck: &mut Checker, name: &str, channel: &Channel, schema: &Sc
         );
         return;
     }
-    if matches!(channel.scale, ScaleType::Linear | ScaleType::Log) && !profile.numeric_all() {
+    if matches!(
+        channel.scale,
+        ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt
+    ) && !profile.numeric_all()
+    {
         ck.error(
             base.clone().field("field"),
             Code::ScaleRequiresNumeric,
@@ -1912,6 +1933,16 @@ fn validate_channel(ck: &mut Checker, name: &str, channel: &Channel, schema: &Sc
             Code::ScaleRequiresPositive,
             format!(
                 "log scale on channel {name} requires positive values in field {:?}",
+                channel.field
+            ),
+        );
+    }
+    if channel.scale == ScaleType::Sqrt && !profile.non_negative_all() {
+        ck.error(
+            base.clone().field("field"),
+            Code::ScaleRequiresNonNegative,
+            format!(
+                "sqrt scale on channel {name} requires non-negative values in field {:?}",
                 channel.field
             ),
         );

@@ -129,6 +129,75 @@ impl LogScale {
     }
 }
 
+/// A square-root positional scale over non-negative values (area-proportional radius encoding).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SqrtScale {
+    pub min: f64,
+    pub max: f64,
+    pub start: f64,
+    pub end: f64,
+}
+
+impl SqrtScale {
+    /// Build a sqrt scale over a non-negative domain. A zero-width domain expands by half a
+    /// square-root unit on each side so one value still maps into the range.
+    pub fn new(mut min: f64, mut max: f64, start: f64, end: f64) -> Self {
+        min = min.max(0.0);
+        max = max.max(0.0);
+        if min > max {
+            std::mem::swap(&mut min, &mut max);
+        }
+        if min == max {
+            let root = min.sqrt();
+            let low = (root - 0.5).max(0.0);
+            let high = root + 0.5;
+            min = low * low;
+            max = high * high;
+        }
+        Self {
+            min,
+            max,
+            start,
+            end,
+        }
+    }
+
+    /// Map a non-negative data value into the range; negative values clamp to `start`.
+    pub fn map(&self, value: f64) -> f64 {
+        if value <= 0.0 {
+            return self.start;
+        }
+        let lo = self.min.sqrt();
+        let hi = self.max.sqrt();
+        if hi == lo {
+            return self.start;
+        }
+        let t = (value.sqrt() - lo) / (hi - lo);
+        self.start + t * (self.end - self.start)
+    }
+
+    /// Linear ticks in square-root space, labelled and returned in raw data units.
+    pub fn ticks(&self) -> Vec<(f64, String)> {
+        let lo = self.min.sqrt();
+        let hi = self.max.sqrt();
+        let mut ticks: Vec<(f64, String)> = linear_ticks(lo, hi, TARGET_TICKS)
+            .into_iter()
+            .map(|(value, _)| {
+                let raw = value * value;
+                let raw = raw.max(self.min).min(self.max);
+                (raw, crate::data::format_number(raw))
+            })
+            .collect();
+        if ticks.is_empty() {
+            ticks.push((self.min, crate::data::format_number(self.min)));
+            if self.max != self.min {
+                ticks.push((self.max, crate::data::format_number(self.max)));
+            }
+        }
+        ticks
+    }
+}
+
 /// A time axis scale over UTC milliseconds. Values may be given as ISO-8601 strings or as
 /// numeric Unix epoch milliseconds; labels are UTC.
 #[derive(Debug, Clone, PartialEq)]
