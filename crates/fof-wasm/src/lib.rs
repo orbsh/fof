@@ -570,10 +570,27 @@ fn send_event(hooks: &JsValue, event: &Event) {
     let _ = js_sys::Reflect::apply(&send, hooks, &args);
 }
 
-fn pointer_input(context: &mut Context, pointer: PointerEvent) {
+fn dispatch_events(id: u32, events: Vec<Event>) {
+    if events.is_empty() {
+        return;
+    }
+    let hooks = CONTEXTS.with(|contexts| {
+        contexts
+            .borrow()
+            .get(&id)
+            .map(|context| context.hooks.clone())
+    });
+    if let Some(hooks) = hooks {
+        for event in &events {
+            send_event(&hooks, event);
+        }
+    }
+}
+
+fn pointer_input(context: &mut Context, pointer: PointerEvent) -> Vec<Event> {
     let (next_state, event_list) = events(&context.scene, &pointer, &context.doc.state);
     if next_state == context.doc.state && event_list.is_empty() {
-        return;
+        return Vec::new();
     }
     let previous = context.doc.state.clone();
     context.doc.state = next_state;
@@ -583,13 +600,12 @@ fn pointer_input(context: &mut Context, pointer: PointerEvent) {
             context.transition = None;
             clear_error(context);
             paint_context(context);
-            for event in &event_list {
-                send_event(&context.hooks, event);
-            }
+            event_list
         }
         Err(message) => {
             context.doc.state = previous;
             report_error(context, &message);
+            Vec::new()
         }
     }
 }
@@ -651,7 +667,6 @@ fn apply_legend_toggle(
             context.transition = None;
             clear_error(context);
             paint_context(context);
-            send_event(&context.hooks, &event);
             Some(event)
         }
         Err(message) => {
@@ -677,10 +692,10 @@ fn parse_key(name: &str) -> Option<Key> {
     }
 }
 
-fn key_input(context: &mut Context, key: Key, extend: bool) {
+fn key_input(context: &mut Context, key: Key, extend: bool) -> Vec<Event> {
     let (next_state, event_list) = key_event(&context.scene, key, extend, &context.doc.state);
     if next_state == context.doc.state && event_list.is_empty() {
-        return;
+        return Vec::new();
     }
     let previous = context.doc.state.clone();
     context.doc.state = next_state;
@@ -690,13 +705,12 @@ fn key_input(context: &mut Context, key: Key, extend: bool) {
             context.transition = None;
             clear_error(context);
             paint_context(context);
-            for event in &event_list {
-                send_event(&context.hooks, event);
-            }
+            event_list
         }
         Err(message) => {
             context.doc.state = previous;
             report_error(context, &message);
+            Vec::new()
         }
     }
 }
@@ -707,8 +721,12 @@ fn key_input(context: &mut Context, key: Key, extend: bool) {
 #[wasm_bindgen]
 pub fn key(id: u32, key: &str, extend: bool) -> Result<(), JsValue> {
     let parsed = parse_key(key).ok_or_else(|| err(format!("fof: unknown key {key:?}")))?;
-    match with_context(id, |context| key_input(context, parsed, extend)) {
-        Some(()) => Ok(()),
+    let events = with_context(id, |context| key_input(context, parsed, extend));
+    match events {
+        Some(events) => {
+            dispatch_events(id, events);
+            Ok(())
+        }
         None => Err(err(format!("fof: unknown context {id}"))),
     }
 }
@@ -807,27 +825,26 @@ pub fn mount(
     let move_cb = Closure::<dyn FnMut(WebPointerEvent)>::new(move |event: WebPointerEvent| {
         let x = f64::from(event.offset_x());
         let y = f64::from(event.offset_y());
-        with_context(id, |context| {
+        let events = with_context(id, |context| {
             if let Some((start_x, start_y)) = context.drag_start
                 && context.scene.controls.interaction.brush.is_some()
                 && (x - start_x).hypot(y - start_y) >= 4.0
             {
-                pointer_input(
+                return pointer_input(
                     context,
                     PointerEvent::BrushPreview {
                         start: (start_x, start_y),
                         end: (x, y),
                     },
                 );
-                return;
             }
-            pointer_input(context, PointerEvent::Move { x, y });
+            pointer_input(context, PointerEvent::Move { x, y })
         });
+        dispatch_events(id, events.unwrap_or_default());
     });
     let leave_cb = Closure::<dyn FnMut(WebPointerEvent)>::new(move |_event: WebPointerEvent| {
-        with_context(id, |context| {
-            pointer_input(context, PointerEvent::Leave);
-        });
+        let events = with_context(id, |context| pointer_input(context, PointerEvent::Leave));
+        dispatch_events(id, events.unwrap_or_default());
     });
     let down_cb = Closure::<dyn FnMut(WebPointerEvent)>::new(move |event: WebPointerEvent| {
         let x = f64::from(event.offset_x());
@@ -838,22 +855,22 @@ pub fn mount(
         let x = f64::from(event.offset_x());
         let y = f64::from(event.offset_y());
         let extend = event.shift_key() || event.ctrl_key() || event.meta_key();
-        with_context(id, |context| {
+        let events = with_context(id, |context| {
             if let Some((start_x, start_y)) = context.drag_start.take() {
                 let dragged = (x - start_x).hypot(y - start_y) >= 4.0;
                 if dragged && context.scene.controls.interaction.brush.is_some() {
-                    pointer_input(
+                    return pointer_input(
                         context,
                         PointerEvent::Brush {
                             start: (start_x, start_y),
                             end: (x, y),
                         },
                     );
-                    return;
                 }
             }
-            pointer_input(context, PointerEvent::Click { x, y, extend });
+            pointer_input(context, PointerEvent::Click { x, y, extend })
         });
+        dispatch_events(id, events.unwrap_or_default());
     });
     for (name, callback) in [
         (
@@ -1703,6 +1720,7 @@ pub fn legend_click_wrapped(
     match result {
         Some(Some(event)) => {
             let (_, payload) = event_payload(&event);
+            dispatch_events(id, vec![event]);
             Ok(json_to_js(&payload))
         }
         Some(None) => Ok(JsValue::NULL),
@@ -1771,6 +1789,7 @@ pub fn legend_click(
     match result {
         Some(Some(event)) => {
             let (_, payload) = event_payload(&event);
+            dispatch_events(id, vec![event]);
             Ok(json_to_js(&payload))
         }
         Some(None) => Ok(JsValue::NULL),

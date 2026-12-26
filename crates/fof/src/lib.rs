@@ -60,7 +60,7 @@
 //! like predicate ignore_case option (ADR 0101). M96: percent group-share transform
 //! (ADR 0102). M97: HTML accessible-table export (ADR 0103). M98: top_n per-partition row
 //! selection transform (ADR 0104). M99: log transform (ADR 0105). M100: exp transform
-//! (ADR 0106).
+//! (ADR 0106). M101: reentrant-safe wasm event dispatch and browser overlay hooks (ADR 0107).
 
 #![cfg_attr(
     test,

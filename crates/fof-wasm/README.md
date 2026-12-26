@@ -189,7 +189,10 @@ await promise; // true when finished, false when cancelled
   commits `brush`; modifier keys (shift/ctrl/meta) set the multi-select `extend` flag. Events go
   up as `host.send(event, payload)` with `event` one of `hover`, `leave`, `select`, `brush`,
   `brush_preview` (live during a brush drag), `focus`, `activate`, `legend_toggle`, and the payload carrying row
-  identity, series, field values, selection and pointer context.
+  identity, series, field values, selection and pointer context. Events are delivered from the
+  enclosing callback only after the wasm context borrow is released (M101, ADR 0107), so a
+  `host.send` callback may call `tooltip`, `legend_layout`, `mark_hit` or other queries
+  synchronously without trapping on a re-entrant borrow.
 
 ## Build
 
