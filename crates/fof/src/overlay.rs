@@ -97,6 +97,45 @@ fn geometry_anchor(geometry: &Geometry) -> (f64, f64) {
     }
 }
 
+/// A source of overlay slots for a rendered scene. Hosts register providers (mark anchors,
+/// annotations, legends, custom widgets) and render the combined slot list.
+pub trait OverlayProvider {
+    fn slots(&self, scene: &Scene) -> Vec<OverlaySlot>;
+}
+
+/// Default provider exposing one slot per scene mark (including tooltip/annotation anchors).
+pub struct MarkOverlayProvider;
+
+impl OverlayProvider for MarkOverlayProvider {
+    fn slots(&self, scene: &Scene) -> Vec<OverlaySlot> {
+        mark_overlay_slots(scene)
+    }
+}
+
+/// Ordered collection of overlay providers; `slots` concatenates their output for a scene.
+#[derive(Default)]
+pub struct OverlayRegistry {
+    providers: Vec<Box<dyn OverlayProvider>>,
+}
+
+impl OverlayRegistry {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add(&mut self, provider: impl OverlayProvider + 'static) {
+        self.providers.push(Box::new(provider));
+    }
+
+    pub fn slots(&self, scene: &Scene) -> Vec<OverlaySlot> {
+        let mut slots = Vec::new();
+        for provider in &self.providers {
+            slots.extend(provider.slots(scene));
+        }
+        slots
+    }
+}
+
 /// Build one overlay slot per scene mark, anchored at the mark's visual centre. Hosts can use
 /// these slots to mount external tooltip/content components at mark positions.
 pub fn mark_overlay_slots(scene: &Scene) -> Vec<OverlaySlot> {

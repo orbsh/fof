@@ -76,3 +76,64 @@ fn scene_marks_produce_anchored_overlay_slots() {
     assert_eq!(slots[0].row_id.as_deref(), Some("r1"));
     assert!(slots[0].anchor.0.is_finite() && slots[0].anchor.1.is_finite());
 }
+
+#[test]
+fn overlay_registry_collects_provider_slots_for_scene() {
+    use fof::{
+        Color, MarkOverlayProvider, OverlayRegistry, Spec, Style, View, build_scene,
+        mark_overlay_slots,
+    };
+    use serde_json::json;
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "a", "fields": {"cat": "A", "value": 1}},
+            {"id": "b", "fields": {"cat": "B", "value": 2}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let style = Style {
+        font_family: "Test Sans".to_string(),
+        font_size: 12.0,
+        text_color: Color::rgb(20, 20, 20),
+        axis_color: Color::rgb(100, 100, 100),
+        axis_width: 1.0,
+        tick_length: 4.0,
+        label_gap: 5.0,
+        series_colors: vec![Color::rgb(30, 80, 200)],
+        stroke_width: 2.0,
+        point_radius: 4.0,
+        size_range: (3.0, 9.0),
+        grid_color: None,
+        grid_width: 1.0,
+        donut_hole: 0.0,
+        sequential_colors: None,
+        background: None,
+        selection_color: None,
+        hover_color: None,
+        focus_color: None,
+        color_scheme: None,
+    };
+    let view = View {
+        width: 400.0,
+        height: 300.0,
+        margin: fof::Margin {
+            top: 20.0,
+            right: 20.0,
+            bottom: 40.0,
+            left: 50.0,
+        },
+    };
+    let scene = build_scene(&spec, &view, &style).unwrap();
+    let direct = mark_overlay_slots(&scene);
+    let mut registry = OverlayRegistry::new();
+    registry.add(MarkOverlayProvider);
+    let slots = registry.slots(&scene);
+    assert_eq!(slots.len(), direct.len());
+    assert_eq!(slots, direct);
+}

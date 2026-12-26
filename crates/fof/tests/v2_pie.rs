@@ -235,3 +235,41 @@ fn stacked_polar_bar_with_unit_extent_normalizes_each_category_stack() {
     approx(*b1_outer, 90.0);
     approx(*b2_outer, 120.0);
 }
+
+#[test]
+fn polar_pie_wedge_hit_testing_uses_angle_and_radius() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "a", "fields": {"cat": "A", "value": 30}},
+            {"id": "b", "fields": {"cat": "B", "value": 70}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        },
+        "axis_layout": {"category_weights": "value", "unit_extent": true}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style(0.2)).unwrap();
+    let Geometry::Wedge {
+        cx,
+        cy,
+        r_inner,
+        r_outer,
+        angle_start,
+        angle_end,
+    } = &scene.marks[0].geometry
+    else {
+        panic!("expected wedge");
+    };
+    let mid = (angle_start + angle_end) / 2.0;
+    let radius = (r_inner + r_outer) / 2.0;
+    let hit = scene
+        .hit_test(cx + mid.cos() * radius, cy + mid.sin() * radius, 0.0)
+        .expect("wedge hit");
+    assert_eq!(hit.row, "a");
+    let inside_hole = scene.hit_test(*cx, *cy, 0.0);
+    assert!(inside_hole.is_none());
+}

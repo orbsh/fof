@@ -168,17 +168,17 @@ Milestones:
 3. **V2-3 Category layout and coordinate** — in progress: weighted category bands,
    `axis_layout.unit_extent` (pie B / donut rings on polar bars) and `axis_layout.band_occupancy`
    (explicit category band gaps/spacing), and stacked polar-bar unit extent (per-category radial
-   stack normalisation) and `axis_layout.flip` (channel swap for horizontal bars/axis flip)
-   landed; next dodge subdivision wiring in layout and polar hit testing.
+   stack normalisation), `axis_layout.flip` (channel swap for horizontal bars/axis flip), and
+   polar wedge hit testing landed; next dodge subdivision wiring in layout.
 4. **V2-4 Workspace and table** — landed: `TableModel`/`TableViewState`, `WorkspaceState` +
    actions/effects, selection modes, linked shared filter/selection/edits, table-local
    projection/sort/page/local filter, `chart_spec`/`chart_reader_state` binding, backend-facing
    `TableQuery`, and JSON shapes for actions/state; wasm exports `table_model` and
    `workspace_reduce`.
-5. **V2-5 Host integration** — overlay slot/event foundation landed and anchored to scene
-   mark geometry; tooltip layout now exposes `guide_x`/`guide_y` pixel guides (and wasm returns
-   them). Next provider wiring, wasm workspace exports + optional Leptos adapter, fluxen
-   tiles/walkthrough, parity and CLI checks.
+5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
+   `OverlayRegistry`, scene mark anchors, tooltip `guide_x`/`guide_y` pixel guides, wasm table/
+   workspace exports, fluxen Addon guide lines and polar weighted donut walkthrough landed. Next
+   optional Leptos adapter, fluxen table tiles, parity and CLI checks.
 
 No v1 migration shims; `theta` and `area` are deleted. `series_colors`/`sequential_colors` remain
 as a JSON-compatible fallback for styles without `color_scheme`, while `color_scheme` is the v2
