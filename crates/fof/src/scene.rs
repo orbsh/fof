@@ -3988,18 +3988,6 @@ fn build_scene_with_impl(
             }
             Coordinate::Cartesian => {}
         }
-        let y_path = encoding_path("y").field("field");
-        for row in &visible_rows {
-            let value = field_required(row, &effective.encoding.y.field, &y_path)?;
-            if let Some(number) = value.as_number()
-                && number < 0.0
-            {
-                return Err(render_error(
-                    y_path.clone(),
-                    "polar coordinates require non-negative y values",
-                ));
-            }
-        }
     }
 
     let has_bar =

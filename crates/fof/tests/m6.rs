@@ -444,7 +444,7 @@ fn polar_bar_and_coordinate_refusals() {
     };
     approx(r_outer, 120.0);
 
-    // Negative y values are refused in theta/polar.
+    // Negative radial values are allowed: zero becomes an inner/outer ring.
     let negative = parse(json!({
         "coordinate": "polar",
         "data": {"rows": [{"id": "r1", "fields": {"cat": "A", "value": -1}}]},
@@ -454,10 +454,12 @@ fn polar_bar_and_coordinate_refusals() {
             "y": {"field": "value", "scale": "linear"}
         }
     }));
-    assert!(matches!(
-        build_scene(&negative, &view(), &style()).unwrap_err(),
-        SceneError::Render { ref path, .. } if path.to_string() == "encoding.y.field"
-    ));
+    let scene = build_scene(&negative, &view(), &style()).unwrap();
+    let Geometry::Circle { cx, cy, .. } = scene.marks[0].geometry else {
+        panic!("expected circle");
+    };
+    approx(cx, 215.0);
+    approx(cy, 140.0);
 
     // theta is no longer a coordinate value.
     assert!(
