@@ -29,7 +29,8 @@ contract:
 - a table is a view model next to the scene: `TableModel`/`TableViewState` project, sort, page
   and locally filter the same data; `WorkspaceState` combines shared data/filter/selection/
   hover/focus with table-local state behind an `Action -> State + Effects` reducer; table sorting
-  never reorders the chart path;
+  never reorders the chart path; atomic `ApplyDelta` row deltas update both views and prune
+  deleted selections, and `TableSource`/`RowPage` provide the server-side paging seam;
 - external hosts get `OverlaySlot`/`OverlayEvent` anchors (including `mark_overlay_slots(&Scene)`)
   and tooltip `guide_x`/`guide_y` pixel guides so DOM/Leptos/fluxen components can be mounted at
   data positions; continuous/category data↔pixel mapping works in polar coordinates too

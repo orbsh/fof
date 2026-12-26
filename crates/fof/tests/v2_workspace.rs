@@ -8,7 +8,8 @@
 )]
 
 use fof::{
-    Predicate, SortKey, SortOrder, Spec, Value, WorkspaceAction, WorkspaceEffect, WorkspaceState,
+    Predicate, Row, RowPage, SortKey, SortOrder, Spec, TableQuery, TableSource, Value,
+    WorkspaceAction, WorkspaceEffect, WorkspaceState,
 };
 use serde_json::json;
 
@@ -374,4 +375,102 @@ fn overlay_events_feed_back_into_workspace_state() {
         .reduce(WorkspaceAction::OverlayEvent { event: toggle })
         .unwrap();
     assert!(update.state.selection.is_empty());
+}
+
+#[test]
+fn apply_delta_updates_shared_data_and_prunes_deleted_selection() {
+    use fof::{Data, DataDelta, Row, Value, WorkspaceAction, WorkspaceEffect, WorkspaceState};
+    let map = |pairs: Vec<(&str, Value)>| {
+        Value::Map(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+    };
+    let data = Data {
+        rows: vec![
+            Row {
+                id: "a".to_string(),
+                fields: map(vec![("value", Value::Int(1))]),
+            },
+            Row {
+                id: "b".to_string(),
+                fields: map(vec![("value", Value::Int(2))]),
+            },
+        ],
+    };
+    let state = WorkspaceState::new(data);
+    let selected = state
+        .reduce(WorkspaceAction::SetSelection {
+            ids: vec!["a".to_string(), "b".to_string()],
+        })
+        .unwrap()
+        .state;
+    let update = selected
+        .reduce(WorkspaceAction::ApplyDelta {
+            delta: DataDelta {
+                append: vec![Row {
+                    id: "c".to_string(),
+                    fields: map(vec![("value", Value::Int(3))]),
+                }],
+                update: vec![Row {
+                    id: "a".to_string(),
+                    fields: map(vec![("value", Value::Int(10))]),
+                }],
+                remove: vec!["b".to_string()],
+            },
+        })
+        .unwrap();
+    assert_eq!(update.state.data.rows.len(), 2);
+    assert_eq!(update.state.selection, vec!["a".to_string()]);
+    assert!(update.effects.contains(&WorkspaceEffect::DataChanged));
+    assert!(update.effects.contains(&WorkspaceEffect::SelectionChanged));
+    let rejected = update.state.reduce(WorkspaceAction::ApplyDelta {
+        delta: DataDelta {
+            append: vec![Row {
+                id: "a".to_string(),
+                fields: map(vec![("value", Value::Int(99))]),
+            }],
+            ..DataDelta::default()
+        },
+    });
+    assert!(rejected.is_err());
+    assert_eq!(update.state.data.rows.len(), 2);
+}
+
+struct InMemorySource {
+    rows: Vec<Row>,
+}
+
+impl TableSource for InMemorySource {
+    type Error = std::convert::Infallible;
+
+    fn fetch_page(&self, query: &TableQuery) -> Result<RowPage, Self::Error> {
+        Ok(RowPage {
+            rows: self.rows.clone(),
+            total_rows: self.rows.len(),
+            page: query.page,
+            page_size: query.page_size,
+            revision: Some("r1".to_string()),
+        })
+    }
+}
+
+#[test]
+fn table_source_seam_returns_pages_for_queries() {
+    let source = InMemorySource {
+        rows: vec![Row {
+            id: "a".to_string(),
+            fields: Value::Map(vec![]),
+        }],
+    };
+    let query = TableQuery {
+        shared_filter: None,
+        local_filter: None,
+        sort: vec![],
+        columns: vec![],
+        page: 1,
+        page_size: 10,
+    };
+    let page = source.fetch_page(&query).unwrap();
+    assert_eq!(page.page, 1);
+    assert_eq!(page.total_rows, 1);
+    assert_eq!(page.rows[0].id, "a");
+    assert_eq!(page.revision.as_deref(), Some("r1"));
 }

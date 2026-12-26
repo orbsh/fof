@@ -6,7 +6,7 @@ use std::fmt;
 use crate::color::ColorScheme;
 use crate::overlay::OverlayEvent;
 use crate::scene::Style;
-use crate::spec::{Data, Predicate, SortKey, Spec, Transform, Value};
+use crate::spec::{Data, DataDelta, Predicate, SortKey, Spec, Transform, Value};
 use crate::state::ReaderState;
 use crate::table::{TableModel, TableQuery, TableViewState, build_table_model};
 use serde::{Deserialize, Serialize};
@@ -154,19 +154,48 @@ impl WorkspaceState {
                     effects.push(WorkspaceEffect::ColorSchemeChanged);
                 }
             }
+            WorkspaceAction::ApplyDelta { delta } => {
+                if let Err(errors) = next.data.apply_delta(&delta) {
+                    return Err(WorkspaceError::DeltaRejected(format!(
+                        "{:?}",
+                        errors.as_slice()
+                    )));
+                }
+                let before_selection = next.selection.clone();
+                next.selection
+                    .retain(|id| next.data.rows.iter().any(|row| &row.id == id));
+                if next
+                    .hover
+                    .as_ref()
+                    .is_some_and(|id| !next.data.rows.iter().any(|row| &row.id == id))
+                {
+                    next.hover = None;
+                }
+                if next
+                    .focus
+                    .as_ref()
+                    .is_some_and(|id| !next.data.rows.iter().any(|row| &row.id == id))
+                {
+                    next.focus = None;
+                }
+                if next.selection != before_selection {
+                    effects.push(WorkspaceEffect::SelectionChanged);
+                }
+                effects.push(WorkspaceEffect::DataChanged);
+            }
             WorkspaceAction::OverlayEvent { event } => {
                 effects.push(WorkspaceEffect::Overlay {
                     slot_id: event.slot_id.clone(),
                     kind: event.kind.clone(),
                 });
                 match event.kind.as_str() {
-                    "select" => {
-                        if let Some(row_id) = event.row_id {
-                            if next.selection != vec![row_id.clone()] {
-                                next.selection = vec![row_id];
-                                effects.push(WorkspaceEffect::SelectionChanged);
-                            }
-                        }
+                    "select"
+                        if event.row_id.is_some()
+                            && next.selection.as_slice()
+                                != [event.row_id.as_deref().unwrap_or_default()] =>
+                    {
+                        next.selection = vec![event.row_id.unwrap_or_default()];
+                        effects.push(WorkspaceEffect::SelectionChanged);
                     }
                     "toggle" => {
                         if let Some(row_id) = event.row_id {
@@ -179,17 +208,13 @@ impl WorkspaceState {
                             effects.push(WorkspaceEffect::SelectionChanged);
                         }
                     }
-                    "hover" => {
-                        if next.hover != event.row_id {
-                            next.hover = event.row_id;
-                            effects.push(WorkspaceEffect::SelectionChanged);
-                        }
+                    "hover" if next.hover != event.row_id => {
+                        next.hover = event.row_id;
+                        effects.push(WorkspaceEffect::SelectionChanged);
                     }
-                    "focus" => {
-                        if next.focus != event.row_id {
-                            next.focus = event.row_id;
-                            effects.push(WorkspaceEffect::SelectionChanged);
-                        }
+                    "focus" if next.focus != event.row_id => {
+                        next.focus = event.row_id;
+                        effects.push(WorkspaceEffect::SelectionChanged);
                     }
                     _ => {}
                 }
@@ -322,6 +347,10 @@ pub enum WorkspaceAction {
     OverlayEvent {
         event: OverlayEvent,
     },
+    /// Apply an atomic data delta (append/update/remove) to the shared dataset.
+    ApplyDelta {
+        delta: DataDelta,
+    },
 }
 
 /// Selection composition mode for [`WorkspaceAction::SelectRows`].
@@ -343,6 +372,7 @@ pub enum WorkspaceEffect {
     DataEdited { row_id: String, field: String },
     ColorSchemeChanged,
     Overlay { slot_id: String, kind: String },
+    DataChanged,
 }
 
 /// Result of reducing one action.
@@ -357,6 +387,7 @@ pub struct WorkspaceUpdate {
 pub enum WorkspaceError {
     RowNotFound(String),
     RowFieldsNotMap(String),
+    DeltaRejected(String),
 }
 
 impl fmt::Display for WorkspaceError {
@@ -364,6 +395,7 @@ impl fmt::Display for WorkspaceError {
         match self {
             Self::RowNotFound(id) => write!(f, "row {id:?} was not found"),
             Self::RowFieldsNotMap(id) => write!(f, "row {id:?} fields are not a map"),
+            Self::DeltaRejected(message) => write!(f, "data delta rejected: {message}"),
         }
     }
 }

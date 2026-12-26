@@ -176,8 +176,9 @@ Milestones:
    actions/effects, selection modes, linked shared filter/selection/edits, table-local
    projection/sort/page/local filter, `chart_spec`/`chart_reader_state` binding, backend-facing
    `TableQuery`, JSON shapes for actions/state, shared `WorkspaceState.color_scheme`
-   (`SetColorScheme` action + `chart_style`), and wasm exports `table_model` and
-   `workspace_reduce`.
+   (`SetColorScheme` action + `chart_style`), `ApplyDelta` atomic row deltas pruning deleted
+   selection, `TableSource`/`RowPage` backend seam (`DatasetDelta` alias), and wasm exports
+   `table_model` and `workspace_reduce`.
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, tooltip `guide_x`/`guide_y` pixel guides, wasm table/
    workspace exports, optional `fof-leptos` `WorkspaceSignal` adapter, fluxen Addon guide lines,

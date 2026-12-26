@@ -4,7 +4,7 @@
 use std::cmp::Ordering;
 
 use crate::data::{DataRow, Datum, eval_predicate, rows_from_data};
-use crate::spec::{Data, Predicate, SortKey, SortOrder};
+use crate::spec::{Data, DataDelta, Predicate, Row, SortKey, SortOrder};
 use serde::{Deserialize, Serialize};
 
 /// Local table view state. Shared filter/selection live on the workspace; sorting, column
@@ -45,6 +45,28 @@ pub struct TableQuery {
     pub columns: Vec<String>,
     pub page: usize,
     pub page_size: usize,
+}
+
+/// Alias matching the plan vocabulary for [`DataDelta`] row updates.
+pub type DatasetDelta = DataDelta;
+
+/// One backend page of rows returned for a [`TableQuery`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RowPage {
+    pub rows: Vec<Row>,
+    pub total_rows: usize,
+    pub page: usize,
+    pub page_size: usize,
+    /// Opaque backend revision token for async invalidation.
+    pub revision: Option<String>,
+}
+
+/// Server-side table adapter seam: a host or backend implements this to answer
+/// [`TableQuery`] pages without moving HTTP into FoF core.
+pub trait TableSource {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn fetch_page(&self, query: &TableQuery) -> Result<RowPage, Self::Error>;
 }
 
 impl TableViewState {
