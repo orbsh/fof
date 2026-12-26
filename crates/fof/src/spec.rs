@@ -62,7 +62,7 @@ pub struct AxisLayout {
     pub band_occupancy: Option<f64>,
     /// Swap the x and y channels before rendering (turns a vertical bar into a horizontal bar
     /// and flips line/point axes without rewriting the encoding).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub flip: bool,
 }
 
