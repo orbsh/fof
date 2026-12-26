@@ -194,6 +194,9 @@ impl WorkspaceState {
                 }
             }
             WorkspaceAction::SetColorScheme { scheme } => {
+                if let Err(error) = scheme.validate() {
+                    return Err(WorkspaceError::InvalidColorScheme(error.to_string()));
+                }
                 if next.color_scheme != scheme {
                     next.color_scheme = scheme;
                     effects.push(WorkspaceEffect::ColorSchemeChanged);
@@ -490,6 +493,7 @@ pub enum WorkspaceError {
     RowNotFound(String),
     RowFieldsNotMap(String),
     DeltaRejected(String),
+    InvalidColorScheme(String),
 }
 
 impl fmt::Display for WorkspaceError {
@@ -498,6 +502,7 @@ impl fmt::Display for WorkspaceError {
             Self::RowNotFound(id) => write!(f, "row {id:?} was not found"),
             Self::RowFieldsNotMap(id) => write!(f, "row {id:?} fields are not a map"),
             Self::DeltaRejected(message) => write!(f, "data delta rejected: {message}"),
+            Self::InvalidColorScheme(message) => write!(f, "invalid colour scheme: {message}"),
         }
     }
 }

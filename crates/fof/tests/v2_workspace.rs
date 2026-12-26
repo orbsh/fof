@@ -332,6 +332,12 @@ fn shared_color_scheme_lives_in_workspace_state() {
         })
         .unwrap();
     assert!(!noop.effects.contains(&WorkspaceEffect::ColorSchemeChanged));
+    let invalid = scheme.clone().with_lightness(2.0);
+    let rejected = update
+        .state
+        .reduce(WorkspaceAction::SetColorScheme { scheme: invalid });
+    assert!(rejected.is_err());
+    assert_eq!(update.state.color_scheme, scheme);
 }
 
 #[test]
