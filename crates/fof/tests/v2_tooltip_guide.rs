@@ -70,6 +70,14 @@ fn tooltip_exposes_x_and_y_guide_pixels() {
     assert_eq!(layout.guide_y, scene.pixel_at_value("y", 10.0));
     assert!(layout.guide_x.is_some());
     assert!(layout.guide_y.is_some());
+    assert_eq!(layout.row_id, "r1");
+    assert_eq!(layout.row_fields.len(), 2);
+    assert!(
+        layout
+            .row_fields
+            .iter()
+            .any(|entry| entry.field == "sales" && entry.value == "10")
+    );
 }
 
 #[test]

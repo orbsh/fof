@@ -36,6 +36,11 @@ pub struct TooltipLayout {
     pub height: f64,
     /// Preferred horizontal side chosen before clamping.
     pub side: TooltipSide,
+    /// Row identity the tooltip was resolved for.
+    pub row_id: String,
+    /// Full row data (all row fields in sorted field order) so hosts can render rich overlays
+    /// (for example images or links) without another lookup.
+    pub row_fields: Vec<TooltipEntry>,
     /// Horizontal guide line pixel (the row's y value position), if the y channel is numeric.
     pub guide_y: Option<f64>,
     /// Vertical guide line pixel (the row's x value position), if the x channel is numeric.
@@ -76,6 +81,14 @@ pub fn tooltip_layout(
                 field: field.clone(),
                 value: datum.label(),
             })
+        })
+        .collect();
+    let row_fields = row
+        .fields
+        .iter()
+        .map(|(field, datum)| TooltipEntry {
+            field: field.clone(),
+            value: datum.label(),
         })
         .collect();
     let font_size = if style.font_size.is_finite() && style.font_size > 0.0 {
@@ -138,6 +151,8 @@ pub fn tooltip_layout(
         width,
         height,
         side,
+        row_id: row_id.to_string(),
+        row_fields,
         guide_y,
         guide_x,
     })
