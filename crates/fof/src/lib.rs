@@ -96,7 +96,9 @@ mod validate;
 
 pub use access::AccessibleTable;
 pub use anim::{Easing, MorphTransition, Transition, TransitionBaselines, TransitionTiming};
-pub use axis::{AxisError, CategoryLayout, CategorySlot, CategorySpacing, ScaleTransform};
+pub use axis::{
+    AxisError, CategoryLayout, CategorySlot, CategorySpacing, ContinuousAxis, ScaleTransform,
+};
 pub use carrier::CarrierError;
 pub use chrome::{AxisHit, AxisPart, LegendHit, LegendItemLayout, LegendOrientation};
 pub use color::{

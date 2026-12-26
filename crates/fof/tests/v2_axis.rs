@@ -8,7 +8,8 @@
 )]
 
 use fof::{
-    AxisError, CategoryLayout, CategorySpacing, CurveError, ScaleTransform, monotone_smooth,
+    AxisError, CategoryLayout, CategorySpacing, ContinuousAxis, CurveError, ScaleTransform,
+    monotone_smooth,
 };
 
 fn approx(left: f64, right: f64) {
@@ -40,6 +41,40 @@ fn continuous_scale_transforms_apply_and_invert() {
         AxisError::NonFinite("mapped value")
     );
     assert!(ScaleTransform::Identity.is_monotone());
+}
+
+#[test]
+fn continuous_axis_maps_negative_domain_with_a_zero_ring() {
+    let axis = ContinuousAxis::new((-10.0, 30.0), ScaleTransform::Identity, (0.0, 1.0)).unwrap();
+    approx(axis.map(-10.0).unwrap(), 0.0);
+    approx(axis.map(30.0).unwrap(), 1.0);
+    approx(axis.zero_position().unwrap().unwrap(), 0.25);
+    approx(axis.map(0.0).unwrap(), 0.25);
+    approx(axis.invert(0.25).unwrap(), 0.0);
+    approx(axis.invert(0.5).unwrap(), 10.0);
+
+    let positive = ContinuousAxis::new((10.0, 30.0), ScaleTransform::Identity, (0.0, 1.0)).unwrap();
+    assert_eq!(positive.zero_position().unwrap(), None);
+
+    let log = ContinuousAxis::new((1.0, 100.0), ScaleTransform::Log, (0.0, 1.0)).unwrap();
+    approx(log.map(10.0).unwrap(), 0.5);
+    approx(log.invert(0.5).unwrap(), 10.0);
+
+    let sqrt = ContinuousAxis::new((0.0, 16.0), ScaleTransform::Sqrt, (0.0, 1.0)).unwrap();
+    approx(sqrt.map(4.0).unwrap(), 0.5);
+    approx(sqrt.zero_position().unwrap().unwrap(), 0.0);
+    assert_eq!(
+        ContinuousAxis::new((1.0, 1.0), ScaleTransform::Identity, (0.0, 1.0)).unwrap_err(),
+        AxisError::InvalidDomain
+    );
+    assert_eq!(
+        ContinuousAxis::new((-1.0, 10.0), ScaleTransform::Log, (0.0, 1.0)).unwrap_err(),
+        AxisError::LogRequiresPositive
+    );
+    assert_eq!(
+        ContinuousAxis::new((0.0, 10.0), ScaleTransform::Identity, (1.0, 1.0)).unwrap_err(),
+        AxisError::ZeroWidthRange
+    );
 }
 
 #[test]

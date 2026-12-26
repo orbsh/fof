@@ -68,6 +68,87 @@ impl ScaleTransform {
     }
 }
 
+/// A continuous position axis: raw data domain, monotone scale transform and output range.
+/// A domain containing negative values naturally maps zero to an inner position (the polar
+/// "zero ring" is the same mapping with range `0..1`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ContinuousAxis {
+    pub domain: (f64, f64),
+    pub transform: ScaleTransform,
+    pub range: (f64, f64),
+}
+
+impl ContinuousAxis {
+    pub fn new(
+        domain: (f64, f64),
+        transform: ScaleTransform,
+        range: (f64, f64),
+    ) -> Result<Self, AxisError> {
+        if !domain.0.is_finite() || !domain.1.is_finite() {
+            return Err(AxisError::NonFinite("domain"));
+        }
+        if domain.0 >= domain.1 {
+            return Err(AxisError::InvalidDomain);
+        }
+        if !range.0.is_finite() || !range.1.is_finite() {
+            return Err(AxisError::NonFinite("range"));
+        }
+        if range.0 == range.1 {
+            return Err(AxisError::ZeroWidthRange);
+        }
+        let start = transform.apply(domain.0)?;
+        let end = transform.apply(domain.1)?;
+        if start >= end {
+            return Err(AxisError::InvalidDomain);
+        }
+        Ok(Self {
+            domain,
+            transform,
+            range,
+        })
+    }
+
+    /// Map a raw value into the output range (for example pixels or a polar 0..1 radius).
+    pub fn map(&self, value: f64) -> Result<f64, AxisError> {
+        let start = self.transform.apply(self.domain.0)?;
+        let end = self.transform.apply(self.domain.1)?;
+        let mapped = self.transform.apply(value)?;
+        let fraction = (mapped - start) / (end - start);
+        if !fraction.is_finite() {
+            return Err(AxisError::NonFinite("mapped fraction"));
+        }
+        let position = self.range.0 + fraction * (self.range.1 - self.range.0);
+        if !position.is_finite() {
+            return Err(AxisError::NonFinite("position"));
+        }
+        Ok(position)
+    }
+
+    /// Invert an output position back to a raw data value.
+    pub fn invert(&self, position: f64) -> Result<f64, AxisError> {
+        if !position.is_finite() {
+            return Err(AxisError::NonFinite("position"));
+        }
+        let fraction = (position - self.range.0) / (self.range.1 - self.range.0);
+        let start = self.transform.apply(self.domain.0)?;
+        let end = self.transform.apply(self.domain.1)?;
+        let mapped = start + fraction * (end - start);
+        self.transform.invert(mapped)
+    }
+
+    /// Position of raw zero when zero is inside the domain (the polar zero ring).
+    pub fn zero_position(&self) -> Result<Option<f64>, AxisError> {
+        if self.domain.0 > 0.0 || self.domain.1 < 0.0 {
+            return Ok(None);
+        }
+        match self.map(0.0) {
+            Ok(position) => Ok(Some(position)),
+            Err(AxisError::LogRequiresPositive) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+
 /// Spacing rule for a category axis. Intervals are normalised to `0..=1` on the axis.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CategorySpacing {
@@ -239,6 +320,8 @@ impl CategorySlot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AxisError {
     NonFinite(&'static str),
+    InvalidDomain,
+    ZeroWidthRange,
     LogRequiresPositive,
     SqrtRequiresNonNegative,
     InvalidSubdivision,
@@ -257,6 +340,10 @@ impl fmt::Display for AxisError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NonFinite(name) => write!(f, "{name} must be finite"),
+            Self::InvalidDomain => {
+                write!(f, "continuous domain must increase and be positive for log")
+            }
+            Self::ZeroWidthRange => write!(f, "continuous output range must have non-zero width"),
             Self::LogRequiresPositive => write!(f, "log transform requires positive values"),
             Self::SqrtRequiresNonNegative => {
                 write!(f, "sqrt transform requires non-negative values")
