@@ -69,6 +69,56 @@ pub trait TableSource {
     fn fetch_page(&self, query: &TableQuery) -> Result<RowPage, Self::Error>;
 }
 
+/// The default in-memory `Data` implements the same table-source seam as remote backends,
+/// applying shared/local filters, sorting and paging with the local table model semantics.
+impl TableSource for Data {
+    type Error = std::convert::Infallible;
+
+    fn fetch_page(&self, query: &TableQuery) -> Result<RowPage, Self::Error> {
+        let mut rows = rows_from_data(self);
+        rows.retain(|row| {
+            query
+                .shared_filter
+                .as_ref()
+                .is_none_or(|predicate| eval_predicate(predicate, row))
+                && query
+                    .local_filter
+                    .as_ref()
+                    .is_none_or(|predicate| eval_predicate(predicate, row))
+        });
+        apply_sort(&mut rows, &query.sort);
+        let total_rows = rows.len();
+        let total_pages = if query.page_size == 0 {
+            1
+        } else {
+            total_rows.div_ceil(query.page_size).max(1)
+        };
+        let page = query.page.min(total_pages.saturating_sub(1));
+        let (start, end) = if query.page_size == 0 {
+            (0, total_rows)
+        } else {
+            let start = page.saturating_mul(query.page_size);
+            (
+                start.min(total_rows),
+                (start + query.page_size).min(total_rows),
+            )
+        };
+        let by_id: std::collections::HashMap<&str, &Row> =
+            self.rows.iter().map(|row| (row.id.as_str(), row)).collect();
+        let rows = rows[start..end]
+            .iter()
+            .filter_map(|row| by_id.get(row.id.as_str()).map(|row| (*row).clone()))
+            .collect();
+        Ok(RowPage {
+            rows,
+            total_rows,
+            page,
+            page_size: query.page_size,
+            revision: None,
+        })
+    }
+}
+
 impl TableViewState {
     /// Build the backend-facing query for this table view plus the workspace shared filter.
     pub fn query(&self, shared_filter: Option<Predicate>) -> TableQuery {

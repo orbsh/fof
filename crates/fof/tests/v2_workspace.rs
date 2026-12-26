@@ -556,3 +556,31 @@ fn chart_view_binds_spec_and_reader_together() {
     assert_eq!(view.spec.data.rows.len(), 3);
     assert_eq!(view.reader.selection, vec!["b".to_string()]);
 }
+
+#[test]
+fn local_data_implements_table_source_paging_and_sorting() {
+    let data = data();
+    let query = TableQuery {
+        shared_filter: Some(
+            serde_json::from_value(json!({
+                "op": "compare", "field": "sales", "cmp": "ge", "value": 20
+            }))
+            .unwrap(),
+        ),
+        local_filter: None,
+        sort: vec![SortKey {
+            field: "sales".to_string(),
+            order: SortOrder::Desc,
+        }],
+        columns: vec![],
+        page: 0,
+        page_size: 1,
+    };
+    let page = data.fetch_page(&query).unwrap();
+    assert_eq!(page.total_rows, 2);
+    assert_eq!(page.rows.len(), 1);
+    assert_eq!(page.rows[0].id, "b");
+    let next = data.fetch_page(&TableQuery { page: 1, ..query }).unwrap();
+    assert_eq!(next.rows[0].id, "c");
+    assert_eq!(next.page, 1);
+}
