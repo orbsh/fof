@@ -1,6 +1,8 @@
 //! v2 overlay slot model (PLAN-v2.md §5): the core exposes anchor/position data for external
 //! DOM, images, Leptos or fluxen components; hosts own rendering and asset loading.
 
+use crate::scene::{Geometry, Scene};
+
 /// What kind of external content a slot is intended for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OverlayKind {
@@ -54,4 +56,61 @@ impl OverlayEvent {
             row_id: None,
         }
     }
+}
+
+/// Anchor point for a scene mark geometry.
+fn geometry_anchor(geometry: &Geometry) -> (f64, f64) {
+    match geometry {
+        Geometry::Rect {
+            x,
+            y,
+            width,
+            height,
+        } => (x + width / 2.0, y + height / 2.0),
+        Geometry::Circle { cx, cy, .. } => (*cx, *cy),
+        Geometry::Polyline { points } | Geometry::Polygon { points } => {
+            if points.is_empty() {
+                (0.0, 0.0)
+            } else {
+                let n = points.len() as f64;
+                (
+                    points.iter().map(|p| p.0).sum::<f64>() / n,
+                    points.iter().map(|p| p.1).sum::<f64>() / n,
+                )
+            }
+        }
+        Geometry::Wedge {
+            cx,
+            cy,
+            r_inner,
+            r_outer,
+            angle_start,
+            angle_end,
+        } => {
+            let mid = (angle_start + angle_end) / 2.0;
+            let radius = (r_inner + r_outer) / 2.0;
+            (cx + mid.cos() * radius, cy + mid.sin() * radius)
+        }
+        Geometry::Text { x, y } => (*x, *y),
+    }
+}
+
+/// Build one overlay slot per scene mark, anchored at the mark's visual centre. Hosts can use
+/// these slots to mount external tooltip/content components at mark positions.
+pub fn mark_overlay_slots(scene: &Scene) -> Vec<OverlaySlot> {
+    scene
+        .marks
+        .iter()
+        .enumerate()
+        .map(|(index, mark)| {
+            let mut slot = OverlaySlot::new(
+                format!("mark:{index}"),
+                OverlayKind::Mark,
+                geometry_anchor(&mark.geometry),
+            );
+            slot.row_id = mark.rows.first().cloned();
+            slot.series = mark.series.clone();
+            slot
+        })
+        .collect()
 }
