@@ -178,8 +178,8 @@ Milestones:
    actions/effects, selection modes, linked shared filter/selection/edits, table-local
    projection/sort/page/local filter, `chart_spec`/`chart_reader_state` binding, backend-facing
    `TableQuery`, JSON shapes for actions/state, shared `WorkspaceState.color_scheme`
-   (`SetColorScheme`, `SetColorOverride`, `SetColorParams` actions + `chart_style`), `ApplyDelta` atomic row deltas pruning deleted
-   selection, shared presentation/brush/legend state (`SetCoordinate`/`SetMark`/`SetStack`/
+   (`SetColorScheme`, `SetColorOverride`, `SetColorParams` actions + `chart_style`),
+   `ApplyDelta` atomic row deltas and full-dataset `SetData` pruning deleted selection, shared presentation/brush/legend state (`SetCoordinate`/`SetMark`/`SetStack`/
    `SetBrush`/`ToggleSeries` bound through `chart_reader_state`, `ChartView` bound spec+reader
    pair and bound `chart_scene`/`overlay_slots` helpers exposed from
    `WorkspaceState`/`WorkspaceSignal`), `TableSource`/`RowPage` backend seam

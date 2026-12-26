@@ -111,6 +111,32 @@ impl WorkspaceState {
         style
     }
 
+    /// Remove selection/hover/focus ids that no longer exist in the current dataset.
+    fn prune_missing_ids(&mut self) -> bool {
+        let before_selection = self.selection.clone();
+        let before_hover = self.hover.clone();
+        let before_focus = self.focus.clone();
+        self.selection
+            .retain(|id| self.data.rows.iter().any(|row| &row.id == id));
+        if self
+            .hover
+            .as_ref()
+            .is_some_and(|id| !self.data.rows.iter().any(|row| &row.id == id))
+        {
+            self.hover = None;
+        }
+        if self
+            .focus
+            .as_ref()
+            .is_some_and(|id| !self.data.rows.iter().any(|row| &row.id == id))
+        {
+            self.focus = None;
+        }
+        self.selection != before_selection
+            || self.hover != before_hover
+            || self.focus != before_focus
+    }
+
     /// Build the fully bound chart scene for the current workspace state.
     pub fn chart_scene(
         &self,
@@ -310,27 +336,19 @@ impl WorkspaceState {
                         errors.as_slice()
                     )));
                 }
-                let before_selection = next.selection.clone();
-                next.selection
-                    .retain(|id| next.data.rows.iter().any(|row| &row.id == id));
-                if next
-                    .hover
-                    .as_ref()
-                    .is_some_and(|id| !next.data.rows.iter().any(|row| &row.id == id))
-                {
-                    next.hover = None;
-                }
-                if next
-                    .focus
-                    .as_ref()
-                    .is_some_and(|id| !next.data.rows.iter().any(|row| &row.id == id))
-                {
-                    next.focus = None;
-                }
-                if next.selection != before_selection {
+                if next.prune_missing_ids() {
                     effects.push(WorkspaceEffect::SelectionChanged);
                 }
                 effects.push(WorkspaceEffect::DataChanged);
+            }
+            WorkspaceAction::SetData { data } => {
+                if next.data != data {
+                    next.data = data;
+                    if next.prune_missing_ids() {
+                        effects.push(WorkspaceEffect::SelectionChanged);
+                    }
+                    effects.push(WorkspaceEffect::DataChanged);
+                }
             }
             WorkspaceAction::OverlayEvent { event } => {
                 effects.push(WorkspaceEffect::Overlay {
@@ -499,6 +517,10 @@ pub enum WorkspaceAction {
     /// Apply an atomic data delta (append/update/remove) to the shared dataset.
     ApplyDelta {
         delta: DataDelta,
+    },
+    /// Replace the whole shared dataset (for example after a backend refresh).
+    SetData {
+        data: Data,
     },
     /// Reader presentation choices shared by chart and controls.
     SetColorOverride {

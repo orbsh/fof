@@ -691,3 +691,39 @@ fn workspace_builds_bound_scene_and_overlay_slots() {
     assert_eq!(slots.len(), scene.marks.len());
     assert!(slots.iter().any(|slot| slot.row_id.is_some()));
 }
+
+#[test]
+fn set_data_replaces_dataset_and_prunes_missing_selection() {
+    let state = WorkspaceState::new(data())
+        .reduce(WorkspaceAction::SetSelection {
+            ids: vec!["a".to_string(), "z".to_string()],
+        })
+        .unwrap()
+        .state
+        .reduce(WorkspaceAction::SetHover {
+            id: Some("z".to_string()),
+        })
+        .unwrap()
+        .state;
+    let replacement: fof::Data = serde_json::from_value(json!({
+        "rows": [
+            {"id": "z", "fields": {"dept": "D", "sales": 9}}
+        ]
+    }))
+    .unwrap();
+    let update = state
+        .reduce(WorkspaceAction::SetData { data: replacement })
+        .unwrap();
+    assert_eq!(update.state.data.rows.len(), 1);
+    assert_eq!(update.state.selection, vec!["z".to_string()]);
+    assert_eq!(update.state.hover.as_deref(), Some("z"));
+    assert!(update.effects.contains(&WorkspaceEffect::DataChanged));
+    assert!(update.effects.contains(&WorkspaceEffect::SelectionChanged));
+    let same = update
+        .state
+        .reduce(WorkspaceAction::SetData {
+            data: update.state.data.clone(),
+        })
+        .unwrap();
+    assert!(same.effects.is_empty());
+}
