@@ -112,16 +112,23 @@ pub fn tooltip_layout(
             y = above;
         }
     }
-    let guide_y = row
-        .fields
-        .get(&scene.encoding.y.field)
-        .and_then(|datum| datum.as_number())
-        .and_then(|value| scene.pixel_at_value("y", value));
-    let guide_x = row
-        .fields
-        .get(&scene.encoding.x.field)
-        .and_then(|datum| datum.as_number())
-        .and_then(|value| scene.pixel_at_value("x", value));
+    let cartesian = scene.coordinate == crate::spec::Coordinate::Cartesian;
+    let guide_y = cartesian
+        .then(|| {
+            row.fields
+                .get(&scene.encoding.y.field)
+                .and_then(|datum| datum.as_number())
+                .and_then(|value| scene.pixel_at_value("y", value))
+        })
+        .flatten();
+    let guide_x = cartesian
+        .then(|| {
+            row.fields
+                .get(&scene.encoding.x.field)
+                .and_then(|datum| datum.as_number())
+                .and_then(|value| scene.pixel_at_value("x", value))
+        })
+        .flatten();
     Some(TooltipLayout {
         title,
         entries,

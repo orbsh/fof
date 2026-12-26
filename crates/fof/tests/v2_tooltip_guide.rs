@@ -71,3 +71,24 @@ fn tooltip_exposes_x_and_y_guide_pixels() {
     assert!(layout.guide_x.is_some());
     assert!(layout.guide_y.is_some());
 }
+
+#[test]
+fn polar_tooltip_keeps_cartesian_guide_lines_disabled() {
+    let spec: fof::Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "r1", "fields": {"cat": "A", "value": 10}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        },
+        "interaction": {"hover": true, "tooltip": {"fields": ["cat", "value"]}}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let layout = tooltip_layout(&scene, &style(), "r1", (100.0, 80.0)).unwrap();
+    assert!(layout.guide_x.is_none());
+    assert!(layout.guide_y.is_none());
+}
