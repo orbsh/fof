@@ -60,6 +60,10 @@ pub struct AxisLayout {
     /// 1.0 for weighted bands. Lower values open gaps between category bands/slices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub band_occupancy: Option<f64>,
+    /// Swap the x and y channels before rendering (turns a vertical bar into a horizontal bar
+    /// and flips line/point axes without rewriting the encoding).
+    #[serde(default)]
+    pub flip: bool,
 }
 
 /// Display style for line marks (v2: `area` is a line style, not a separate mark).

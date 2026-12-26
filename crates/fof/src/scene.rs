@@ -3853,6 +3853,13 @@ fn build_scene_with_impl(
         }
         effective.mark = mark;
     }
+    if effective
+        .axis_layout
+        .as_ref()
+        .is_some_and(|layout| layout.flip)
+    {
+        std::mem::swap(&mut effective.encoding.x, &mut effective.encoding.y);
+    }
 
     let default_stack = stack_default(spec)?;
     let stack_mode = match state.stack {
