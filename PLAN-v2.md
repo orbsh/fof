@@ -184,8 +184,10 @@ Milestones:
    pair and bound `chart_scene`/`overlay_slots` helpers exposed from
    `WorkspaceState`/`WorkspaceSignal`), `TableSource`/`RowPage` backend seam
    (`DatasetDelta` alias; `Data` itself implements local filter/sort/page as the default source),
-   and wasm exports `table_model`, `workspace_reduce`, `workspace_table_model` and
-   `workspace_chart_view`.
+   and wasm exports `table_model`, `workspace_reduce`, `workspace_table_model`,
+   `workspace_chart_view` and `workspace_controls` (plus `WorkspaceState::controls` /
+   `WorkspaceSignal::controls` chart-embedded control descriptors derived from the shared
+   presentation/colour/legend state, so external changes update the next snapshot).
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, guide-based tooltips (vertical x guides for cartesian
    lines with intersection dots and cross-series comparison, horizontal bar-top guides with L/C

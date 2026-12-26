@@ -90,6 +90,7 @@ mod carrier;
 mod chrome;
 mod color;
 mod compose;
+mod controls;
 mod curve;
 mod data;
 mod interact;
@@ -117,6 +118,9 @@ pub use color::{
     LcDelta, Oklch, RoleOverride,
 };
 pub use compose::{Composition, GridLayout, Panel, small_multiples};
+pub use controls::{
+    CategoryColorControl, ChartControls, ControlOption, LegendControl, SelectControl, SliderControl,
+};
 pub use curve::{CurveError, monotone_smooth};
 pub use data::{DataRow, Datum};
 pub use interact::{

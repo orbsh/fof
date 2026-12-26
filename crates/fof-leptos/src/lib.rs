@@ -5,8 +5,8 @@
 //! actions without keeping a second copy of the workspace.
 
 use fof::{
-    ChartView, ReaderState, Spec, Style, TableModel, TableViewState, WorkspaceAction,
-    WorkspaceEffect, WorkspaceError, WorkspaceState, build_table_model,
+    ChartControls, ChartView, ReaderState, Spec, Style, TableModel, TableViewState,
+    WorkspaceAction, WorkspaceEffect, WorkspaceError, WorkspaceState, build_table_model,
 };
 use leptos::prelude::{Get, RwSignal, Set, Update};
 
@@ -77,6 +77,11 @@ impl WorkspaceSignal {
     /// Read a chart style with the current shared colour scheme applied.
     pub fn chart_style(&self, base: &Style) -> Style {
         self.state.get().chart_style(base)
+    }
+
+    /// Read chart-embedded control descriptors bound to the current shared state.
+    pub fn controls(&self, base_spec: &Spec, base_reader: &ReaderState) -> Option<ChartControls> {
+        self.state.get().controls(base_spec, base_reader).ok()
     }
 
     /// Replace the shared state (for example after an external dataset revision).

@@ -2024,6 +2024,23 @@ pub fn workspace_chart_view(
     )))
 }
 
+/// Build chart-embedded control descriptors from `(state, base_spec, base_reader)` JSON/JS
+/// values: `{ coordinate, mark, stack, lightness, chroma, categories, legend }`.
+#[wasm_bindgen]
+pub fn workspace_controls(
+    state: JsValue,
+    spec: JsValue,
+    reader: JsValue,
+) -> Result<JsValue, JsValue> {
+    let state: WorkspaceState = from_js(&state, "state").map_err(err)?;
+    let spec: Spec = from_js(&spec, "spec").map_err(err)?;
+    let reader: ReaderState = from_js(&reader, "reader").map_err(err)?;
+    let controls = state
+        .controls(&spec, &reader)
+        .map_err(|error| err(error.to_string()))?;
+    Ok(json_to_js(&serde_json::json!(controls)))
+}
+
 /// Return anchored overlay slots for all scene marks of context `id`.
 #[wasm_bindgen]
 pub fn overlay_slots(id: u32) -> Result<JsValue, JsValue> {

@@ -732,3 +732,77 @@ fn set_data_replaces_dataset_and_prunes_missing_selection() {
         .unwrap();
     assert!(same.effects.is_empty());
 }
+
+#[test]
+fn controls_derive_from_shared_state_and_track_external_changes() {
+    let base: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": []},
+        "series": {"field": "dept"},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "dept", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"},
+            "color": {"field": "dept", "scale": "band"}
+        }
+    }))
+    .unwrap();
+    let reader = fof::ReaderState::default();
+    let mut state = WorkspaceState::new(data());
+    let initial = state.controls(&base, &reader).unwrap();
+    assert_eq!(initial.coordinate.value, fof::Coordinate::Cartesian);
+    assert_eq!(initial.mark.value, fof::Mark::Bar);
+    assert_eq!(initial.stack.value, fof::StackMode::Off);
+    assert_eq!(initial.categories.len(), 2);
+    assert!(!initial.categories[0].overridden);
+    assert!(initial.legend.iter().all(|entry| !entry.hidden));
+
+    for action in [
+        WorkspaceAction::SetCoordinate {
+            coordinate: Some(fof::Coordinate::Polar),
+        },
+        WorkspaceAction::SetMark {
+            mark: Some(fof::Mark::Line),
+        },
+        WorkspaceAction::SetStack {
+            stack: Some(fof::StackMode::Y),
+        },
+        WorkspaceAction::SetColorParams {
+            lightness: Some(0.72),
+            chroma: Some(0.1),
+        },
+        WorkspaceAction::SetColorOverride {
+            category: "A".to_string(),
+            color: Some(fof::Color::rgb(1, 2, 3)),
+        },
+        WorkspaceAction::ToggleSeries {
+            series: "B".to_string(),
+        },
+    ] {
+        state = state.reduce(action).unwrap().state;
+    }
+    let next = state.controls(&base, &reader).unwrap();
+    assert_eq!(next.coordinate.value, fof::Coordinate::Polar);
+    assert!(
+        next.coordinate
+            .options
+            .iter()
+            .any(|option| option.selected && option.value == fof::Coordinate::Polar)
+    );
+    assert_eq!(next.mark.value, fof::Mark::Line);
+    assert_eq!(next.stack.value, fof::StackMode::Y);
+    assert!((next.lightness.value - 0.72).abs() < 1e-9);
+    assert!((next.chroma.value - 0.1).abs() < 1e-9);
+    let pinned = next
+        .categories
+        .iter()
+        .find(|control| control.category == "A")
+        .unwrap();
+    assert!(pinned.overridden);
+    assert_eq!(pinned.color, fof::Color::rgb(1, 2, 3));
+    assert!(
+        next.legend
+            .iter()
+            .any(|entry| entry.series == "B" && entry.hidden)
+    );
+}

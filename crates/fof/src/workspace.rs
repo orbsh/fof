@@ -3,7 +3,8 @@
 
 use std::fmt;
 
-use crate::color::ColorScheme;
+use crate::color::{ColorScheme, ColorSchemeError};
+use crate::controls::ChartControls;
 use crate::overlay::{OverlayEvent, OverlaySlot, mark_overlay_slots};
 use crate::scene::{Color, Scene, SceneError, Style, View, build_scene_with};
 use crate::spec::{
@@ -185,6 +186,48 @@ impl WorkspaceState {
             spec: self.chart_spec(base_spec),
             reader: self.chart_reader_state(base_reader),
         }
+    }
+
+    /// Chart-embedded control descriptors derived from the shared workspace state plus the
+    /// base spec/reader. Hosts render these directly and dispatch the corresponding actions;
+    /// external state changes appear in the next snapshot without a parallel control copy.
+    pub fn controls(
+        &self,
+        base_spec: &Spec,
+        base_reader: &ReaderState,
+    ) -> Result<ChartControls, ColorSchemeError> {
+        let coordinate = self
+            .coordinate
+            .or(base_reader.coordinate)
+            .unwrap_or(base_spec.coordinate);
+        let mark = self.mark.or(base_reader.mark).unwrap_or(base_spec.mark);
+        let stack = self.stack.or(base_reader.stack).unwrap_or(StackMode::Off);
+        let hidden = if self.hidden_series.is_empty() {
+            base_reader.hidden_series.clone()
+        } else {
+            self.hidden_series.clone()
+        };
+        let categories: Vec<String> = base_spec
+            .series
+            .as_ref()
+            .map(|series| {
+                let mut names = std::collections::BTreeSet::new();
+                for row in crate::data::rows_from_data(&self.data) {
+                    if let Some(value) = row.fields.get(&series.field) {
+                        names.insert(value.label());
+                    }
+                }
+                names.into_iter().collect()
+            })
+            .unwrap_or_default();
+        ChartControls::build(
+            coordinate,
+            mark,
+            stack,
+            &self.color_scheme,
+            categories,
+            &hidden,
+        )
     }
 
     /// Bind a base reader state to the shared selection/hover/focus and presentation choices.
