@@ -39,6 +39,46 @@ impl serde::Serialize for Datum {
     }
 }
 
+impl<'de> serde::Deserialize<'de> for Datum {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct DatumVisitor;
+        impl serde::de::Visitor<'_> for DatumVisitor {
+            type Value = Datum;
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a null, boolean, number or string scalar")
+            }
+            fn visit_unit<E>(self) -> Result<Self::Value, E> {
+                Ok(Datum::Null)
+            }
+            fn visit_none<E>(self) -> Result<Self::Value, E> {
+                Ok(Datum::Null)
+            }
+            fn visit_bool<E>(self, value: bool) -> Result<Self::Value, E> {
+                Ok(Datum::Bool(value))
+            }
+            fn visit_i64<E>(self, value: i64) -> Result<Self::Value, E> {
+                Ok(Datum::Number(value as f64))
+            }
+            fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E> {
+                Ok(Datum::Number(value as f64))
+            }
+            fn visit_f64<E>(self, value: f64) -> Result<Self::Value, E> {
+                Ok(Datum::Number(value))
+            }
+            fn visit_str<E>(self, value: &str) -> Result<Self::Value, E> {
+                Ok(Datum::Str(value.to_string()))
+            }
+            fn visit_string<E>(self, value: String) -> Result<Self::Value, E> {
+                Ok(Datum::Str(value))
+            }
+        }
+        deserializer.deserialize_any(DatumVisitor)
+    }
+}
+
 impl Datum {
     /// Convert an `acc::Value` scalar to a datum. Non-scalars (bytes, lists, maps) become `Null`;
     /// validation has already refused them where they matter.

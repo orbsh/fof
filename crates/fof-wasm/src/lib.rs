@@ -18,8 +18,9 @@ use std::collections::{BTreeMap, HashMap};
 use fof::{
     AxisPart, Data, DataDelta, Datum, Easing, Event, EventRow, Key, LayoutAxis, LegendOrientation,
     LinkSlot, Margin, MorphTransition, PointerEvent, ReaderState, Scene, SceneError, Spec, Style,
-    TooltipSide, Transition, TransitionBaselines, TransitionTiming, build_scene_with, events,
-    key_event, link_slot_from_json, link_slot_from_selection, link_slot_to_json,
+    TableViewState, TooltipSide, Transition, TransitionBaselines, TransitionTiming,
+    WorkspaceAction, WorkspaceState, build_scene_with, build_table_model, events, key_event,
+    link_slot_from_json, link_slot_from_selection, link_slot_to_json,
     linked_rows as fof_linked_rows, state_with_link, toggle_legend, toggle_legend_wrapped,
     tooltip_layout as fof_tooltip_layout,
 };
@@ -1895,6 +1896,50 @@ pub fn tooltip(id: u32, row_id: &str, x: f64, y: f64) -> Result<JsValue, JsValue
         Some(Ok(value)) => Ok(json_to_js(&value)),
         Some(Err(message)) => Err(err(message)),
         None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TableModelRequest {
+    data: Data,
+    #[serde(default)]
+    shared_filter: Option<fof::Predicate>,
+    #[serde(default)]
+    view: TableViewState,
+    #[serde(default)]
+    selection: Vec<String>,
+    #[serde(default)]
+    hover: Option<String>,
+    #[serde(default)]
+    focus: Option<String>,
+}
+
+/// Build a v2 table model from a request object
+/// `{ data, shared_filter?, view?, selection?, hover?, focus? }`.
+#[wasm_bindgen]
+pub fn table_model(request: JsValue) -> Result<JsValue, JsValue> {
+    let request: TableModelRequest = from_js(&request, "request").map_err(err)?;
+    let model = build_table_model(
+        &request.data,
+        request.shared_filter.as_ref(),
+        &request.view,
+        &request.selection,
+        request.hover.as_deref(),
+        request.focus.as_deref(),
+    );
+    Ok(json_to_js(&serde_json::json!(model)))
+}
+
+/// Run one v2 workspace action (`WorkspaceState` + `WorkspaceAction` JSON/JS values) and
+/// return `{ state, effects }`.
+#[wasm_bindgen]
+pub fn workspace_reduce(state: JsValue, action: JsValue) -> Result<JsValue, JsValue> {
+    let state: WorkspaceState = from_js(&state, "state").map_err(err)?;
+    let action: WorkspaceAction = from_js(&action, "action").map_err(err)?;
+    match state.reduce(action) {
+        Ok(update) => Ok(json_to_js(&serde_json::json!(update))),
+        Err(error) => Err(err(error.to_string())),
     }
 }
 

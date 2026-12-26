@@ -168,10 +168,11 @@ Milestones:
 3. **V2-3 Category layout and coordinate** — in progress: weighted category bands and
    `axis_layout.unit_extent` (pie B / donut rings on polar bars) landed; next explicit category
    spacing/dodge subdivision, axis swap/flip, stacked-bar pie and polar hit testing.
-4. **V2-4 Workspace and table** — foundation landed: `TableModel`/`TableViewState`,
-   `WorkspaceState` + actions/effects, linked shared filter/selection/edits, table-local
-   projection/sort/page/local filter, `chart_spec`/`chart_reader_state` binding; next backend
-   query adapter and events/publication.
+4. **V2-4 Workspace and table** — landed: `TableModel`/`TableViewState`, `WorkspaceState` +
+   actions/effects, selection modes, linked shared filter/selection/edits, table-local
+   projection/sort/page/local filter, `chart_spec`/`chart_reader_state` binding, backend-facing
+   `TableQuery`, and JSON shapes for actions/state; wasm exports `table_model` and
+   `workspace_reduce`.
 5. **V2-5 Host integration** — overlay slot/event foundation landed and anchored to scene
    mark geometry; tooltip layout now exposes `guide_x`/`guide_y` pixel guides (and wasm returns
    them). Next provider wiring, wasm workspace exports + optional Leptos adapter, fluxen

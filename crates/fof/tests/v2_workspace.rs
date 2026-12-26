@@ -278,3 +278,24 @@ fn select_rows_modes_compose_shared_selection() {
         .unwrap();
     assert_eq!(update.state.selection, vec!["c"]);
 }
+
+#[test]
+fn workspace_action_roundtrips_json_for_wasi_hosts() {
+    use fof::{SelectionMode, WorkspaceAction};
+    let action: WorkspaceAction = serde_json::from_value(json!({
+        "select_rows": {"ids": ["a", "b"], "mode": "toggle"}
+    }))
+    .unwrap();
+    assert_eq!(
+        action,
+        WorkspaceAction::SelectRows {
+            ids: vec!["a".to_string(), "b".to_string()],
+            mode: SelectionMode::Toggle,
+        }
+    );
+    let value = serde_json::to_value(&action).unwrap();
+    assert_eq!(
+        value,
+        json!({"select_rows": {"ids": ["a", "b"], "mode": "toggle"}})
+    );
+}

@@ -5,10 +5,11 @@ use std::cmp::Ordering;
 
 use crate::data::{DataRow, Datum, eval_predicate, rows_from_data};
 use crate::spec::{Data, Predicate, SortKey, SortOrder};
+use serde::{Deserialize, Serialize};
 
 /// Local table view state. Shared filter/selection live on the workspace; sorting, column
 /// projection and paging are table-local by default.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TableViewState {
     /// Column projection; empty means all fields in first-appearance order.
     pub columns: Vec<String>,
@@ -36,7 +37,7 @@ impl Default for TableViewState {
 
 /// Query parameters a host/backend adapter can send to a remote table source. It mirrors the
 /// merged shared/local filter, sort, projection and paging of one workspace view.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TableQuery {
     pub shared_filter: Option<Predicate>,
     pub local_filter: Option<Predicate>,
@@ -61,7 +62,7 @@ impl TableViewState {
 }
 
 /// One row in the rendered table page.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TableRow {
     pub id: String,
     /// Cells aligned with `TableModel.columns`.
@@ -72,7 +73,7 @@ pub struct TableRow {
 }
 
 /// The computed table model for one view state.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TableModel {
     pub columns: Vec<String>,
     pub rows: Vec<TableRow>,

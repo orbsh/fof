@@ -6,9 +6,10 @@ use std::fmt;
 use crate::spec::{Data, Predicate, SortKey, Spec, Transform, Value};
 use crate::state::ReaderState;
 use crate::table::{TableModel, TableQuery, TableViewState, build_table_model};
+use serde::{Deserialize, Serialize};
 
 /// Shared state for a chart and a table over the same dataset.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceState {
     /// Source rows and their edits; both views derive from this.
     pub data: Data,
@@ -214,7 +215,8 @@ impl WorkspaceState {
 }
 
 /// One reducible workspace command.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum WorkspaceAction {
     SetSelection {
         ids: Vec<String>,
@@ -256,7 +258,8 @@ pub enum WorkspaceAction {
 }
 
 /// Selection composition mode for [`WorkspaceAction::SelectRows`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SelectionMode {
     Replace,
     Add,
@@ -264,7 +267,8 @@ pub enum SelectionMode {
 }
 
 /// Observable results of an action; hosts may publish these or re-render on any state change.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum WorkspaceEffect {
     SelectionChanged,
     FilterChanged,
@@ -273,14 +277,14 @@ pub enum WorkspaceEffect {
 }
 
 /// Result of reducing one action.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceUpdate {
     pub state: WorkspaceState,
     pub effects: Vec<WorkspaceEffect>,
 }
 
 /// Workspace action error.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkspaceError {
     RowNotFound(String),
     RowFieldsNotMap(String),
