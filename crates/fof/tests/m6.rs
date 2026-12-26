@@ -8,8 +8,8 @@
 )]
 
 use fof::{
-    Color, Coordinate, Geometry, LayoutAxis, Margin, Mark, ReaderState, SceneError, Spec,
-    StackMode, Style, Transform, View, build_scene, build_scene_with,
+    Color, Coordinate, Geometry, LayoutAxis, Margin, ReaderState, SceneError, Spec, StackMode,
+    Style, Transform, View, build_scene, build_scene_with,
 };
 use serde_json::json;
 
@@ -183,7 +183,8 @@ fn stacked_area_spans_base_to_top_curves() {
         ]},
         "series": {"field": "region"},
         "transforms": [{"type": "stack", "axis": "y"}],
-        "mark": "area",
+        "mark": "line",
+        "line": {"fill": true},
         "encoding": {
             "x": {"field": "month", "scale": "band"},
             "y": {"field": "sales", "scale": "linear"}
@@ -247,9 +248,9 @@ fn stack_handles_negative_values_below_zero() {
 }
 
 #[test]
-fn theta_is_a_sector_ring_around_the_plot_centre() {
+fn polar_bar_is_a_sector_ring_around_the_plot_centre() {
     let spec = parse(json!({
-        "coordinate": "theta",
+        "coordinate": "polar",
         "data": {"rows": [{"id": "r1", "fields": {"cat": "A", "value": 5}}]},
         "mark": "bar",
         "encoding": {
@@ -258,7 +259,7 @@ fn theta_is_a_sector_ring_around_the_plot_centre() {
         }
     }));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
-    assert_eq!(scene.coordinate, Coordinate::Theta);
+    assert_eq!(scene.coordinate, Coordinate::Polar);
     assert!(scene.axes.is_empty());
     let Geometry::Wedge {
         cx,
@@ -271,15 +272,17 @@ fn theta_is_a_sector_ring_around_the_plot_centre() {
     else {
         panic!("expected wedge: {:?}", scene.marks[0].geometry);
     };
-    // Plot centre (215, 140), radius 120; one band occupies 90% of 0..1.
     approx(cx, 215.0);
     approx(cy, 140.0);
-    approx(r_inner, 0.05 * 120.0);
-    approx(r_outer, 0.95 * 120.0);
-    approx(angle_start, -std::f64::consts::FRAC_PI_2);
+    approx(r_inner, 0.0);
+    approx(r_outer, 120.0);
+    approx(
+        angle_start,
+        -std::f64::consts::FRAC_PI_2 + 0.05 * std::f64::consts::TAU,
+    );
     approx(
         angle_end,
-        -std::f64::consts::FRAC_PI_2 + std::f64::consts::TAU,
+        -std::f64::consts::FRAC_PI_2 + 0.95 * std::f64::consts::TAU,
     );
     assert!(
         scene
@@ -287,21 +290,20 @@ fn theta_is_a_sector_ring_around_the_plot_centre() {
             .iter()
             .any(|element| matches!(element, fof::Element::Polygon { .. }))
     );
-    // Hit testing inside the wedge (top-right quadrant) and outside the ring.
     assert_eq!(
         scene.hit_test(215.0 + 30.0, 140.0 - 30.0, 0.0).unwrap().row,
         "r1"
     );
-    assert!(scene.hit_test(215.0, 140.0, 0.0).is_none());
+    assert!(scene.hit_test(215.0 + 130.0, 140.0, 0.0).is_none());
     // Data↔pixel mapping is cartesian-only.
     assert!(scene.pixel_at_value("y", 3.0).is_none());
     assert!(scene.value_at_pixel("y", 100.0).is_none());
 }
 
 #[test]
-fn theta_stack_builds_pie_sectors() {
+fn polar_stacked_bars_partition_the_radius() {
     let spec = parse(json!({
-        "coordinate": "theta",
+        "coordinate": "polar",
         "data": {"rows": [
             {"id": "r1", "fields": {"cat": "A", "value": 3}},
             {"id": "r2", "fields": {"cat": "A", "value": 5}}
@@ -314,27 +316,32 @@ fn theta_stack_builds_pie_sectors() {
         }
     }));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
-    let span = std::f64::consts::TAU;
     let Geometry::Wedge {
-        angle_start: a0,
-        angle_end: a1,
+        r_inner: a0,
+        r_outer: a1,
+        angle_start: aa0,
+        angle_end: aa1,
         ..
     } = scene.marks[0].geometry
     else {
         panic!("expected wedge");
     };
     let Geometry::Wedge {
-        angle_start: b0,
-        angle_end: b1,
+        r_inner: b0,
+        r_outer: b1,
+        angle_start: ba0,
+        angle_end: ba1,
         ..
     } = scene.marks[1].geometry
     else {
         panic!("expected wedge");
     };
-    approx(a1 - a0, 3.0 / 8.0 * span);
+    approx(a0, 0.0);
+    approx(a1, 3.0 / 8.0 * 120.0);
     approx(b0, a1);
-    approx(b1 - b0, 5.0 / 8.0 * span);
-    approx(b1, -std::f64::consts::FRAC_PI_2 + span);
+    approx(b1, 120.0);
+    approx(aa0, ba0);
+    approx(aa1, ba1);
 }
 
 #[test]
@@ -399,7 +406,7 @@ fn polar_line_and_area_follow_radial_points() {
     approx(points[1].1, 140.0);
 
     let mut area = spec.clone();
-    area.mark = Mark::Area;
+    area.line.fill = true;
     let scene = build_scene(&area, &view(), &style()).unwrap();
     let Geometry::Polygon { points } = &scene.marks[0].geometry else {
         panic!("expected polygon");
@@ -452,20 +459,19 @@ fn polar_bar_and_coordinate_refusals() {
         SceneError::Render { ref path, .. } if path.to_string() == "encoding.y.field"
     ));
 
-    // theta only supports bar marks.
-    let theta_line = parse(json!({
-        "coordinate": "theta",
-        "data": {"rows": [{"id": "r1", "fields": {"cat": "A", "value": 1}}]},
-        "mark": "line",
-        "encoding": {
-            "x": {"field": "cat", "scale": "band"},
-            "y": {"field": "value", "scale": "linear"}
-        }
-    }));
-    assert!(matches!(
-        build_scene(&theta_line, &view(), &style()).unwrap_err(),
-        SceneError::Render { ref path, .. } if path.to_string() == "mark"
-    ));
+    // theta is no longer a coordinate value.
+    assert!(
+        serde_json::from_value::<Spec>(json!({
+            "coordinate": "theta",
+            "data": {"rows": [{"id": "r1", "fields": {"cat": "A", "value": 1}}]},
+            "mark": "line",
+            "encoding": {
+                "x": {"field": "cat", "scale": "band"},
+                "y": {"field": "value", "scale": "linear"}
+            }
+        }))
+        .is_err()
+    );
 }
 
 #[test]
@@ -473,7 +479,7 @@ fn coordinate_switch_through_reader_state() {
     let mut spec = parse(json!({
         "coordinate": "cartesian",
         "data": {"rows": [{"id": "r1", "fields": {"cat": "A", "value": 5}}]},
-        "presentation": {"coordinates": ["theta"]},
+        "presentation": {"coordinates": ["polar"]},
         "mark": "bar",
         "encoding": {
             "x": {"field": "cat", "scale": "band"},
@@ -481,13 +487,13 @@ fn coordinate_switch_through_reader_state() {
         }
     }));
     let state = ReaderState {
-        coordinate: Some(Coordinate::Theta),
+        coordinate: Some(Coordinate::Polar),
         ..ReaderState::default()
     };
     let scene = build_scene_with(&spec, &spec.data, &state, &view(), &style()).unwrap();
-    assert_eq!(scene.coordinate, Coordinate::Theta);
+    assert_eq!(scene.coordinate, Coordinate::Polar);
     assert!(matches!(scene.marks[0].geometry, Geometry::Wedge { .. }));
-    assert_eq!(scene.controls.coordinate, Coordinate::Theta);
+    assert_eq!(scene.controls.coordinate, Coordinate::Polar);
 
     spec.presentation.coordinates.clear();
     assert!(matches!(

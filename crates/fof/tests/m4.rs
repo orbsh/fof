@@ -115,7 +115,8 @@ fn hit_test_resolves_line_and_area_marks_to_nearest_row() {
         "coordinate": "cartesian",
         "data": line.data.clone(),
         "series": {"field": "region"},
-        "mark": "area",
+        "mark": "line",
+        "line": {"fill": true},
         "encoding": {
             "x": {"field": "month", "scale": "point"},
             "y": {"field": "sales", "scale": "linear"},

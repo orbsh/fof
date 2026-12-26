@@ -1,4 +1,4 @@
-//! M8 tests: cartesian grid, polar axis chrome and theta donut hole.
+//! M8 tests: cartesian grid, polar axis chrome and polar donut hole.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -177,9 +177,9 @@ fn polar_axes_export_angular_and_radial_ticks_with_chrome() {
 }
 
 #[test]
-fn theta_donut_hole_scales_the_radial_band() {
+fn polar_donut_hole_scales_the_radial_extent() {
     let spec = parse(json!({
-        "coordinate": "theta",
+        "coordinate": "polar",
         "data": {"rows": [{"id": "r1", "fields": {"cat": "A", "value": 5}}]},
         "mark": "bar",
         "encoding": {
@@ -194,8 +194,8 @@ fn theta_donut_hole_scales_the_radial_band() {
     else {
         panic!("expected wedge");
     };
-    approx(r_inner, (0.5 + 0.05 * 0.5) * 120.0);
-    approx(r_outer, (0.5 + 0.95 * 0.5) * 120.0);
+    approx(r_inner, 0.5 * 120.0);
+    approx(r_outer, 120.0);
 
     let polar = scene.polar_axes.as_ref().unwrap();
     let angular_labels: Vec<&str> = polar
@@ -203,10 +203,14 @@ fn theta_donut_hole_scales_the_radial_band() {
         .iter()
         .map(|tick| tick.label.as_str())
         .collect();
-    // Theta: y (value 0..5) is angular; x (category A) is radial.
-    assert_eq!(angular_labels, vec!["0", "1", "2", "3", "4", "5"]);
-    assert_eq!(polar.radial.len(), 1);
-    assert_eq!(polar.radial[0].label, "A");
+    // Polar: x (category A) is angular; y (value 0..5) is radial.
+    assert_eq!(angular_labels, vec!["A"]);
+    let radial_labels: Vec<&str> = polar
+        .radial
+        .iter()
+        .map(|tick| tick.label.as_str())
+        .collect();
+    assert_eq!(radial_labels, vec!["0", "1", "2", "3", "4", "5"]);
 
     assert!(matches!(
         build_scene(&spec, &view(), &style(None, 1.5)).unwrap_err(),

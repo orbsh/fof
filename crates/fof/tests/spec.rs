@@ -83,7 +83,6 @@ fn all_four_marks_are_typed_variants() {
     for (mark, expected) in [
         ("bar", Mark::Bar),
         ("line", Mark::Line),
-        ("area", Mark::Area),
         ("point", Mark::Point),
     ] {
         let spec = parse(&sample(BAR_ROWS(), mark, BAR_ENCODING()));
@@ -529,10 +528,11 @@ fn json_schema_names_the_grammar() {
     assert!(value.get("required").is_some(), "{text}");
     for needle in [
         "\"cartesian\"",
+        "\"polar\"",
         "\"bar\"",
         "\"line\"",
-        "\"area\"",
         "\"point\"",
+        "\"fill\"",
         "\"linear\"",
         "\"band\"",
         "\"filter\"",

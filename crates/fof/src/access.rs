@@ -38,7 +38,6 @@ fn mark_name(mark: Mark) -> &'static str {
     match mark {
         Mark::Bar => "bar",
         Mark::Line => "line",
-        Mark::Area => "area",
         Mark::Point => "point",
         Mark::Rect => "rect",
         Mark::Rule => "rule",
@@ -49,7 +48,6 @@ fn mark_name(mark: Mark) -> &'static str {
 fn coordinate_name(coordinate: Coordinate) -> &'static str {
     match coordinate {
         Coordinate::Cartesian => "cartesian",
-        Coordinate::Theta => "theta",
         Coordinate::Polar => "polar",
     }
 }

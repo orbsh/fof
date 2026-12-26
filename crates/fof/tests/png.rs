@@ -150,7 +150,8 @@ fn point_circle_and_area_polygon_rasterize() {
             {"id": "r1", "fields": {"month": "Jan", "sales": 1}},
             {"id": "r2", "fields": {"month": "Feb", "sales": 3}}
         ]},
-        "mark": "area",
+        "mark": "line",
+            "line": {"fill": true},
         "encoding": {
             "x": {"field": "month", "scale": "band"},
             "y": {"field": "sales", "scale": "linear"}

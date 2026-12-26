@@ -1,0 +1,114 @@
+//! v2 line display-style tests: fill, visual smoothing and closing.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unwrap_in_result,
+    clippy::panic_in_result_fn
+)]
+
+use fof::{Color, Element, Geometry, Margin, Spec, Style, View, build_scene};
+use serde_json::json;
+
+fn style() -> Style {
+    Style {
+        font_family: "Test Sans".to_string(),
+        font_size: 12.0,
+        text_color: Color::rgb(20, 20, 20),
+        axis_color: Color::rgb(100, 100, 100),
+        axis_width: 1.0,
+        tick_length: 4.0,
+        label_gap: 5.0,
+        series_colors: vec![Color::rgba(30, 80, 200, 128)],
+        stroke_width: 2.0,
+        point_radius: 4.0,
+        size_range: (3.0, 9.0),
+        grid_color: None,
+        grid_width: 1.0,
+        donut_hole: 0.0,
+        sequential_colors: None,
+        background: None,
+        selection_color: None,
+        hover_color: None,
+        focus_color: None,
+    }
+}
+
+fn view() -> View {
+    View {
+        width: 400.0,
+        height: 300.0,
+        margin: Margin {
+            top: 20.0,
+            right: 20.0,
+            bottom: 40.0,
+            left: 50.0,
+        },
+    }
+}
+
+fn spec(line: serde_json::Value) -> Spec {
+    serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "r1", "fields": {"x": 0, "y": 1}},
+            {"id": "r2", "fields": {"x": 1, "y": 2}},
+            {"id": "r3", "fields": {"x": 2, "y": 3}},
+            {"id": "r4", "fields": {"x": 3, "y": 4}}
+        ]},
+        "mark": "line",
+        "line": line,
+        "encoding": {
+            "x": {"field": "x", "scale": "linear"},
+            "y": {"field": "y", "scale": "linear"}
+        }
+    }))
+    .unwrap()
+}
+
+#[test]
+fn line_fill_paints_a_transparent_polygon_to_the_zero_baseline() {
+    let spec = spec(json!({"fill": true}));
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let polygon = scene
+        .elements
+        .iter()
+        .find_map(|element| match element {
+            Element::Polygon { points, fill } => Some((points, fill)),
+            _ => None,
+        })
+        .expect("filled line polygon");
+    assert_eq!(polygon.0.len(), 6);
+    assert_eq!(polygon.1.a, 128);
+    assert!(matches!(
+        &scene.marks[0].geometry,
+        Geometry::Polygon { points } if points.len() == 6
+    ));
+}
+
+#[test]
+fn line_smoothing_densifies_the_visual_path_only() {
+    let spec = spec(json!({"smooth": true}));
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let points = match &scene.marks[0].geometry {
+        Geometry::Polyline { points } => points,
+        other => panic!("expected polyline: {other:?}"),
+    };
+    assert!(points.len() > 4);
+    assert_eq!(scene.rows.len(), 4);
+    let first = points.first().copied().unwrap();
+    let last = points.last().copied().unwrap();
+    assert!((first.0 - 50.0).abs() < 1e-6);
+    assert!((last.0 - 380.0).abs() < 1e-6);
+}
+
+#[test]
+fn closed_line_returns_to_its_first_point() {
+    let spec = spec(json!({"closed": true}));
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let Geometry::Polyline { points } = &scene.marks[0].geometry else {
+        panic!("expected polyline");
+    };
+    assert_eq!(points.len(), 5);
+    assert_eq!(points.first(), points.last());
+}

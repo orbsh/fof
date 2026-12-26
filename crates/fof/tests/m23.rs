@@ -27,7 +27,7 @@ fn spec_descriptor_bridges_to_acc_typed_spec_and_round_trips_json() {
     assert_json_round_trip(&typed, bar);
 
     let complex = json!({
-        "coordinate": "theta",
+        "coordinate": "polar",
         "data": {"rows": [
             {"id": "r1", "fields": {"month": "Jan", "sales": 12, "ok": true}},
             {"id": "r2", "fields": {"month": "Feb", "sales": 18.5, "ok": false}}
@@ -41,7 +41,7 @@ fn spec_descriptor_bridges_to_acc_typed_spec_and_round_trips_json() {
             {"type": "smooth", "field": "sales"}
         ],
         "series": {"field": "month"},
-        "presentation": {"coordinates": ["theta", "cartesian"], "marks": ["bar"], "stack": ["stack"]},
+        "presentation": {"coordinates": ["polar", "cartesian"], "marks": ["bar"], "stack": ["stack"]},
         "interaction": {"select": "multi", "hover": true, "brush": "y"},
         "mark": "bar",
         "encoding": {

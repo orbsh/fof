@@ -36,17 +36,41 @@ pub struct Spec {
     pub mark: Mark,
     /// Channel → field mapping.
     pub encoding: Encoding,
+    /// Display style for line marks: fill under the path, visual smoothing and closing.
+    #[serde(default, skip_serializing_if = "LineStyle::is_default")]
+    pub line: LineStyle,
 }
 
-/// Coordinate systems (ADR 0003, ADR 0012): cartesian, theta (bar/pie; y→angle, x→radius) and
-/// polar (x→angle, y→radius).
+/// Display style for line marks (v2: `area` is a line style, not a separate mark).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct LineStyle {
+    /// Fill the area between the line and its baseline/stack base/closed polygon.
+    #[serde(default)]
+    pub fill: bool,
+    /// Smooth the visual path with monotone cubic interpolation (data values stay unchanged).
+    #[serde(default)]
+    pub smooth: bool,
+    /// Close the path back to its first point (for example a radar outline).
+    #[serde(default)]
+    pub closed: bool,
+}
+
+impl LineStyle {
+    pub fn is_default(&self) -> bool {
+        !self.fill && !self.smooth && !self.closed
+    }
+}
+
+/// Coordinate systems: cartesian (x→horizontal, y→vertical) and polar (x→angle, y→radius).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Coordinate {
     Cartesian,
-    Theta,
     Polar,
 }
 
@@ -58,7 +82,6 @@ pub enum Coordinate {
 pub enum Mark {
     Bar,
     Line,
-    Area,
     Point,
     Rect,
     Rule,

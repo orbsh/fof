@@ -117,7 +117,7 @@ fn line_scene_snapshot_has_scales_axes_marks_controls_readout_and_rows() {
 }
 
 #[test]
-fn bar_and_theta_mark_geometries_serialize_with_tagged_types() {
+fn bar_and_polar_mark_geometries_serialize_with_tagged_types() {
     let bar_spec: Spec = serde_json::from_str(include_str!("../../../examples/bar.json")).unwrap();
     let bar = build_scene(&bar_spec, &view(), &style()).unwrap();
     let bar_value: Value = serde_json::from_str(&scene_to_json(&bar).unwrap()).unwrap();
@@ -126,7 +126,7 @@ fn bar_and_theta_mark_geometries_serialize_with_tagged_types() {
 
     let theta_spec: Spec = serde_json::from_str(
         r#"{
-            "coordinate": "theta",
+            "coordinate": "polar",
             "data": {"rows": [
                 {"id": "a", "fields": {"cat": "A", "v": 1}},
                 {"id": "b", "fields": {"cat": "B", "v": 2}}

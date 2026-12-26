@@ -6,6 +6,7 @@
 //! geometry is readable from the returned [`Scene`]; the paint list in `elements` is what the
 //! SVG (and later PNG/canvas) backends consume.
 
+use crate::curve::monotone_smooth;
 use crate::data::{DataRow, Datum, evaluate};
 use crate::scale::{BandScale, LinearScale, LogScale, PointScale, TimeScale, time_ms};
 use crate::spec::{
@@ -71,7 +72,7 @@ pub struct Style {
     /// Grid line width; required positive when `grid_color` is set.
     #[serde(default = "default_grid_width")]
     pub grid_width: f64,
-    /// Inner hole fraction (0..1) for theta bar rings; 0 means no hole.
+    /// Inner hole fraction (0..1) for polar bar rings; 0 means no hole.
     #[serde(default)]
     pub donut_hole: f64,
     pub background: Option<Color>,
@@ -629,7 +630,7 @@ pub enum Geometry {
     Polygon {
         points: Vec<(f64, f64)>,
     },
-    /// A circular sector / annular sector (theta and polar bar marks).
+    /// A circular sector / annular sector (polar bar marks).
     Wedge {
         cx: f64,
         cy: f64,
@@ -979,7 +980,7 @@ pub struct Scene {
     /// The shape mapping derived for a `shape` channel (empty when no shape channel is declared).
     pub shapes: Vec<ShapeEntry>,
     pub axes: Vec<AxisInfo>,
-    /// Polar axis/grid readout for theta and polar coordinates; `None` in cartesian.
+    /// Polar axis/grid readout for polar coordinates; `None` in cartesian.
     pub polar_axes: Option<PolarAxes>,
     pub marks: Vec<MarkGeometry>,
     pub elements: Vec<Element>,
@@ -1917,7 +1918,6 @@ fn build_polar_axes(
         return None;
     }
     let (angular_ticks, radial_ticks): (&[TickInfo], &[TickInfo]) = match coordinate {
-        Coordinate::Theta => (y_ticks, x_ticks),
         Coordinate::Polar => (x_ticks, y_ticks),
         Coordinate::Cartesian => return None,
     };
@@ -2569,70 +2569,83 @@ fn render_path(
         if points.is_empty() {
             continue;
         }
-        match spec.mark {
-            Mark::Line => {
-                elements.push(Element::Polyline {
-                    points: points.clone(),
-                    stroke: fill,
-                    stroke_width: style.stroke_width,
-                });
-                marks.push(MarkGeometry {
-                    mark: Mark::Line,
-                    rows: row_ids,
-                    series,
-                    geometry: Geometry::Polyline { points },
-                    selected,
-                    hovered,
-                    focused,
-                });
-            }
-            Mark::Area => {
-                let y_linear = y_scale.linear().ok_or_else(|| {
-                    render_error(
-                        encoding_path("y").field("scale"),
-                        "area requires a linear y scale",
-                    )
-                })?;
-                let polygon = if let Some(segments) = ctx.stack {
-                    let mut top_points = Vec::with_capacity(members.len());
-                    let mut base_points = Vec::with_capacity(members.len());
-                    for (row, (x, _)) in members.iter().zip(points.iter()) {
-                        let (base, top) = segments.get(&row.id).copied().ok_or_else(|| {
-                            render_error(
-                                Path::new().field("state").field("stack"),
-                                format!("missing stack segment for row {:?}", row.id),
-                            )
-                        })?;
-                        top_points.push((*x, y_linear.map(top)));
-                        base_points.push((*x, y_linear.map(base)));
-                    }
-                    let mut polygon = top_points;
-                    polygon.extend(base_points.iter().rev().copied());
-                    polygon
-                } else {
-                    let baseline = y_linear.map(0.0);
-                    let first_x = points.first().map(|point| point.0).unwrap_or(0.0);
-                    let last_x = points.last().map(|point| point.0).unwrap_or(0.0);
-                    let mut polygon = points;
-                    polygon.push((last_x, baseline));
-                    polygon.push((first_x, baseline));
-                    polygon
-                };
-                elements.push(Element::Polygon {
-                    points: polygon.clone(),
-                    fill,
-                });
-                marks.push(MarkGeometry {
-                    mark: Mark::Area,
-                    rows: row_ids,
-                    series,
-                    geometry: Geometry::Polygon { points: polygon },
-                    selected,
-                    hovered,
-                    focused,
-                });
-            }
-            _ => {}
+        let stroke_points = if spec.line.smooth {
+            monotone_smooth(&points, 8).map_err(|error| {
+                render_error(Path::new().field("line").field("smooth"), error.to_string())
+            })?
+        } else {
+            points.clone()
+        };
+        let mut stroke_points = stroke_points;
+        if spec.line.closed
+            && let Some(first) = stroke_points.first().copied()
+        {
+            stroke_points.push(first);
+        }
+        if spec.line.fill {
+            let y_linear = y_scale.linear().ok_or_else(|| {
+                render_error(
+                    encoding_path("y").field("scale"),
+                    "line fill requires a linear y scale",
+                )
+            })?;
+            let polygon = if let Some(segments) = ctx.stack {
+                let mut top_points = Vec::with_capacity(members.len());
+                let mut base_points = Vec::with_capacity(members.len());
+                for (row, (x, _)) in members.iter().zip(points.iter()) {
+                    let (base, top) = segments.get(&row.id).copied().ok_or_else(|| {
+                        render_error(
+                            Path::new().field("state").field("stack"),
+                            format!("missing stack segment for row {:?}", row.id),
+                        )
+                    })?;
+                    top_points.push((*x, y_linear.map(top)));
+                    base_points.push((*x, y_linear.map(base)));
+                }
+                let mut polygon = top_points;
+                polygon.extend(base_points.iter().rev().copied());
+                polygon
+            } else if spec.line.closed {
+                stroke_points.clone()
+            } else {
+                let baseline = y_linear.map(0.0);
+                let first_x = stroke_points.first().map(|point| point.0).unwrap_or(0.0);
+                let last_x = stroke_points.last().map(|point| point.0).unwrap_or(0.0);
+                let mut polygon = stroke_points.clone();
+                polygon.push((last_x, baseline));
+                polygon.push((first_x, baseline));
+                polygon
+            };
+            elements.push(Element::Polygon {
+                points: polygon.clone(),
+                fill,
+            });
+            marks.push(MarkGeometry {
+                mark: Mark::Line,
+                rows: row_ids,
+                series,
+                geometry: Geometry::Polygon { points: polygon },
+                selected,
+                hovered,
+                focused,
+            });
+        } else {
+            elements.push(Element::Polyline {
+                points: stroke_points.clone(),
+                stroke: fill,
+                stroke_width: style.stroke_width,
+            });
+            marks.push(MarkGeometry {
+                mark: Mark::Line,
+                rows: row_ids,
+                series,
+                geometry: Geometry::Polyline {
+                    points: stroke_points,
+                },
+                selected,
+                hovered,
+                focused,
+            });
         }
     }
     Ok(())
@@ -2955,104 +2968,6 @@ fn mark_fill(
     Ok(highlight(fill_ctx.style, fill, selected, hovered, focused))
 }
 
-fn render_theta_bar(
-    ctx: &RenderCtx<'_>,
-    elements: &mut Vec<Element>,
-    marks: &mut Vec<MarkGeometry>,
-) -> Result<(), SceneError> {
-    let spec = ctx.spec;
-    let rows = ctx.rows;
-    let x_scale = ctx.x_scale;
-    let y_scale = ctx.y_scale;
-    let style = ctx.style;
-    let overrides = ctx.overrides;
-    let stack = ctx.stack;
-    let selection = ctx.selection;
-    let hover = ctx.hover;
-    let focus = ctx.focus;
-    let (cx, cy, radius) = polar_frame(ctx.plot);
-    let y_linear = y_scale.linear().ok_or_else(|| {
-        render_error(
-            encoding_path("y").field("scale"),
-            "theta requires a linear y scale",
-        )
-    })?;
-    let color_scale = ctx.color_scale;
-    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
-    let fill_ctx = FillCtx {
-        color_scale,
-        color_field: color_field.as_deref(),
-        style,
-        overrides,
-        focus: ctx.focus,
-    };
-    for row in rows {
-        let series = series_label(spec.series.as_ref(), row)?;
-        let x_datum = field_required(
-            row,
-            &spec.encoding.x.field,
-            &encoding_path("x").field("field"),
-        )?;
-        let (a, b) = x_scale.band_edges(
-            x_datum,
-            &spec.encoding.x.field,
-            &encoding_path("x").field("field"),
-        )?;
-        let hole = style.donut_hole.clamp(0.0, 1.0);
-        let r_inner = (hole + a.min(b) * (1.0 - hole)) * radius;
-        let r_outer = (hole + a.max(b) * (1.0 - hole)) * radius;
-        let (base, top) = match stack.and_then(|segments| segments.get(&row.id).copied()) {
-            Some(segment) => segment,
-            None => {
-                let value = field_required(
-                    row,
-                    &spec.encoding.y.field,
-                    &encoding_path("y").field("field"),
-                )?
-                .as_number()
-                .ok_or_else(|| {
-                    render_error(
-                        encoding_path("y").field("field"),
-                        format!(
-                            "linear scale requires numeric values in field {:?}",
-                            spec.encoding.y.field
-                        ),
-                    )
-                })?;
-                (0.0, value)
-            }
-        };
-        let a0 = polar_angle(y_linear.map(base));
-        let a1 = polar_angle(y_linear.map(top));
-        let (angle_start, angle_end) = if a0 <= a1 { (a0, a1) } else { (a1, a0) };
-        let selected = selection.contains(&row.id);
-        let hovered = hover == Some(row.id.as_str());
-        let focused = focus == Some(row.id.as_str());
-        let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
-        let points = wedge_points(cx, cy, r_inner, r_outer, angle_start, angle_end);
-        if points.len() >= 3 {
-            elements.push(Element::Polygon { points, fill });
-        }
-        marks.push(MarkGeometry {
-            mark: Mark::Bar,
-            rows: vec![row.id.clone()],
-            series,
-            geometry: Geometry::Wedge {
-                cx,
-                cy,
-                r_inner,
-                r_outer,
-                angle_start,
-                angle_end,
-            },
-            selected,
-            hovered,
-            focused,
-        });
-    }
-    Ok(())
-}
-
 fn render_polar_bar(
     ctx: &RenderCtx<'_>,
     elements: &mut Vec<Element>,
@@ -3118,8 +3033,9 @@ fn render_polar_bar(
                 (0.0, value)
             }
         };
-        let r0 = y_linear.map(base) * radius;
-        let r1 = y_linear.map(top) * radius;
+        let hole = style.donut_hole.clamp(0.0, 1.0);
+        let r0 = (hole + y_linear.map(base) * (1.0 - hole)) * radius;
+        let r1 = (hole + y_linear.map(top) * (1.0 - hole)) * radius;
         let (r_inner, r_outer) = if r0 <= r1 { (r0, r1) } else { (r1, r0) };
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
@@ -3366,74 +3282,78 @@ fn render_polar_path(
         if points.is_empty() {
             continue;
         }
-        match spec.mark {
-            Mark::Line => {
-                elements.push(Element::Polyline {
-                    points: points.clone(),
-                    stroke: fill,
-                    stroke_width: style.stroke_width,
-                });
-                marks.push(MarkGeometry {
-                    mark: Mark::Line,
-                    rows: row_ids,
-                    series,
-                    geometry: Geometry::Polyline { points },
-                    selected,
-                    hovered,
-                    focused,
-                });
-            }
-            Mark::Area => {
-                let polygon = if let Some(segments) = stack {
-                    let mut top_points = Vec::with_capacity(members.len());
-                    let mut base_points = Vec::with_capacity(members.len());
-                    for (row, (x, _)) in members.iter().zip(points.iter()) {
-                        let (base, top) = segments.get(&row.id).copied().ok_or_else(|| {
-                            render_error(
-                                Path::new().field("state").field("stack"),
-                                format!("missing stack segment for row {:?}", row.id),
-                            )
-                        })?;
-                        let angle = polar_angle(x_scale.position(
-                            field_required(
-                                row,
-                                &spec.encoding.x.field,
-                                &encoding_path("x").field("field"),
-                            )?,
+        if spec.line.fill {
+            let polygon = if let Some(segments) = stack {
+                let mut top_points = Vec::with_capacity(members.len());
+                let mut base_points = Vec::with_capacity(members.len());
+                for (row, (x, _)) in members.iter().zip(points.iter()) {
+                    let (base, top) = segments.get(&row.id).copied().ok_or_else(|| {
+                        render_error(
+                            Path::new().field("state").field("stack"),
+                            format!("missing stack segment for row {:?}", row.id),
+                        )
+                    })?;
+                    let angle = polar_angle(x_scale.position(
+                        field_required(
+                            row,
                             &spec.encoding.x.field,
                             &encoding_path("x").field("field"),
-                        )?);
-                        top_points.push((
-                            cx + angle.cos() * y_linear.map(top) * radius,
-                            cy + angle.sin() * y_linear.map(top) * radius,
-                        ));
-                        base_points.push((
-                            cx + angle.cos() * y_linear.map(base) * radius,
-                            cy + angle.sin() * y_linear.map(base) * radius,
-                        ));
-                        let _ = x;
-                    }
-                    let mut polygon = top_points;
-                    polygon.extend(base_points.iter().rev().copied());
-                    polygon
-                } else {
-                    points
-                };
-                elements.push(Element::Polygon {
-                    points: polygon.clone(),
-                    fill,
-                });
-                marks.push(MarkGeometry {
-                    mark: Mark::Area,
-                    rows: row_ids,
-                    series,
-                    geometry: Geometry::Polygon { points: polygon },
-                    selected,
-                    hovered,
-                    focused,
-                });
+                        )?,
+                        &spec.encoding.x.field,
+                        &encoding_path("x").field("field"),
+                    )?);
+                    top_points.push((
+                        cx + angle.cos() * y_linear.map(top) * radius,
+                        cy + angle.sin() * y_linear.map(top) * radius,
+                    ));
+                    base_points.push((
+                        cx + angle.cos() * y_linear.map(base) * radius,
+                        cy + angle.sin() * y_linear.map(base) * radius,
+                    ));
+                    let _ = x;
+                }
+                let mut polygon = top_points;
+                polygon.extend(base_points.iter().rev().copied());
+                polygon
+            } else {
+                points
+            };
+            elements.push(Element::Polygon {
+                points: polygon.clone(),
+                fill,
+            });
+            marks.push(MarkGeometry {
+                mark: Mark::Line,
+                rows: row_ids,
+                series,
+                geometry: Geometry::Polygon { points: polygon },
+                selected,
+                hovered,
+                focused,
+            });
+        } else {
+            let mut stroke_points = points;
+            if spec.line.closed
+                && let Some(first) = stroke_points.first().copied()
+            {
+                stroke_points.push(first);
             }
-            _ => {}
+            elements.push(Element::Polyline {
+                points: stroke_points.clone(),
+                stroke: fill,
+                stroke_width: style.stroke_width,
+            });
+            marks.push(MarkGeometry {
+                mark: Mark::Line,
+                rows: row_ids,
+                series,
+                geometry: Geometry::Polyline {
+                    points: stroke_points,
+                },
+                selected,
+                hovered,
+                focused,
+            });
         }
     }
     Ok(())
@@ -3616,13 +3536,10 @@ fn check_mark_compat(mark: Mark, spec: &Spec, path: Path) -> Result<(), SceneErr
                     "line requires a linear, log or time y scale",
                 ));
             }
-            check_series_color(spec)
-        }
-        Mark::Area => {
-            if spec.encoding.y.scale != ScaleType::Linear {
+            if spec.line.fill && spec.encoding.y.scale != ScaleType::Linear {
                 return Err(render_error(
                     encoding_path("y").field("scale"),
-                    "area requires a linear y scale",
+                    "line fill requires a linear y scale",
                 ));
             }
             check_series_color(spec)
@@ -3960,11 +3877,11 @@ fn build_scene_with_impl(
                 }
                 true
             }
-            Mark::Area => {
+            Mark::Line => {
                 if stack_mode != StackMode::Y {
                     return Err(render_error(
                         stack_path.clone(),
-                        "stacked area stacks on the y axis",
+                        "stacked lines stack on the y axis",
                     ));
                 }
                 if !matches!(
@@ -3973,7 +3890,7 @@ fn build_scene_with_impl(
                 ) {
                     return Err(render_error(
                         stack_path.clone(),
-                        "stacked area requires a band or point x scale",
+                        "stacked lines require a band or point x scale",
                     ));
                 }
                 true
@@ -4010,24 +3927,10 @@ fn build_scene_with_impl(
                     "line requires a linear, log or time y scale",
                 ));
             }
-            if let Some(color) = &effective.encoding.color {
-                let matches_series = effective
-                    .series
-                    .as_ref()
-                    .is_some_and(|series| series.field == color.field);
-                if !matches_series {
-                    return Err(render_error(
-                        encoding_path("color").field("field"),
-                        "line/area colour must use the declared series field",
-                    ));
-                }
-            }
-        }
-        Mark::Area => {
-            if effective.encoding.y.scale != ScaleType::Linear {
+            if effective.line.fill && effective.encoding.y.scale != ScaleType::Linear {
                 return Err(render_error(
                     encoding_path("y").field("scale"),
-                    "area requires a linear y scale",
+                    "line fill requires a linear y scale",
                 ));
             }
             if let Some(color) = &effective.encoding.color {
@@ -4038,7 +3941,7 @@ fn build_scene_with_impl(
                 if !matches_series {
                     return Err(render_error(
                         encoding_path("color").field("field"),
-                        "line/area colour must use the declared series field",
+                        "line colour must use the declared series field",
                     ));
                 }
             }
@@ -4069,22 +3972,6 @@ fn build_scene_with_impl(
     let cartesian = effective.coordinate == Coordinate::Cartesian;
     if !cartesian {
         match effective.coordinate {
-            Coordinate::Theta => {
-                if effective.mark != Mark::Bar {
-                    return Err(render_error(
-                        Path::new().field("mark"),
-                        "theta coordinate supports bar marks; use polar for line/area/point",
-                    ));
-                }
-                if effective.encoding.x.scale != ScaleType::Band
-                    || effective.encoding.y.scale != ScaleType::Linear
-                {
-                    return Err(render_error(
-                        Path::new().field("mark"),
-                        "theta requires a band x scale and a linear y scale",
-                    ));
-                }
-            }
             Coordinate::Polar => {
                 if effective.encoding.y.scale != ScaleType::Linear {
                     return Err(render_error(
@@ -4109,7 +3996,7 @@ fn build_scene_with_impl(
             {
                 return Err(render_error(
                     y_path.clone(),
-                    "theta and polar coordinates require non-negative y values",
+                    "polar coordinates require non-negative y values",
                 ));
             }
         }
@@ -4117,10 +4004,9 @@ fn build_scene_with_impl(
 
     let has_bar =
         effective.mark == Mark::Bar || mark_overrides.values().any(|mark| *mark == Mark::Bar);
-    let has_area =
-        effective.mark == Mark::Area || mark_overrides.values().any(|mark| *mark == Mark::Area);
+    let has_line_fill = effective.mark == Mark::Line && effective.line.fill;
     let include_zero_y = !cartesian
-        || has_area
+        || has_line_fill
         || (has_bar
             && effective.encoding.x.scale == ScaleType::Band
             && effective.encoding.y.scale == ScaleType::Linear);
@@ -4151,7 +4037,7 @@ fn build_scene_with_impl(
 
     let (x_scale, y_scale, stack_segments) = if stack_supported {
         let vertical =
-            effective.mark == Mark::Area || effective.encoding.x.scale == ScaleType::Band;
+            effective.mark == Mark::Line || effective.encoding.x.scale == ScaleType::Band;
         let band_scale = if vertical { &x_scale } else { &y_scale };
         let (segments, min, max) = compute_stack(
             &effective,
@@ -4407,23 +4293,20 @@ fn build_scene_with_impl(
             match *group_mark {
                 Mark::Bar => render_bar(&render_ctx, &mut elements, &mut marks)?,
                 Mark::Point => render_point(&render_ctx, &mut elements, &mut marks)?,
-                Mark::Line | Mark::Area => render_path(&render_ctx, &mut elements, &mut marks)?,
+                Mark::Line => render_path(&render_ctx, &mut elements, &mut marks)?,
                 Mark::Rect => render_rect(&render_ctx, &mut elements, &mut marks)?,
                 Mark::Rule => render_rule(&render_ctx, &mut elements, &mut marks)?,
                 Mark::Text => render_text(&render_ctx, &mut elements, &mut marks)?,
             }
         } else {
             match (effective.coordinate, *group_mark) {
-                (Coordinate::Theta, Mark::Bar) => {
-                    render_theta_bar(&render_ctx, &mut elements, &mut marks)?
-                }
                 (Coordinate::Polar, Mark::Bar) => {
                     render_polar_bar(&render_ctx, &mut elements, &mut marks)?
                 }
                 (Coordinate::Polar, Mark::Point) => {
                     render_polar_point(&render_ctx, &mut elements, &mut marks)?
                 }
-                (Coordinate::Polar, Mark::Line | Mark::Area) => {
+                (Coordinate::Polar, Mark::Line) => {
                     render_polar_path(&render_ctx, &mut elements, &mut marks)?
                 }
                 _ => {
