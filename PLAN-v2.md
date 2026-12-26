@@ -160,15 +160,17 @@ Milestones:
    category hash slots + explicit pins, continuous data colour mapping, deterministic unit tests.
 2. **V2-2 Grammar and axis engine** — in progress: axis primitives (`ScaleTransform`,
    `CategoryLayout`, weighted/explicit intervals, subdivision/dodge), monotone visual smoothing
-   (`monotone_smooth`) landed; next remove theta/area, two-axis spec, generic mark geometry,
-   line fill/smooth style, structural validation, migrate core scene tests.
+   (`monotone_smooth`), removal of `theta`/`area`, and line fill/smooth/closed styles landed;
+   next wire generic axis transforms and two-axis spec into the scene and simplify validation.
 3. **V2-3 Category layout and coordinate** — category weights/spacing/dodge subdivision, unit
-   radial extent, axis swap/flip, pie B + flipped stacked-bar pie, polar axes/hit testing;
-   remove theta remnants and rewrite tests.
-4. **V2-4 Workspace and table** — TableModel, WorkspaceState, action/reducer, linked
-   selection/filter/edit, paging/sort/projection, events.
-5. **V2-5 Host integration** — overlay slots/providers, complete coordinate mapping, wasm +
-   optional Leptos adapter, fluxen tiles/walkthrough, parity and CLI checks.
+   radial extent, axis swap/flip, pie B + flipped stacked-bar pie, polar axes/hit testing.
+4. **V2-4 Workspace and table** — foundation landed: `TableModel`/`TableViewState`,
+   `WorkspaceState` + actions/effects, linked shared filter/selection/edits, table-local
+   projection/sort/page/local filter, `chart_spec`/`chart_reader_state` binding; next backend
+   query adapter and events/publication.
+5. **V2-5 Host integration** — overlay slot/event foundation landed (`OverlaySlot`,
+   `OverlayKind`, `OverlayEvent`); next coordinate mapping, wasm + optional Leptos adapter,
+   fluxen tiles/walkthrough, parity and CLI checks.
 
 No v1 migration shims; old `theta`, `area`, `series_colors`/`sequential_colors` are deleted
 when their replacements land.

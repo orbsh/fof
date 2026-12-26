@@ -86,6 +86,7 @@ mod curve;
 mod data;
 mod interact;
 mod link;
+mod overlay;
 mod scale;
 mod scene;
 mod spec;
@@ -115,6 +116,7 @@ pub use interact::{
     toggle_legend_wrapped,
 };
 pub use link::{LinkSlot, link_slot_from_selection, linked_rows, state_with_link};
+pub use overlay::{OverlayEvent, OverlayKind, OverlaySlot};
 pub use scale::{
     BAND_OCCUPANCY, BandScale, LinearScale, LogScale, PointScale, TARGET_TICKS, TimeScale,
     linear_ticks, parse_time_str, time_ms,
