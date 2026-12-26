@@ -273,3 +273,55 @@ fn polar_pie_wedge_hit_testing_uses_angle_and_radius() {
     let inside_hole = scene.hit_test(*cx, *cy, 0.0);
     assert!(inside_hole.is_none());
 }
+
+#[test]
+fn explicit_category_intervals_give_unequal_widths_and_gaps() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "a", "fields": {"cat": "A", "value": 1}},
+            {"id": "b", "fields": {"cat": "B", "value": 2}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        },
+        "axis_layout": {"category_intervals": [
+            {"start": 0.0, "end": 0.2},
+            {"start": 0.5, "end": 0.9}
+        ]}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style(0.0)).unwrap();
+    let Geometry::Rect { x, width, .. } = &scene.marks[0].geometry else {
+        panic!("expected rect");
+    };
+    approx(*x, 50.0);
+    approx(*width, 66.0);
+    let Geometry::Rect { x, width, .. } = &scene.marks[1].geometry else {
+        panic!("expected rect");
+    };
+    approx(*x, 215.0);
+    approx(*width, 132.0);
+}
+
+#[test]
+fn explicit_category_intervals_reject_wrong_length() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "a", "fields": {"cat": "A", "value": 1}},
+            {"id": "b", "fields": {"cat": "B", "value": 2}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        },
+        "axis_layout": {"category_intervals": [{"start": 0.0, "end": 0.2}]}
+    }))
+    .unwrap();
+    let error = build_scene(&spec, &view(), &style(0.0)).unwrap_err();
+    assert!(format!("{error:?}").contains("category_intervals"));
+}

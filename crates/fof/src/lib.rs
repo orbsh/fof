@@ -139,9 +139,9 @@ pub use scene::{
     build_scene_with,
 };
 pub use spec::{
-    AggregateKind, AggregateOp, AxisLayout, Channel, CompareOp, Coordinate, Data, DataDelta,
-    Encoding, Interaction, LayoutAxis, LineStyle, Mark, Predicate, Presentation, Row, ScaleType,
-    SelectMode, Series, SortKey, SortOrder, Spec, StackMode, Tooltip, Transform, Value,
+    AggregateKind, AggregateOp, AxisLayout, CategoryInterval, Channel, CompareOp, Coordinate, Data,
+    DataDelta, Encoding, Interaction, LayoutAxis, LineStyle, Mark, Predicate, Presentation, Row,
+    ScaleType, SelectMode, Series, SortKey, SortOrder, Spec, StackMode, Tooltip, Transform, Value,
     WindowAlign,
 };
 pub use state::{Brush, ReaderState, SeriesOverride};

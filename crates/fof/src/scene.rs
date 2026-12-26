@@ -1346,14 +1346,54 @@ fn field_required<'a>(row: &'a DataRow, field: &str, path: &Path) -> Result<&'a 
         .ok_or_else(|| render_error(path.clone(), format!("field {field:?} is missing")))
 }
 
+fn validate_intervals(
+    intervals: &[crate::spec::CategoryInterval],
+    expected: usize,
+) -> Result<(), SceneError> {
+    let path = Path::new().field("axis_layout").field("category_intervals");
+    if intervals.len() != expected {
+        return Err(render_error(
+            path,
+            format!(
+                "category_intervals needs {expected} intervals (one per category), got {}",
+                intervals.len()
+            ),
+        ));
+    }
+    let mut previous_end = 0.0_f64;
+    for interval in intervals {
+        let (start, end) = (interval.start, interval.end);
+        if !start.is_finite()
+            || !end.is_finite()
+            || start < 0.0
+            || end > 1.0
+            || start >= end
+            || start < previous_end
+        {
+            return Err(render_error(
+                path,
+                "category_intervals must be ascending non-overlapping intervals within 0..=1",
+            ));
+        }
+        previous_end = end;
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy)]
+struct BandScaleOptions<'a> {
+    weights_field: Option<&'a str>,
+    occupancy: Option<f64>,
+    intervals: Option<&'a [crate::spec::CategoryInterval]>,
+}
+
 fn build_scale(
     channel: &str,
     declared: &Channel,
     rows: &[DataRow],
     range: (f64, f64),
     include_zero: bool,
-    weights_field: Option<&str>,
-    band_occupancy: Option<f64>,
+    options: BandScaleOptions<'_>,
 ) -> Result<BuiltScale, SceneError> {
     let path = encoding_path(channel).field("field");
     let field = &declared.field;
@@ -1472,7 +1512,7 @@ fn build_scale(
         }
         ScaleType::Band => {
             let domain = unique_datums(rows.iter().filter_map(|row| row.get(field)));
-            if let Some(weight_field) = weights_field {
+            if let Some(weight_field) = options.weights_field {
                 let weight_path = Path::new().field("axis_layout").field("category_weights");
                 let mut weights = Vec::with_capacity(domain.len());
                 for category in &domain {
@@ -1501,18 +1541,26 @@ fn build_scale(
                     }
                     weights.push(total);
                 }
-                let scale = BandScale::weighted(domain, weights, range.0, range.1);
-                let scale = match band_occupancy {
-                    Some(occupancy) => scale.with_occupancy(occupancy),
-                    None => scale,
-                };
+                let mut scale = BandScale::weighted(domain, weights, range.0, range.1);
+                if let Some(occupancy) = options.occupancy {
+                    scale = scale.with_occupancy(occupancy);
+                }
+                if let Some(intervals) = options.intervals {
+                    validate_intervals(intervals, scale.domain.len())?;
+                    let pairs = intervals.iter().map(|i| (i.start, i.end)).collect();
+                    scale = scale.with_intervals(pairs);
+                }
                 return Ok(BuiltScale::Band(scale));
             }
-            let scale = BandScale::new(domain, range.0, range.1);
-            let scale = match band_occupancy {
-                Some(occupancy) => scale.with_occupancy(occupancy),
-                None => scale,
-            };
+            let mut scale = BandScale::new(domain, range.0, range.1);
+            if let Some(occupancy) = options.occupancy {
+                scale = scale.with_occupancy(occupancy);
+            }
+            if let Some(intervals) = options.intervals {
+                validate_intervals(intervals, scale.domain.len())?;
+                let pairs = intervals.iter().map(|i| (i.start, i.end)).collect();
+                scale = scale.with_intervals(pairs);
+            }
             Ok(BuiltScale::Band(scale))
         }
         ScaleType::Point => {
@@ -4283,6 +4331,10 @@ fn build_scene_with_impl(
         .axis_layout
         .as_ref()
         .and_then(|layout| layout.band_occupancy);
+    let category_intervals = effective
+        .axis_layout
+        .as_ref()
+        .and_then(|layout| layout.category_intervals.as_deref());
     if let Some(occupancy) = band_occupancy
         && (!occupancy.is_finite() || !(0.0..=1.0).contains(&occupancy))
     {
@@ -4291,14 +4343,18 @@ fn build_scene_with_impl(
             "band_occupancy must be finite and between 0 and 1",
         ));
     }
+    let scale_options = BandScaleOptions {
+        weights_field,
+        occupancy: band_occupancy,
+        intervals: category_intervals,
+    };
     let x_scale = build_scale(
         "x",
         &effective.encoding.x,
         &visible_rows,
         x_range,
         include_zero_x,
-        weights_field,
-        band_occupancy,
+        scale_options,
     )?;
     let y_scale = build_scale(
         "y",
@@ -4306,8 +4362,7 @@ fn build_scene_with_impl(
         &visible_rows,
         y_range,
         include_zero_y,
-        weights_field,
-        band_occupancy,
+        scale_options,
     )?;
 
     let (x_scale, y_scale, stack_segments) = if stack_supported {

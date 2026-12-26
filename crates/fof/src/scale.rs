@@ -654,6 +654,8 @@ pub struct BandScale {
     /// Fraction of each band step occupied by the band (default [`BAND_OCCUPANCY`]; weighted
     /// bands default to 1.0 so pie slices touch).
     pub occupancy: f64,
+    /// Optional explicit normalised `0..=1` intervals per category (unequal widths/gaps).
+    pub intervals: Option<Vec<(f64, f64)>>,
 }
 
 impl BandScale {
@@ -666,6 +668,7 @@ impl BandScale {
             end,
             weights: None,
             occupancy: BAND_OCCUPANCY,
+            intervals: None,
         }
     }
 
@@ -673,6 +676,14 @@ impl BandScale {
     pub fn with_occupancy(mut self, occupancy: f64) -> Self {
         if occupancy.is_finite() {
             self.occupancy = occupancy.clamp(0.0, 1.0);
+        }
+        self
+    }
+
+    /// Use explicit normalised `0..=1` intervals per category instead of computed slots.
+    pub fn with_intervals(mut self, intervals: Vec<(f64, f64)>) -> Self {
+        if intervals.len() == self.domain.len() {
+            self.intervals = Some(intervals);
         }
         self
     }
@@ -694,6 +705,7 @@ impl BandScale {
                 end,
                 weights: None,
                 occupancy: BAND_OCCUPANCY,
+                intervals: None,
             };
         }
         let total: f64 = weights.iter().sum();
@@ -707,6 +719,7 @@ impl BandScale {
             end,
             weights: Some(weights),
             occupancy: 1.0,
+            intervals: None,
         }
     }
 
@@ -718,8 +731,15 @@ impl BandScale {
         (self.end - self.start) / self.domain.len() as f64
     }
 
-    /// Width of one band (its step times the occupancy fraction).
+    /// Width of one band (its step times the occupancy fraction; explicit intervals use their
+    /// average width).
     pub fn bandwidth(&self) -> f64 {
+        if let Some(intervals) = &self.intervals
+            && !intervals.is_empty()
+        {
+            let total: f64 = intervals.iter().map(|(a, b)| (b - a).max(0.0)).sum();
+            return (self.end - self.start) * total / intervals.len() as f64;
+        }
         self.step() * self.occupancy
     }
 
@@ -731,6 +751,11 @@ impl BandScale {
     pub fn band_at(&self, index: usize) -> Option<(f64, f64)> {
         if index >= self.domain.len() {
             return None;
+        }
+        if let Some(intervals) = &self.intervals {
+            let (a, b) = *intervals.get(index)?;
+            let span = self.end - self.start;
+            return Some((self.start + a * span, self.start + b * span));
         }
         if let Some(weights) = &self.weights {
             let prefix: f64 = weights.iter().take(index).sum();
