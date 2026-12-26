@@ -1,0 +1,173 @@
+# FoF v2 plan
+
+Status: in progress. v2 is a breaking rewrite of the grammar and the rendering model;
+the old v1 API stays on `main` until v2 lands. No compatibility shims are required.
+
+## Goal
+
+One semantic model for charts, tables and linked views:
+
+- two position axes with explicit transforms, not per-chart special cases;
+- only two coordinates: `cartesian` and `polar`;
+- marks describe glyph style, not chart types (`area` is a line style, not a mark);
+- one OKLCH colour scheme with generated, stable category colours;
+- a shared workspace model so a chart and a table can show the same data, stay linked,
+  edit the same source, and expose events to external hosts.
+
+The v1 vocabulary is closed; v2 replaces `theta`, the `area` mark, the old colour palette
+arrays and the strict semantic validation with the mechanisms below.
+
+## 1. Data model and validation
+
+- The data model is series-oriented: one category/position axis plus one or more aligned series
+  (two-dimensional for now; higher dimensions are out of scope).
+- Structural validation only: series lengths align, referenced fields exist, numeric scales
+  receive finite numbers. No chart-semantic rejection of combinations that can be drawn.
+- Negative values are data, not errors:
+  - cartesian linear axes naturally extend into all four quadrants;
+  - polar radial axes map a domain containing negatives with zero as an inner ring: if
+    `min < 0`, a radial domain `[min, max]` maps to the plot radius range, with the zero ring
+    at `r0 = -min / (max - min)` across that range; if `min >= 0`, zero is the centre;
+  - angular width weights (category-axis weights used by pie) must be non-negative because
+    they are lengths; a negative weight is rejected by the axis layout, not silently folded.
+- Log scales keep their mathematical domain (strictly positive); that is a scale rule, not
+  generic data validation.
+
+## 2. Axes, coordinates and composition
+
+Two position axes, each with a role and transforms:
+
+- **Continuous axis**: scale transform (`identity`, `log`, `sqrt`, `area`/power family later).
+  The scale transform changes the positional mapping only; data values, tooltips and
+  statistics keep the original values. A data `Transform::Log`/`Exp` changes field values
+  and tooltips instead.
+- **Category axis**: layout transform over category intervals:
+  - equal width (default);
+  - unequal widths/weights (`weights` supplies a non-negative weight per category; used by the
+    canonical pie chart);
+  - spacing/offset control (for non-uniform category gaps; no formula beyond explicit per-category
+    intervals yet);
+  - subdivision (`dodge`): split a category interval into series sub-slots; orientation follows
+    the axis, so horizontal dodge follows naturally from an axis swap;
+  - a category axis can reference a value field for weights; a unit/full radial extent
+    (`extent = 0..1` or a radial band) lets pie bars fill the radius while value is encoded by
+    angular width.
+- **Coordinates**: only `cartesian` and `polar`.
+  - cartesian: x→horizontal, y→vertical;
+  - polar: x→angle (from top, clockwise), y→radius;
+  - swapping axis roles/flipping orientation is an axis option, not a new coordinate or mark.
+    Horizontal bars, horizontal dodge, rose↔stacked-bar-pie flips all fall out of the swap.
+- **Marks**: `bar`, `line`, `point`, `rect`, `rule`, `text`.
+  - `bar`: interval on the category axis and value extent on the continuous axis; bar
+    orientation follows the axes; under polar, category-angle + value-radius is a rose,
+    category-angle weighted widths + unit radius is a pie (option B), value-angle + stack +
+    category-radius is the flipped horizontal stacked-bar pie.
+  - `line`: stroke with optional fill style (baseline fill, closed fill, polar fill), optional
+    visual smoothing and opacity. There is no `area` mark. Stacking is a value-axis layout
+    combined with line fill when desired.
+  - `point`: point glyph with optional size/shape/colour; size uses a scale transform
+    (area rendering can use `sqrt`/area scale).
+  - `rect`, `rule`, `text` keep their geometric roles and gain a clear mark × coordinate
+    support matrix; unsupported combinations fail validation, not mid-render.
+- **Stack** is a value-axis layout, not a data transform; **dodge** is a category-axis
+  subdivision. Both are explicit axis-layout operations and are mutually exclusive on the same
+  axis. Smoothing for statistics remains a data transform.
+
+Canonical chart compositions are combinations of the above; no chart-type enum exists.
+LLM-generated "chart type" is only a default composition; the reader can switch axes,
+orientation, coordinate, fill/closure and smoothing in the UI.
+
+## 3. Colour scheme (OKLCH)
+
+Replace the v1 palette arrays with one global `ColorScheme` (local chart overrides allowed):
+
+- All generated colours are OKLCH: `L` lightness, `C` chroma, `H` hue angle in degrees.
+- Defaults are a Morandi-like low-chroma, mid-lightness palette; `L`, `C` and the hue interval
+  are configurable globally and partially overridable per chart and per category/data role.
+- Category colours are generated, not enumerated by the user:
+  - auto categories are sorted deterministically; capacity is the smallest `2^n >= k` slots;
+  - auto colours use slot-centre hues inside a non-wrapping `[start, end]` interval;
+  - category names are placed with a stable fixed-seed hash; collisions linear-probe to the
+    next free slot; auto colours never repeat and never wrap the hue interval;
+  - explicit category colours are pinned and bypass the hash, slot capacity and L/C limits;
+  - when capacity doubles, automatic colours may all change (accepted trade-off); within one
+    capacity, row order/filtering does not change assignments.
+- Data colours are configured separately from category colours: a continuous scale can vary
+  L/C/H as configured (default perceptual sequential progression, not a full hue rainbow),
+  interpolates in OKLCH, gamut-maps to sRGB and preserves alpha.
+- Highlighter colours (hover/focus/selected) are derived from the base OKLCH colour by
+  configurable L/C deltas, not independent arbitrary palette slots; explicit style colours can
+  still override.
+- Legend swatches and mark paint use the same colour source. Discrete colour channels get
+  discrete legend entries even without `series`; continuous colour uses `ColorLegend`.
+- Colour configuration is part of the shared workspace/theme state. Chart-embedded controls
+  edit the same state exposed to external callers; external parameter changes update the
+  controls too. UI must not keep separate copies of the palette.
+
+## 4. Table and workspace model
+
+A table is a sibling view over the same data model, not a mark or coordinate:
+
+- Shared `WorkspaceState`: dataset/source, shared filter/query, selection/hover/focus,
+  chart view state and table view state.
+- `ChartView`: FoF spec + reader/presentation state.
+- `TableView`: column projection/order, sort, page/page size, local filter, cell editing,
+  row identity and selection/highlight flags.
+- Shared operations: cell edit writes a dataset delta and both views update; shared filter and
+  selection update both; sort/projection/page are view-local by default (table sort does not
+  reorder a line path; paging does not truncate the chart unless an explicit page scope is
+  selected); selection is keyed by row identity and survives paging.
+- ViewModel/state is a deterministic value with `Action -> new State + Effects` reducers
+  (unidirectional; no DOM in core). Leptos binds signals to the same state; a thin adapter
+  exposes the state/actions to fluxen and wasm/JS. The core does not depend on Leptos.
+- Backend seam: local in-memory row source by default; `TableQuery`/`RowPage`/`DatasetDelta`
+  adapter traits allow server-side filter/sort/page and async revisions without putting HTTP
+  in FoF core.
+
+## 5. Overlay slots, external content and events
+
+- Generalise tooltip/legend overlays into anchored overlay slots:
+  slot id, kind, pixel anchor, data coordinate/row/series payload, placement constraints.
+- Hosts mount external DOM/Leptos/fluxen content and asset providers (including images in
+  tooltips) into slots. FoF owns layout/anchor data, never DOM or network loading.
+- Data↔pixel mapping must work for all coordinates and scales, not only cartesian linear, so
+  external content can be anchored at any chart position.
+- All reader and table operations emit a typed event stream with state snapshots/deltas
+  (hover, select, brush, legend toggle, presentation/coordinate change, table edit/filter/
+  sort/page, overlay actions). External callers subscribe, and can feed actions back into the
+  same state model.
+
+## 6. Module layout and milestones
+
+v2 work happens on branch `v2`; `main` remains the v1 baseline until the rewrite passes its
+checks and fluxen is migrated.
+
+Planned modules/crates under `crates/fof` (names finalised while implementing):
+
+- `spec` / `data`: series/axes grammar and structural validation;
+- `axis` / `scale`: continuous scale transforms and category-axis layout transforms;
+- `color`: OKLCH conversion, ColorScheme, category hash slots, continuous/data colours;
+- `scene` / render: generic axis-interval renderer, mark glyph styles, cartesian/polar;
+- `table`: TableModel and table view state;
+- `workspace`: WorkspaceState, actions, reducer, events, overlay slots;
+- `fof-wasm`: bindings for JS Addon;
+- `fof-leptos`: optional thin Leptos adapter;
+- fluxen integration: tiles (including 2D table mode), external mounts, walkthrough.
+
+Milestones:
+
+1. **V2-1 Colour foundation** — OKLCH type/conversion/gamut, ColorScheme config, category hash
+   slots + explicit pins, continuous data colour mapping, deterministic unit tests.
+2. **V2-2 Grammar and axis engine** — remove theta/area; two-axis spec; continuous scale
+   transforms; generic bar/line/point/rect/rule/text geometry; line fill/smooth; structural
+   validation; migrate core scene tests.
+3. **V2-3 Category layout and coordinate** — category weights/spacing/dodge subdivision, unit
+   radial extent, axis swap/flip, pie B + flipped stacked-bar pie, polar axes/hit testing;
+   remove theta remnants and rewrite tests.
+4. **V2-4 Workspace and table** — TableModel, WorkspaceState, action/reducer, linked
+   selection/filter/edit, paging/sort/projection, events.
+5. **V2-5 Host integration** — overlay slots/providers, complete coordinate mapping, wasm +
+   optional Leptos adapter, fluxen tiles/walkthrough, parity and CLI checks.
+
+No v1 migration shims; old `theta`, `area`, `series_colors`/`sequential_colors` are deleted
+when their replacements land.
