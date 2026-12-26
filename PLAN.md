@@ -530,7 +530,7 @@ The core works on typed Rust values; serialization lives outside the core.
 - Text shaping: `ab_glyph` first; `cosmic-text` if complex shaping is needed.
 - Raster kernel: settled (2026-12-24) — `tiny-skia`, verified for wasm compatibility and pinned.
 - Time/animation scope for v1: settled (2026-12-24, ADR 0018/0020) — transitions are row-driven
-  with a caller clock, including entering/exiting rows; non-numeric interpolation, per-field
-  enter/exit baselines and geometry path morphing remain open.
+  with a caller clock, including entering/exiting rows; non-numeric interpolation remains open
+  (per-field enter/exit baselines landed in M20, geometry path morphing in M25).
 - Spec/data split: settled for M1 — inline `data.rows` in the spec; a separate delta seam comes
   with M3 (ADR 0007).

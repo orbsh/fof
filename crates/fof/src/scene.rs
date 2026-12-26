@@ -570,8 +570,8 @@ pub struct ColorLegendTick {
     pub label: String,
 }
 
-/// Continuous colour-scale legend data (ADR 0108): domain, orientation and gradient stops
-/// for a linear/log colour channel. Hosts paint it; absent for discrete or missing colour.
+/// Continuous colour-scale legend data (ADR 0108): domain and gradient stops for a linear/log
+/// colour channel. Hosts paint it; absent for discrete or missing colour.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ColorLegend {
     pub field: String,
