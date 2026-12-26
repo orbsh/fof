@@ -14,6 +14,7 @@ use serde_json::json;
 
 fn style(grid: Option<Color>, donut_hole: f64) -> Style {
     Style {
+        color_scheme: None,
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),

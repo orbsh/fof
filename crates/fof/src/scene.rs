@@ -6,6 +6,7 @@
 //! geometry is readable from the returned [`Scene`]; the paint list in `elements` is what the
 //! SVG (and later PNG/canvas) backends consume.
 
+use crate::color::{ColorScheme, HighlightKind};
 use crate::curve::monotone_smooth;
 use crate::data::{DataRow, Datum, evaluate};
 use crate::scale::{BandScale, LinearScale, LogScale, PointScale, SqrtScale, TimeScale, time_ms};
@@ -84,6 +85,10 @@ pub struct Style {
     /// (selection wins, then hover); `None` leaves it unchanged.
     #[serde(default)]
     pub focus_color: Option<Color>,
+    /// Optional v2 OKLCH colour scheme; when set it generates category/data colours, legends and
+    /// highlight variants, while `series_colors`/`sequential_colors` act as legacy fallback.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_scheme: Option<ColorScheme>,
 }
 
 fn default_grid_width() -> f64 {
@@ -1484,7 +1489,12 @@ enum ColorScale {
         max: f64,
         log: bool,
         stops: Vec<Color>,
+        scheme: Option<Box<ColorScheme>>,
     },
+}
+
+fn color_scheme_error(err: crate::color::ColorSchemeError) -> SceneError {
+    render_error(style_error("color_scheme"), err.to_string())
 }
 
 fn lerp_channel(a: u8, b: u8, t: f64) -> u8 {
@@ -1519,16 +1529,23 @@ impl ColorScale {
             return Ok(None);
         };
         if continuous {
-            let stops = match &style.sequential_colors {
-                Some(palette) => palette.clone(),
-                None => {
-                    if style.series_colors.is_empty() {
-                        return Err(render_error(
-                            style_error("series_colors"),
-                            "style has no series colours",
-                        ));
+            if let Some(scheme) = &style.color_scheme {
+                scheme.validate().map_err(color_scheme_error)?;
+            }
+            let stops = if style.color_scheme.is_some() {
+                Vec::new()
+            } else {
+                match &style.sequential_colors {
+                    Some(palette) => palette.clone(),
+                    None => {
+                        if style.series_colors.is_empty() {
+                            return Err(render_error(
+                                style_error("series_colors"),
+                                "style has no series colours",
+                            ));
+                        }
+                        style.series_colors.clone()
                     }
-                    style.series_colors.clone()
                 }
             };
             let path = encoding_path("color").field("field");
@@ -1564,20 +1581,52 @@ impl ColorScale {
                 min = 0.0;
                 max = 0.0;
             }
+            if let Some(scheme) = &style.color_scheme {
+                let stops = (0..=8)
+                    .map(|index| {
+                        scheme
+                            .data_color(index as f64 / 8.0)
+                            .map_err(color_scheme_error)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                return Ok(Some(ColorScale::Continuous {
+                    min,
+                    max,
+                    log,
+                    stops,
+                    scheme: Some(Box::new(scheme.clone())),
+                }));
+            }
             Ok(Some(ColorScale::Continuous {
                 min,
                 max,
                 log,
                 stops,
+                scheme: None,
             }))
         } else {
+            let categories = unique_datums(rows.iter().filter_map(|row| row.get(&field)));
+            if let Some(scheme) = &style.color_scheme {
+                scheme.validate().map_err(color_scheme_error)?;
+                let labels: Vec<String> = categories.iter().map(Datum::label).collect();
+                let colors = scheme
+                    .category_colors(labels.iter().map(String::as_str))
+                    .map_err(color_scheme_error)?;
+                let palette = labels
+                    .iter()
+                    .filter_map(|label| colors.get(label).copied())
+                    .collect();
+                return Ok(Some(ColorScale::Discrete {
+                    categories,
+                    palette,
+                }));
+            }
             if style.series_colors.is_empty() {
                 return Err(render_error(
                     style_error("series_colors"),
                     "style has no series colours",
                 ));
             }
-            let categories = unique_datums(rows.iter().filter_map(|row| row.get(&field)));
             Ok(Some(ColorScale::Discrete {
                 categories,
                 palette: style.series_colors.clone(),
@@ -1604,6 +1653,7 @@ impl ColorScale {
                 max,
                 log,
                 stops,
+                scheme,
             } => {
                 let value = datum.as_number().ok_or_else(|| {
                     render_error(
@@ -1619,6 +1669,9 @@ impl ColorScale {
                     (value - min) / (max - min)
                 }
                 .clamp(0.0, 1.0);
+                if let Some(scheme) = scheme {
+                    return scheme.data_color(t).map_err(color_scheme_error);
+                }
                 let last = stops.len().saturating_sub(1);
                 if last == 0 {
                     return Ok(stops[0]);
@@ -1637,6 +1690,17 @@ impl ColorScale {
 }
 
 fn first_color(style: &Style) -> Result<Color, SceneError> {
+    if let Some(scheme) = &style.color_scheme {
+        let colors = scheme
+            .category_colors(["series"])
+            .map_err(color_scheme_error)?;
+        return colors.get("series").copied().ok_or_else(|| {
+            render_error(
+                style_error("color_scheme"),
+                "color scheme produced no colour",
+            )
+        });
+    }
     style
         .series_colors
         .first()
@@ -1867,14 +1931,23 @@ fn dodge_offset(scale: &BuiltScale, slot: usize, count: usize) -> f64 {
 }
 
 fn highlight(style: &Style, fill: Color, selected: bool, hovered: bool, focused: bool) -> Color {
-    if selected {
-        style.selection_color.unwrap_or(fill)
+    let state = if selected {
+        Some((style.selection_color, HighlightKind::Selected))
     } else if hovered {
-        style.hover_color.unwrap_or(fill)
+        Some((style.hover_color, HighlightKind::Hover))
     } else if focused {
-        style.focus_color.unwrap_or(fill)
+        Some((style.focus_color, HighlightKind::Focus))
     } else {
-        fill
+        None
+    };
+    match state {
+        None => fill,
+        Some((Some(color), _)) => color,
+        Some((None, kind)) => style
+            .color_scheme
+            .as_ref()
+            .and_then(|scheme| scheme.highlight(fill, kind).ok())
+            .unwrap_or(fill),
     }
 }
 
@@ -3898,6 +3971,9 @@ fn build_scene_with_impl(
         ));
     }
 
+    if let Some(scheme) = &style.color_scheme {
+        scheme.validate().map_err(color_scheme_error)?;
+    }
     if style.grid_color.is_some() && (!style.grid_width.is_finite() || style.grid_width <= 0.0) {
         return Err(render_error(
             style_error("grid_width"),
@@ -4395,16 +4471,33 @@ fn build_scene_with_impl(
     }
 
     let mut legend = Vec::new();
+    let scheme_legend_colors = if let Some(scheme) = &style.color_scheme {
+        Some(
+            scheme
+                .category_colors(series_labels.iter().map(String::as_str))
+                .map_err(color_scheme_error)?,
+        )
+    } else {
+        None
+    };
     if let Some(field) = &series_field {
         let _ = field;
         for (index, label) in series_labels.iter().enumerate() {
-            let color = color_overrides.get(label).copied().or_else(|| {
-                if style.series_colors.is_empty() {
-                    None
-                } else {
-                    Some(style.series_colors[index % style.series_colors.len()])
-                }
-            });
+            let color = color_overrides
+                .get(label)
+                .copied()
+                .or_else(|| {
+                    scheme_legend_colors
+                        .as_ref()
+                        .and_then(|colors| colors.get(label).copied())
+                })
+                .or_else(|| {
+                    if style.series_colors.is_empty() {
+                        None
+                    } else {
+                        Some(style.series_colors[index % style.series_colors.len()])
+                    }
+                });
             legend.push(LegendEntry {
                 series: label.clone(),
                 color,
@@ -4419,6 +4512,7 @@ fn build_scene_with_impl(
                 max,
                 log,
                 stops,
+                ..
             }),
             Some(channel),
         ) => {

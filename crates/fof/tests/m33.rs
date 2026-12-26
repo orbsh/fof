@@ -11,6 +11,7 @@ use fof::{AxisPart, Color, LegendOrientation, Margin, Spec, Style, View, build_s
 
 fn style() -> Style {
     Style {
+        color_scheme: None,
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),

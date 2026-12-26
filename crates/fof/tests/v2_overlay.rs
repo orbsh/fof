@@ -46,6 +46,7 @@ fn scene_marks_produce_anchored_overlay_slots() {
         selection_color: None,
         hover_color: None,
         focus_color: None,
+        color_scheme: None,
     };
     let view = View {
         width: 400.0,
