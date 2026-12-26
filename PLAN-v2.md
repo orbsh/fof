@@ -156,11 +156,12 @@ Planned modules/crates under `crates/fof` (names finalised while implementing):
 
 Milestones:
 
-1. **V2-1 Colour foundation** — OKLCH type/conversion/gamut, ColorScheme config, category hash
-   slots + explicit pins, continuous data colour mapping, deterministic unit tests.
-2. **V2-2 Grammar and axis engine** — remove theta/area; two-axis spec; continuous scale
-   transforms; generic bar/line/point/rect/rule/text geometry; line fill/smooth; structural
-   validation; migrate core scene tests.
+1. **V2-1 Colour foundation** — landed: OKLCH type/conversion/gamut, ColorScheme config,
+   category hash slots + explicit pins, continuous data colour mapping, deterministic unit tests.
+2. **V2-2 Grammar and axis engine** — in progress: axis primitives (`ScaleTransform`,
+   `CategoryLayout`, weighted/explicit intervals, subdivision/dodge), monotone visual smoothing
+   (`monotone_smooth`) landed; next remove theta/area, two-axis spec, generic mark geometry,
+   line fill/smooth style, structural validation, migrate core scene tests.
 3. **V2-3 Category layout and coordinate** — category weights/spacing/dodge subdivision, unit
    radial extent, axis swap/flip, pie B + flipped stacked-bar pie, polar axes/hit testing;
    remove theta remnants and rewrite tests.

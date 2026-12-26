@@ -77,10 +77,12 @@
 
 mod access;
 mod anim;
+mod axis;
 mod carrier;
 mod chrome;
 mod color;
 mod compose;
+mod curve;
 mod data;
 mod interact;
 mod link;
@@ -94,6 +96,7 @@ mod validate;
 
 pub use access::AccessibleTable;
 pub use anim::{Easing, MorphTransition, Transition, TransitionBaselines, TransitionTiming};
+pub use axis::{AxisError, CategoryLayout, CategorySlot, CategorySpacing, ScaleTransform};
 pub use carrier::CarrierError;
 pub use chrome::{AxisHit, AxisPart, LegendHit, LegendItemLayout, LegendOrientation};
 pub use color::{
@@ -101,6 +104,7 @@ pub use color::{
     LcDelta, Oklch, RoleOverride,
 };
 pub use compose::{Composition, GridLayout, Panel, small_multiples};
+pub use curve::{CurveError, monotone_smooth};
 pub use data::{DataRow, Datum};
 pub use interact::{
     Event, EventRow, HIT_TOLERANCE, Hit, Key, PointerEvent, events, key_event, toggle_legend,
