@@ -172,9 +172,10 @@ Milestones:
    `WorkspaceState` + actions/effects, linked shared filter/selection/edits, table-local
    projection/sort/page/local filter, `chart_spec`/`chart_reader_state` binding; next backend
    query adapter and events/publication.
-5. **V2-5 Host integration** — overlay slot/event foundation landed (`OverlaySlot`,
-   `OverlayKind`, `OverlayEvent`); next coordinate mapping, wasm + optional Leptos adapter,
-   fluxen tiles/walkthrough, parity and CLI checks.
+5. **V2-5 Host integration** — overlay slot/event foundation landed and anchored to scene
+   mark geometry; tooltip layout now exposes `guide_x`/`guide_y` pixel guides (and wasm returns
+   them). Next provider wiring, wasm workspace exports + optional Leptos adapter, fluxen
+   tiles/walkthrough, parity and CLI checks.
 
 No v1 migration shims; old `theta`, `area`, `series_colors`/`sequential_colors` are deleted
 when their replacements land.

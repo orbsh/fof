@@ -1885,6 +1885,8 @@ pub fn tooltip(id: u32, row_id: &str, x: f64, y: f64) -> Result<JsValue, JsValue
                     TooltipSide::Right => "right",
                     TooltipSide::Left => "left",
                 },
+                "guide_y": layout.guide_y,
+                "guide_x": layout.guide_x,
             }),
             None => serde_json::Value::Null,
         })

@@ -36,6 +36,10 @@ pub struct TooltipLayout {
     pub height: f64,
     /// Preferred horizontal side chosen before clamping.
     pub side: TooltipSide,
+    /// Horizontal guide line pixel (the row's y value position), if the y channel is numeric.
+    pub guide_y: Option<f64>,
+    /// Vertical guide line pixel (the row's x value position), if the x channel is numeric.
+    pub guide_x: Option<f64>,
 }
 
 const OFFSET: f64 = 12.0;
@@ -108,6 +112,16 @@ pub fn tooltip_layout(
             y = above;
         }
     }
+    let guide_y = row
+        .fields
+        .get(&scene.encoding.y.field)
+        .and_then(|datum| datum.as_number())
+        .and_then(|value| scene.pixel_at_value("y", value));
+    let guide_x = row
+        .fields
+        .get(&scene.encoding.x.field)
+        .and_then(|datum| datum.as_number())
+        .and_then(|value| scene.pixel_at_value("x", value));
     Some(TooltipLayout {
         title,
         entries,
@@ -117,5 +131,7 @@ pub fn tooltip_layout(
         width,
         height,
         side,
+        guide_y,
+        guide_x,
     })
 }
