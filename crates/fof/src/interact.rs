@@ -324,9 +324,6 @@ impl Scene {
     }
 
     fn continuous_scale(&self, channel: &str) -> Option<(ScaleType, f64, f64, f64, f64)> {
-        if self.coordinate != crate::spec::Coordinate::Cartesian {
-            return None;
-        }
         let scale = self.scales.iter().find(|scale| scale.channel == channel)?;
         if !matches!(
             scale.scale,
@@ -347,7 +344,9 @@ impl Scene {
         Some((scale.scale, min, max, start, end))
     }
 
-    /// Pixel position on a continuous position channel (linear, log or time) for a data value.
+    /// Position on a continuous position channel (linear, log, sqrt or time) for a data value.
+    /// In cartesian coordinates this is a view pixel; in polar coordinates it is the normalised
+    /// `0..=1` radius fraction (combine with [`Scene::polar_pixel_at`] to get a view point).
     /// Returns `None` for other scales, non-positive log values or a degenerate range.
     pub fn pixel_at_value(&self, channel: &str, value: f64) -> Option<f64> {
         let (kind, min, max, start, end) = self.continuous_scale(channel)?;
@@ -372,7 +371,8 @@ impl Scene {
         Some(start + t * (end - start))
     }
 
-    /// Data value on a continuous position channel at a pixel, clamped to the scale's range.
+    /// Data value on a continuous position channel at a pixel (cartesian) or at a normalised
+    /// `0..=1` axis fraction (polar), clamped to the scale's range.
     pub fn value_at_pixel(&self, channel: &str, pixel: f64) -> Option<f64> {
         let (kind, min, max, start, end) = self.continuous_scale(channel)?;
         if !pixel.is_finite() {
@@ -390,9 +390,6 @@ impl Scene {
     }
 
     fn discrete_scale(&self, channel: &str) -> Option<(&[String], f64, f64)> {
-        if self.coordinate != crate::spec::Coordinate::Cartesian {
-            return None;
-        }
         let scale = self.scales.iter().find(|scale| scale.channel == channel)?;
         if !matches!(scale.scale, ScaleType::Band | ScaleType::Point) {
             return None;
@@ -407,7 +404,9 @@ impl Scene {
         Some((labels.as_slice(), start, end))
     }
 
-    /// Pixel position of the centre of a category on a band or point position channel.
+    /// Position of the centre of a category on a band or point position channel. In cartesian
+    /// coordinates this is a view pixel; in polar coordinates it is the normalised `0..=1` angle
+    /// fraction.
     pub fn pixel_at_label(&self, channel: &str, label: &str) -> Option<f64> {
         let (labels, start, end) = self.discrete_scale(channel)?;
         let index = labels.iter().position(|existing| existing == label)?;
@@ -415,8 +414,8 @@ impl Scene {
         Some(start + (index as f64 + 0.5) * step)
     }
 
-    /// Category label whose band/point contains a pixel, clamped to the first/last category
-    /// outside the scale's range.
+    /// Category label whose band/point contains a pixel (cartesian) or normalised axis fraction
+    /// (polar), clamped to the first/last category outside the scale's range.
     pub fn label_at_pixel(&self, channel: &str, pixel: f64) -> Option<String> {
         let (labels, start, end) = self.discrete_scale(channel)?;
         if !pixel.is_finite() {
@@ -425,6 +424,35 @@ impl Scene {
         let t = ((pixel - start) / (end - start)).clamp(0.0, 1.0);
         let index = ((t * labels.len() as f64).floor() as usize).min(labels.len() - 1);
         Some(labels[index].clone())
+    }
+
+    /// Map normalised polar `0..=1` angle and radius fractions to a view pixel. Angle 0 is at
+    /// the top and runs clockwise; returns `None` outside polar coordinates.
+    pub fn polar_pixel_at(&self, angle_fraction: f64, radius_fraction: f64) -> Option<(f64, f64)> {
+        if self.coordinate != crate::spec::Coordinate::Polar
+            || !angle_fraction.is_finite()
+            || !radius_fraction.is_finite()
+        {
+            return None;
+        }
+        let axes = self.polar_axes.as_ref()?;
+        let angle = -std::f64::consts::FRAC_PI_2 + angle_fraction * std::f64::consts::TAU;
+        let radius = radius_fraction * axes.radius;
+        Some((
+            axes.center.0 + angle.cos() * radius,
+            axes.center.1 + angle.sin() * radius,
+        ))
+    }
+
+    /// Map a polar category label and continuous value to a view pixel. Useful for anchoring
+    /// external overlays/annotations at data positions on pie/rose/radar charts.
+    pub fn polar_pixel_at_label(&self, label: &str, value: f64) -> Option<(f64, f64)> {
+        if self.coordinate != crate::spec::Coordinate::Polar {
+            return None;
+        }
+        let angle_fraction = self.pixel_at_label("x", label)?;
+        let radius_fraction = self.pixel_at_value("y", value)?;
+        self.polar_pixel_at(angle_fraction, radius_fraction)
     }
 }
 

@@ -325,3 +325,46 @@ fn explicit_category_intervals_reject_wrong_length() {
     let error = build_scene(&spec, &view(), &style(0.0)).unwrap_err();
     assert!(format!("{error:?}").contains("category_intervals"));
 }
+
+#[test]
+fn polar_data_to_pixel_mapping_handles_angle_and_radius() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "a", "fields": {"cat": "A", "value": 10}},
+            {"id": "b", "fields": {"cat": "B", "value": 20}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style(0.0)).unwrap();
+    let axes = scene.polar_axes.as_ref().unwrap();
+    let point = scene.polar_pixel_at_label("A", 10.0).unwrap();
+    let angle = -std::f64::consts::FRAC_PI_2 + 0.25 * std::f64::consts::TAU;
+    let radius = 0.5 * axes.radius;
+    approx(point.0, axes.center.0 + angle.cos() * radius);
+    approx(point.1, axes.center.1 + angle.sin() * radius);
+    // The mapped point falls on the A wedge (angle and radius).
+    let Geometry::Wedge {
+        cx,
+        cy,
+        r_inner,
+        r_outer,
+        angle_start,
+        angle_end,
+    } = &scene.marks[0].geometry
+    else {
+        panic!("expected wedge");
+    };
+    let distance = (point.0 - cx).hypot(point.1 - cy);
+    assert!(distance >= *r_inner - 1e-6 && distance <= *r_outer + 1e-6);
+    let hit = scene.hit_test(point.0, point.1, 0.0).unwrap();
+    assert_eq!(hit.row, "a");
+    assert!((angle_start + angle_end) / 2.0 - angle < 1e-6);
+    // Cartesian-only output is None for polar scenes.
+    assert_eq!(scene.pixel_at_value("y", 10.0), Some(0.5));
+}

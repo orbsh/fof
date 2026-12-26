@@ -32,7 +32,8 @@ contract:
   never reorders the chart path;
 - external hosts get `OverlaySlot`/`OverlayEvent` anchors (including `mark_overlay_slots(&Scene)`)
   and tooltip `guide_x`/`guide_y` pixel guides so DOM/Leptos/fluxen components can be mounted at
-  data positions.
+  data positions; continuous/category data↔pixel mapping works in polar coordinates too
+  (`polar_pixel_at`/`polar_pixel_at_label` with normalised angle/radius fractions).
 
 ## Decision
 

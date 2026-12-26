@@ -1555,6 +1555,49 @@ pub fn pixel_at_label(id: u32, channel: &str, label: &str) -> Result<JsValue, Js
     }
 }
 
+/// Map normalised polar angle/radius fractions to a view pixel `[x, y]`. Returns `null` for
+/// cartesian scenes or an unknown context.
+#[wasm_bindgen]
+pub fn polar_pixel_at(
+    id: u32,
+    angle_fraction: f64,
+    radius_fraction: f64,
+) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        Ok(
+            match context
+                .scene
+                .polar_pixel_at(angle_fraction, radius_fraction)
+            {
+                Some((x, y)) => serde_json::json!([x, y]),
+                None => serde_json::Value::Null,
+            },
+        )
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Map a polar category label and value to a view pixel `[x, y]`. Returns `null` for cartesian
+/// scenes, unknown labels or an unknown context.
+#[wasm_bindgen]
+pub fn polar_pixel_at_label(id: u32, label: &str, value: f64) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        Ok(match context.scene.polar_pixel_at_label(label, value) {
+            Some((x, y)) => serde_json::json!([x, y]),
+            None => serde_json::Value::Null,
+        })
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Category label containing a pixel on a band or point position channel, clamped to the first
 /// or last category outside the range. Returns `null` for continuous scales or an unknown
 /// context.

@@ -296,9 +296,12 @@ fn polar_bar_is_a_sector_ring_around_the_plot_centre() {
         "r1"
     );
     assert!(scene.hit_test(215.0 + 130.0, 140.0, 0.0).is_none());
-    // Data↔pixel mapping is cartesian-only.
-    assert!(scene.pixel_at_value("y", 3.0).is_none());
-    assert!(scene.value_at_pixel("y", 100.0).is_none());
+    // Polar data↔pixel mapping uses normalised angle/radius fractions.
+    let radius_fraction = scene.pixel_at_value("y", 3.0).unwrap();
+    assert!((radius_fraction - 0.6).abs() < 1e-6);
+    let value = scene.value_at_pixel("y", radius_fraction).unwrap();
+    assert!((value - 3.0).abs() < 1e-6);
+    assert!(scene.polar_pixel_at(0.25, radius_fraction).is_some());
 }
 
 #[test]

@@ -181,9 +181,10 @@ Milestones:
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, tooltip `guide_x`/`guide_y` pixel guides, wasm table/
    workspace exports, optional `fof-leptos` `WorkspaceSignal` adapter, fluxen Addon guide lines,
-   fluxen Addon table display mode (`options.table`, `table_model`, paging/selection/events) and
-   polar weighted donut walkthrough landed; parity rebuilt against wasm and passes 264/264
-   checks with zero errors.
+   fluxen Addon table display mode (`options.table`, `table_model`, paging/selection/events),
+   polar data↔pixel mapping (`polar_pixel_at`/`polar_pixel_at_label`, wasm exports) and polar
+   weighted donut walkthrough landed; parity rebuilt against wasm and passes 264/264 checks with
+   zero errors.
 
 No v1 migration shims; `theta` and `area` are deleted. `series_colors`/`sequential_colors` remain
 as a JSON-compatible fallback for styles without `color_scheme`, while `color_scheme` is the v2
