@@ -242,3 +242,39 @@ fn clear_selection_and_hover_share_one_state() {
         Vec::<String>::new()
     );
 }
+
+#[test]
+fn select_rows_modes_compose_shared_selection() {
+    use fof::{Data, Row, SelectionMode, Value, WorkspaceAction, WorkspaceEffect, WorkspaceState};
+    let data = Data {
+        rows: vec![Row {
+            id: "a".to_string(),
+            fields: Value::Map(vec![]),
+        }],
+    };
+    let state = WorkspaceState::new(data);
+    let update = state
+        .reduce(WorkspaceAction::SelectRows {
+            ids: vec!["a".to_string(), "b".to_string()],
+            mode: SelectionMode::Add,
+        })
+        .unwrap();
+    assert_eq!(update.state.selection, vec!["a", "b"]);
+    assert!(update.effects.contains(&WorkspaceEffect::SelectionChanged));
+    let update = update
+        .state
+        .reduce(WorkspaceAction::SelectRows {
+            ids: vec!["a".to_string()],
+            mode: SelectionMode::Toggle,
+        })
+        .unwrap();
+    assert_eq!(update.state.selection, vec!["b"]);
+    let update = update
+        .state
+        .reduce(WorkspaceAction::SelectRows {
+            ids: vec!["c".to_string()],
+            mode: SelectionMode::Replace,
+        })
+        .unwrap();
+    assert_eq!(update.state.selection, vec!["c"]);
+}

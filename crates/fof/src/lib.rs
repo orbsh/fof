@@ -149,7 +149,8 @@ pub use table::{
 pub use tooltip::{TooltipEntry, TooltipLayout, TooltipSide, tooltip_layout};
 pub use validate::{Code, Diagnostic, Path, PathSegment, ValidationErrors, validate};
 pub use workspace::{
-    WorkspaceAction, WorkspaceEffect, WorkspaceError, WorkspaceState, WorkspaceUpdate,
+    SelectionMode, WorkspaceAction, WorkspaceEffect, WorkspaceError, WorkspaceState,
+    WorkspaceUpdate,
 };
 
 #[cfg(feature = "png")]

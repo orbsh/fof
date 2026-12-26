@@ -96,6 +96,35 @@ impl WorkspaceState {
                     effects.push(WorkspaceEffect::SelectionChanged);
                 }
             }
+            WorkspaceAction::SelectRows { ids, mode } => {
+                let before = next.selection.clone();
+                for id in ids {
+                    let present = next.selection.iter().any(|existing| existing == &id);
+                    match mode {
+                        SelectionMode::Replace => {
+                            next.selection.clear();
+                            next.selection.push(id);
+                        }
+                        SelectionMode::Add => {
+                            if !present {
+                                next.selection.push(id);
+                            }
+                        }
+                        SelectionMode::Toggle => {
+                            if let Some(index) =
+                                next.selection.iter().position(|existing| existing == &id)
+                            {
+                                next.selection.remove(index);
+                            } else {
+                                next.selection.push(id);
+                            }
+                        }
+                    }
+                }
+                if next.selection != before {
+                    effects.push(WorkspaceEffect::SelectionChanged);
+                }
+            }
             WorkspaceAction::ClearSelection => {
                 if !next.selection.is_empty() || next.hover.is_some() || next.focus.is_some() {
                     next.selection.clear();
@@ -190,6 +219,10 @@ pub enum WorkspaceAction {
     SetSelection {
         ids: Vec<String>,
     },
+    SelectRows {
+        ids: Vec<String>,
+        mode: SelectionMode,
+    },
     ClearSelection,
     SetHover {
         id: Option<String>,
@@ -220,6 +253,14 @@ pub enum WorkspaceAction {
         field: String,
         value: Value,
     },
+}
+
+/// Selection composition mode for [`WorkspaceAction::SelectRows`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectionMode {
+    Replace,
+    Add,
+    Toggle,
 }
 
 /// Observable results of an action; hosts may publish these or re-render on any state change.
