@@ -5,7 +5,7 @@ use std::fmt;
 
 use crate::spec::{Data, Predicate, SortKey, Spec, Transform, Value};
 use crate::state::ReaderState;
-use crate::table::{TableModel, TableViewState, build_table_model};
+use crate::table::{TableModel, TableQuery, TableViewState, build_table_model};
 
 /// Shared state for a chart and a table over the same dataset.
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +46,11 @@ impl WorkspaceState {
             self.hover.as_deref(),
             self.focus.as_deref(),
         )
+    }
+
+    /// Backend-facing table query for the current shared filter and table view state.
+    pub fn table_query(&self) -> TableQuery {
+        self.table.query(self.shared_filter.clone())
     }
 
     /// Clone a chart spec and bind it to this workspace's data and shared filter. Table-local

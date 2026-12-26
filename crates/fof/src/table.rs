@@ -34,6 +34,32 @@ impl Default for TableViewState {
     }
 }
 
+/// Query parameters a host/backend adapter can send to a remote table source. It mirrors the
+/// merged shared/local filter, sort, projection and paging of one workspace view.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableQuery {
+    pub shared_filter: Option<Predicate>,
+    pub local_filter: Option<Predicate>,
+    pub sort: Vec<SortKey>,
+    pub columns: Vec<String>,
+    pub page: usize,
+    pub page_size: usize,
+}
+
+impl TableViewState {
+    /// Build the backend-facing query for this table view plus the workspace shared filter.
+    pub fn query(&self, shared_filter: Option<Predicate>) -> TableQuery {
+        TableQuery {
+            shared_filter,
+            local_filter: self.local_filter.clone(),
+            sort: self.sort.clone(),
+            columns: self.columns.clone(),
+            page: self.page,
+            page_size: self.page_size,
+        }
+    }
+}
+
 /// One row in the rendered table page.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableRow {

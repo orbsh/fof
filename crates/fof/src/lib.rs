@@ -135,7 +135,7 @@ pub use spec::{
 pub use state::{Brush, ReaderState, SeriesOverride};
 pub use svg::{to_svg, to_svg_with_legend, to_svg_with_legend_wrapped};
 pub use table::{
-    TableModel, TableRow, TableViewState, build_table_model, first_appearance_columns,
+    TableModel, TableQuery, TableRow, TableViewState, build_table_model, first_appearance_columns,
 };
 pub use tooltip::{TooltipEntry, TooltipLayout, TooltipSide, tooltip_layout};
 pub use validate::{Code, Diagnostic, Path, PathSegment, ValidationErrors, validate};
