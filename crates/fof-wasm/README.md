@@ -31,6 +31,7 @@ value_at_pixel(ctx, channel, pixel) -> number | null
 pixel_at_label(ctx, channel, label) -> number | null
 label_at_pixel(ctx, channel, pixel) -> string | null
 axis_hit(ctx, x, y, tolerance) -> { channel, part, label, value, position } | null
+color_legend(ctx) -> { field, min, max, log, stops, ticks } | null
 legend_layout(ctx, x, y, horizontal) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
 legend_layout_wrapped(ctx, x, y, max_width) -> [{ series, color, hidden, x, y, width, height, swatch_x, swatch_y, swatch_size }]
 legend_hit(ctx, x, y, origin_x, origin_y, horizontal, tolerance) -> { index, series, hidden } | null
@@ -131,6 +132,10 @@ await promise; // true when finished, false when cancelled
 - Mark hits: `mark_hit(ctx, x, y, tolerance)` returns the topmost mark hit
   (`{ mark, row_id, series }`) or `null`; `mark_hits(...)` returns every hit in draw order
   (later marks on top); tolerance is in view pixels and clamped at zero (M59, ADR 0065).
+- Continuous colour legend: `color_legend(ctx)` returns `{ field, min, max, log, stops, ticks }`
+  for a linear/log `color` channel (`stops` carry `position` 0..1 and `color`; `ticks` carry
+  `position`, `value` and `label`), or `null` for a discrete/absent colour channel (M102,
+  ADR 0108); the same data rides `scene_json().controls.color_legend` when present.
 - Axis/legend chrome: `axis_hit(ctx, x, y, tolerance)` tests baseline/tick/label boxes for the
   nearest-first axis hit (`part` `line`/`tick`/`label`); `legend_layout(ctx, x, y, horizontal)`
   lays out `Controls.legend` with fixed metrics and `legend_hit(...)` returns the entry hit

@@ -2693,6 +2693,51 @@ async function run() {
     badExp,
   );
 
+  const colorLegendSpec = (scale, values) => ({
+    coordinate: "cartesian",
+    data: { rows: values.map((value, index) => ({
+      id: `c${index}`,
+      fields: { x: `c${index}`, value },
+    })) },
+    mark: "point",
+    encoding: {
+      x: { field: "x", scale: "band" },
+      y: { field: "value", scale: "linear" },
+      color: { field: "value", scale },
+    },
+  });
+  const colorId = wasm.mount(el6, { spec: colorLegendSpec("linear", [0, 5, 10]) }, hooks6, { style, margin });
+  const linearLegend = wasm.color_legend(colorId);
+  check(
+    "color legend linear domain stops ticks",
+    linearLegend !== null
+      && linearLegend.field === "value"
+      && linearLegend.min === 0
+      && linearLegend.max === 10
+      && linearLegend.log === false
+      && linearLegend.stops.length === 3
+      && linearLegend.stops[0].position === 0
+      && linearLegend.stops[2].position === 1
+      && linearLegend.ticks.length > 0
+      && linearLegend.ticks[0].position === 0
+      && linearLegend.ticks[linearLegend.ticks.length - 1].position === 1,
+    linearLegend,
+  );
+  wasm.unmount(colorId);
+  const logColorId = wasm.mount(el6, { spec: colorLegendSpec("log", [1, 10, 100]) }, hooks6, { style, margin });
+  const logColorLegend = wasm.color_legend(logColorId);
+  check(
+    "color legend log positions",
+    logColorLegend !== null
+      && logColorLegend.field === "value"
+      && logColorLegend.min === 1
+      && logColorLegend.max === 100
+      && logColorLegend.log === true
+      && logColorLegend.ticks.some((tick) => tick.value === 10 && Math.abs(tick.position - 0.5) < 1e-9),
+    logColorLegend,
+  );
+  wasm.unmount(logColorId);
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

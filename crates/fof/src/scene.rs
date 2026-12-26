@@ -555,8 +555,36 @@ pub struct LegendEntry {
     pub hidden: bool,
 }
 
+/// One continuous colour-scale legend segment stop: position 0..1 and the colour there.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ColorLegendStop {
+    pub position: f64,
+    pub color: Color,
+}
+
+/// One continuous colour-scale legend tick: position 0..1, numeric value and formatted label.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ColorLegendTick {
+    pub position: f64,
+    pub value: f64,
+    pub label: String,
+}
+
+/// Continuous colour-scale legend data (ADR 0108): domain, orientation and gradient stops
+/// for a linear/log colour channel. Hosts paint it; absent for discrete or missing colour.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ColorLegend {
+    pub field: String,
+    pub min: f64,
+    pub max: f64,
+    pub log: bool,
+    pub stops: Vec<ColorLegendStop>,
+    pub ticks: Vec<ColorLegendTick>,
+}
+
 /// The control surface exported as data: switches the presentation offers, the current
-/// choices, and the series legend (ADR 0002, ADR 0009).
+/// choices, and the series legend (ADR 0002, ADR 0009). A continuous colour channel also
+/// carries its colour legend data when present (ADR 0108).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Controls {
     pub coordinates: Vec<Coordinate>,
@@ -566,6 +594,8 @@ pub struct Controls {
     pub stack: Vec<StackMode>,
     pub stack_mode: StackMode,
     pub legend: Vec<LegendEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color_legend: Option<ColorLegend>,
     /// Interaction offered by the spec (select mode, hover, brush axis).
     pub interaction: Interaction,
     /// Effective selected row ids (pruned to rows that exist in the data).
@@ -4424,6 +4454,57 @@ fn build_scene_with_impl(
             });
         }
     }
+    let color_legend = match (&color_scale, &effective.encoding.color) {
+        (
+            Some(ColorScale::Continuous {
+                min,
+                max,
+                log,
+                stops,
+            }),
+            Some(channel),
+        ) => {
+            let last = stops.len().saturating_sub(1);
+            let stops = stops
+                .iter()
+                .enumerate()
+                .map(|(index, color)| ColorLegendStop {
+                    position: if last == 0 {
+                        0.0
+                    } else {
+                        index as f64 / last as f64
+                    },
+                    color: *color,
+                })
+                .collect();
+            let ticks = scales
+                .iter()
+                .find(|scale| scale.channel == "color")
+                .map(|scale| {
+                    scale
+                        .ticks
+                        .iter()
+                        .filter_map(|tick| {
+                            tick.value.map(|value| ColorLegendTick {
+                                position: tick.position.clamp(0.0, 1.0),
+                                value,
+                                label: tick.label.clone(),
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Some(ColorLegend {
+                field: channel.field.clone(),
+                min: *min,
+                max: *max,
+                log: *log,
+                stops,
+                ticks,
+            })
+        }
+        _ => None,
+    };
     let controls = Controls {
         coordinates: spec.presentation.coordinates.clone(),
         coordinate: effective.coordinate,
@@ -4432,6 +4513,7 @@ fn build_scene_with_impl(
         stack: spec.presentation.stack.clone(),
         stack_mode,
         legend,
+        color_legend,
         interaction: effective.interaction.clone(),
         selection: retained_state.selection.clone(),
         hover: retained_state.hover.clone(),

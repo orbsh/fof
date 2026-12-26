@@ -61,6 +61,7 @@
 //! (ADR 0102). M97: HTML accessible-table export (ADR 0103). M98: top_n per-partition row
 //! selection transform (ADR 0104). M99: log transform (ADR 0105). M100: exp transform
 //! (ADR 0106). M101: reentrant-safe wasm event dispatch and browser overlay hooks (ADR 0107).
+//! M102: continuous colour legend data and wasm export (ADR 0108).
 
 #![cfg_attr(
     test,
@@ -105,9 +106,10 @@ pub use scale::{
     linear_ticks, parse_time_str, time_ms,
 };
 pub use scene::{
-    AxisInfo, AxisTick, Color, Controls, Domain, Element, Geometry, LegendEntry, Margin,
-    MarkGeometry, PolarAxes, PolarTick, Readout, ScaleInfo, Scene, SceneError, Shape, ShapeEntry,
-    Style, TextAnchor, TickInfo, View, build_scene, build_scene_with,
+    AxisInfo, AxisTick, Color, ColorLegend, ColorLegendStop, ColorLegendTick, Controls, Domain,
+    Element, Geometry, LegendEntry, Margin, MarkGeometry, PolarAxes, PolarTick, Readout, ScaleInfo,
+    Scene, SceneError, Shape, ShapeEntry, Style, TextAnchor, TickInfo, View, build_scene,
+    build_scene_with,
 };
 pub use spec::{
     AggregateKind, AggregateOp, Channel, CompareOp, Coordinate, Data, DataDelta, Encoding,

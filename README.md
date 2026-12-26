@@ -152,5 +152,6 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M99 landed: `log` transform (natural logarithm of a positive numeric field; parity 258 checks) (ADR 0105).
 - M100 landed: `exp` transform (natural exponential of a finite numeric field; parity 260 checks) (ADR 0106).
 - M101 landed: wasm events dispatch after the context borrow is released (host callbacks may query `tooltip`/`legend_layout` synchronously) and fluxen's FoF Addon renders tooltip and clickable legend overlays (ADR 0107).
+- M102 landed: continuous colour legend data (`ColorLegend` on `Controls`, wasm `color_legend`) and a fluxen gradient legend overlay (ADR 0108).
 
 Examples live in [examples/](examples/); the crate is `crates/fof`.

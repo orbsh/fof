@@ -1474,6 +1474,21 @@ pub fn scene_json(id: u32) -> Result<JsValue, JsValue> {
     }
 }
 
+/// Continuous colour-scale legend data for the current scene (`{ field, min, max, log, stops,
+/// ticks }`) or `null` when the colour channel is discrete or absent (M102, ADR 0108).
+#[wasm_bindgen]
+pub fn color_legend(id: u32) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| {
+        serde_json::to_value(&context.scene.controls.color_legend)
+            .map_err(|error| error.to_string())
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
 /// Current effective reader state (`ReaderState` JSON; default fields omitted). Reflects
 /// selection, hover, focus, brush, hidden series, presentation choices and overrides.
 #[wasm_bindgen]
