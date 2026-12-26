@@ -178,7 +178,8 @@ Milestones:
    `TableQuery`, JSON shapes for actions/state, shared `WorkspaceState.color_scheme`
    (`SetColorScheme` action + `chart_style`), `ApplyDelta` atomic row deltas pruning deleted
    selection, shared presentation/brush/legend state (`SetCoordinate`/`SetMark`/`SetStack`/
-   `SetBrush`/`ToggleSeries` bound through `chart_reader_state`), `TableSource`/`RowPage`
+   `SetBrush`/`ToggleSeries` bound through `chart_reader_state`, `ChartView` bound spec+reader
+   pair exposed from `WorkspaceState`/`WorkspaceSignal`), `TableSource`/`RowPage`
    backend seam (`DatasetDelta` alias), and wasm exports `table_model` and `workspace_reduce`.
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, tooltip `guide_x`/`guide_y` pixel guides, wasm table/

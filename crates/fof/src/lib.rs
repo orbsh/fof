@@ -153,7 +153,7 @@ pub use table::{
 pub use tooltip::{TooltipEntry, TooltipLayout, TooltipSide, tooltip_layout};
 pub use validate::{Code, Diagnostic, Path, PathSegment, ValidationErrors, validate};
 pub use workspace::{
-    SelectionMode, WorkspaceAction, WorkspaceEffect, WorkspaceError, WorkspaceState,
+    ChartView, SelectionMode, WorkspaceAction, WorkspaceEffect, WorkspaceError, WorkspaceState,
     WorkspaceUpdate,
 };
 

@@ -13,6 +13,13 @@ use crate::state::{Brush, ReaderState};
 use crate::table::{TableModel, TableQuery, TableViewState, build_table_model};
 use serde::{Deserialize, Serialize};
 
+/// The chart side of a workspace view: bound spec plus bound reader state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChartView {
+    pub spec: Spec,
+    pub reader: ReaderState,
+}
+
 /// Shared state for a chart and a table over the same dataset.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceState {
@@ -102,6 +109,15 @@ impl WorkspaceState {
         let mut style = base.clone();
         style.color_scheme = Some(self.color_scheme.clone());
         style
+    }
+
+    /// Build a chart view (spec bound to workspace data/filter + reader state bound to shared
+    /// selection/hover/focus/presentation) from caller-supplied base values.
+    pub fn chart_view(&self, base_spec: &Spec, base_reader: &ReaderState) -> ChartView {
+        ChartView {
+            spec: self.chart_spec(base_spec),
+            reader: self.chart_reader_state(base_reader),
+        }
     }
 
     /// Bind a base reader state to the shared selection/hover/focus and presentation choices.

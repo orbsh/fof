@@ -530,3 +530,23 @@ fn presentation_and_brush_choices_flow_into_reader_state() {
         .unwrap();
     assert_eq!(toggled.state.hidden_series, Vec::<String>::new());
 }
+
+#[test]
+fn chart_view_binds_spec_and_reader_together() {
+    let base: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": []},
+        "mark": "bar",
+        "encoding": {"x": {"field": "dept", "scale": "band"}, "y": {"field": "sales", "scale": "linear"}}
+    }))
+    .unwrap();
+    let state = WorkspaceState::new(data())
+        .reduce(WorkspaceAction::SetSelection {
+            ids: vec!["b".to_string()],
+        })
+        .unwrap()
+        .state;
+    let view = state.chart_view(&base, &fof::ReaderState::default());
+    assert_eq!(view.spec.data.rows.len(), 3);
+    assert_eq!(view.reader.selection, vec!["b".to_string()]);
+}
