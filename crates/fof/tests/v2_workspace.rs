@@ -584,3 +584,51 @@ fn local_data_implements_table_source_paging_and_sorting() {
     assert_eq!(next.rows[0].id, "c");
     assert_eq!(next.page, 1);
 }
+
+#[test]
+fn workspace_colour_controls_override_and_tune_shared_scheme() {
+    use fof::{Color, ColorScheme, WorkspaceAction, WorkspaceEffect, WorkspaceState};
+    let state = WorkspaceState::new(data());
+    let updated = state
+        .reduce(WorkspaceAction::SetColorOverride {
+            category: "A".to_string(),
+            color: Some(Color::rgb(1, 2, 3)),
+        })
+        .unwrap();
+    assert!(
+        updated
+            .effects
+            .contains(&WorkspaceEffect::ColorSchemeChanged)
+    );
+    assert_eq!(
+        updated.state.color_scheme.overrides.get("A"),
+        Some(&Color::rgb(1, 2, 3))
+    );
+    let tuned = updated
+        .state
+        .reduce(WorkspaceAction::SetColorParams {
+            lightness: Some(0.72),
+            chroma: None,
+        })
+        .unwrap();
+    assert!(tuned.effects.contains(&WorkspaceEffect::ColorSchemeChanged));
+    assert!((tuned.state.color_scheme.lightness - 0.72).abs() < 1e-9);
+    let cleared = tuned
+        .state
+        .reduce(WorkspaceAction::SetColorOverride {
+            category: "A".to_string(),
+            color: None,
+        })
+        .unwrap();
+    assert!(!cleared.state.color_scheme.overrides.contains_key("A"));
+    assert_eq!(cleared.state.color_scheme, {
+        let mut expected = ColorScheme::morandi();
+        expected.lightness = 0.72;
+        expected
+    });
+    let rejected = tuned.state.reduce(WorkspaceAction::SetColorParams {
+        lightness: Some(2.0),
+        chroma: None,
+    });
+    assert!(rejected.is_err());
+}

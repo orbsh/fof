@@ -5,7 +5,7 @@ use std::fmt;
 
 use crate::color::ColorScheme;
 use crate::overlay::OverlayEvent;
-use crate::scene::Style;
+use crate::scene::{Color, Style};
 use crate::spec::{
     Coordinate, Data, DataDelta, Mark, Predicate, SortKey, Spec, StackMode, Transform, Value,
 };
@@ -198,6 +198,35 @@ impl WorkspaceState {
                     return Err(WorkspaceError::InvalidColorScheme(error.to_string()));
                 }
                 if next.color_scheme != scheme {
+                    next.color_scheme = scheme;
+                    effects.push(WorkspaceEffect::ColorSchemeChanged);
+                }
+            }
+            WorkspaceAction::SetColorOverride { category, color } => {
+                let mut scheme = next.color_scheme.clone();
+                match color {
+                    Some(color) => scheme.set_category_override(category, color),
+                    None => {
+                        scheme.clear_category_override(&category);
+                    }
+                }
+                if scheme != next.color_scheme {
+                    next.color_scheme = scheme;
+                    effects.push(WorkspaceEffect::ColorSchemeChanged);
+                }
+            }
+            WorkspaceAction::SetColorParams { lightness, chroma } => {
+                let mut scheme = next.color_scheme.clone();
+                if let Some(lightness) = lightness {
+                    scheme.lightness = lightness;
+                }
+                if let Some(chroma) = chroma {
+                    scheme.chroma = chroma;
+                }
+                if let Err(error) = scheme.validate() {
+                    return Err(WorkspaceError::InvalidColorScheme(error.to_string()));
+                }
+                if scheme != next.color_scheme {
                     next.color_scheme = scheme;
                     effects.push(WorkspaceEffect::ColorSchemeChanged);
                 }
@@ -438,6 +467,14 @@ pub enum WorkspaceAction {
         delta: DataDelta,
     },
     /// Reader presentation choices shared by chart and controls.
+    SetColorOverride {
+        category: String,
+        color: Option<Color>,
+    },
+    SetColorParams {
+        lightness: Option<f64>,
+        chroma: Option<f64>,
+    },
     SetCoordinate {
         coordinate: Option<Coordinate>,
     },
