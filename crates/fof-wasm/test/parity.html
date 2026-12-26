@@ -2738,6 +2738,58 @@ async function run() {
   );
   wasm.unmount(logColorId);
 
+  const quantileSpec = {
+    coordinate: "cartesian",
+    data: { rows: [
+      { id: "a1", fields: { group: "A", value: 1 } },
+      { id: "a2", fields: { group: "A", value: 2 } },
+      { id: "a3", fields: { group: "A", value: 3 } },
+      { id: "a4", fields: { group: "A", value: 4 } },
+      { id: "a5", fields: { group: "A", value: 5 } },
+      { id: "b1", fields: { group: "B", value: 10 } },
+      { id: "b2", fields: { group: "B", value: 20 } },
+    ] },
+    mark: "bar",
+    encoding: {
+      x: { field: "group", scale: "band" },
+      y: { field: "q25", scale: "linear" },
+    },
+    transforms: [{
+      type: "aggregate",
+      group_by: ["group"],
+      ops: [
+        { op: "quantile", field: "value", q: 0.25, as: "q25" },
+        { op: "quantile", field: "value", q: 0.75, as: "q75" },
+      ],
+    }],
+  };
+  const quantileId = wasm.mount(el6, { spec: quantileSpec }, hooks6, { style, margin });
+  const quantileSnap = wasm.scene_json(quantileId);
+  check(
+    "quantile aggregate snapshot",
+    quantileSnap.rows.length === 2
+      && quantileSnap.rows[0].fields.q25 === 2
+      && quantileSnap.rows[0].fields.q75 === 4
+      && quantileSnap.rows[1].fields.q25 === 12.5
+      && quantileSnap.rows[1].fields.q75 === 17.5,
+    quantileSnap.rows,
+  );
+  wasm.unmount(quantileId);
+  const badQuantile = wasm.validate({
+    ...quantileSpec,
+    transforms: [{
+      type: "aggregate",
+      group_by: ["group"],
+      ops: [{ op: "quantile", field: "value", q: 1.5, as: "q" }],
+    }],
+  });
+  check(
+    "quantile q validation diagnostic",
+    badQuantile.ok === false
+      && badQuantile.diagnostics.some((item) => item.code === "invalid_quantile_q"),
+    badQuantile,
+  );
+
   const legendSpec = {
     coordinate: "cartesian",
     data: { rows: [

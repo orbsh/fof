@@ -153,5 +153,6 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M100 已落地：`exp` 变换（有限数值字段的自然指数；parity 260 项）（ADR 0106）。
 - M101 已落地：wasm 事件在释放上下文借用后派发（宿主回调可同步查询 `tooltip`/`legend_layout`），fluxen 的 FoF Addon 渲染悬浮提示与可点击图例（ADR 0107）。
 - M102 已落地：连续颜色图例数据（`Controls` 上的 `ColorLegend`、wasm `color_legend`）与 fluxen 渐变图例浮层（ADR 0108）。
+- M103 已落地：`quantile` 聚合/窗口算子（可选 `q`、线性插值；parity 264 项）（ADR 0109）。
 
 示例在 [examples/](examples/)；crate 在 `crates/fof`。

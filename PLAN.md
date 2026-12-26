@@ -31,7 +31,7 @@ limit transform, `0058` rank transform, `0059` scaled PNG export, `0060` median 
 count_distinct op, `0065` wasm mark hit testing, `0066` continuous-scale pixel mapping, `0067` discrete-scale category mapping, `0068` rename
 transform, `0069` window alignment, `0070` mode aggregate op, `0071` select transform, `0072` wasm state
 export, `0073` drop transform, `0074` wrapped legend layout, `0075` clamp transform, `0076` dedupe transform, `0077` wrapped legend static exports, `0078` limit offset, `0079` fill transform, `0080` accessible CSV export, `0081` drop_null transform, `0082` reverse transform, `0083` range aggregate/window op, `0084` null filter predicates, `0085` sample transform, `0086` product aggregate/window op, `0087` running extrema, `0088` cumprod transform, `0089` window group_by, `0090` cumulative group_by, `0091` markdown export, `0092` diff/lag group_by, `0093` in predicate, `0094` like predicate, `0095` smooth group_by, `0096` between predicate, `0097` fluxen integration, `0098` round transform, `0099` ewma transform, `0100` zscore transform, `0101` like ignore_case, `0102` percent transform, `0103` html export, `0104` top_n transform, `0105` log transform, `0106` exp transform, `0107` reentrant-safe wasm events
-and browser overlays, `0108` continuous colour legend.
+and browser overlays, `0108` continuous colour legend, `0109` quantile op.
 
 ## 0. The name
 
@@ -517,6 +517,7 @@ The core works on typed Rust values; serialization lives outside the core.
   clickable legend in the fluxen Addon module — ADR 0107.
 - **M102** — continuous colour legend data on `Controls` (`ColorLegend`), wasm `color_legend`
   export and fluxen gradient legend overlay — ADR 0108.
+- **M103** — `quantile` aggregate/window op with optional `q` and validation codes — ADR 0109.
 
 ## 9. Open questions
 

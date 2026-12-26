@@ -301,6 +301,21 @@ fn median_sorted(values: &[f64]) -> f64 {
     }
 }
 
+fn quantile_sorted(values: &[f64], q: f64) -> f64 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    if values.len() == 1 {
+        return values[0];
+    }
+    let q = q.clamp(0.0, 1.0);
+    let position = q * (values.len() - 1) as f64;
+    let lower = position.floor() as usize;
+    let upper = (lower + 1).min(values.len() - 1);
+    let fraction = position - lower as f64;
+    values[lower] + (values[upper] - values[lower]) * fraction
+}
+
 fn variance_values(values: &[f64]) -> f64 {
     if values.is_empty() {
         return 0.0;
@@ -381,6 +396,19 @@ fn aggregate_rows(
                     }
                     values.sort_by(|left, right| left.total_cmp(right));
                     Datum::Number(median_sorted(&values))
+                }
+                AggregateKind::Quantile => {
+                    let field = op.field.as_deref().unwrap_or("");
+                    let mut values: Vec<f64> = Vec::with_capacity(members.len());
+                    for row in members {
+                        values.push(
+                            datum_for(row, field, &op_path.clone().field("field"))?
+                                .as_number()
+                                .unwrap_or(0.0),
+                        );
+                    }
+                    values.sort_by(|left, right| left.total_cmp(right));
+                    Datum::Number(quantile_sorted(&values, op.q.unwrap_or(0.5)))
                 }
                 AggregateKind::CountDistinct => {
                     let field = op.field.as_deref().unwrap_or("");
@@ -615,6 +643,7 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                 field,
                 size,
                 op,
+                q,
                 output,
                 align,
                 group_by,
@@ -705,6 +734,10 @@ pub(crate) fn evaluate(spec: &Spec) -> Result<Evaluated, SceneError> {
                             AggregateKind::Median => {
                                 values.sort_by(|left, right| left.total_cmp(right));
                                 median_sorted(&values)
+                            }
+                            AggregateKind::Quantile => {
+                                values.sort_by(|left, right| left.total_cmp(right));
+                                quantile_sorted(&values, q.unwrap_or(0.5))
                             }
                             AggregateKind::First => values.first().copied().unwrap_or(0.0),
                             AggregateKind::Last => values.last().copied().unwrap_or(0.0),

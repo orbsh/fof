@@ -185,6 +185,9 @@ pub enum Transform {
         field: String,
         size: f64,
         op: AggregateKind,
+        /// Quantile level in `0..=1` for the `quantile` op (ADR 0109).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        q: Option<f64>,
         /// Output field name.
         #[serde(rename = "as")]
         output: String,
@@ -485,7 +488,7 @@ pub enum SortOrder {
 }
 
 /// One aggregate output for `aggregate`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -494,6 +497,9 @@ pub struct AggregateOp {
     /// Input field; optional only for `count`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
+    /// Quantile level in `0..=1` for the `quantile` op (ADR 0109).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub q: Option<f64>,
     /// Output field name.
     #[serde(rename = "as")]
     pub output: String,
@@ -529,6 +535,7 @@ pub enum AggregateKind {
     Mode,
     Range,
     Product,
+    Quantile,
 }
 
 /// The position axis a layout transform acts on.

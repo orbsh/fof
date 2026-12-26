@@ -61,7 +61,8 @@
 //! (ADR 0102). M97: HTML accessible-table export (ADR 0103). M98: top_n per-partition row
 //! selection transform (ADR 0104). M99: log transform (ADR 0105). M100: exp transform
 //! (ADR 0106). M101: reentrant-safe wasm event dispatch and browser overlay hooks (ADR 0107).
-//! M102: continuous colour legend data and wasm export (ADR 0108).
+//! M102: continuous colour legend data and wasm export (ADR 0108). M103: quantile aggregate/window
+//! op (ADR 0109).
 
 #![cfg_attr(
     test,

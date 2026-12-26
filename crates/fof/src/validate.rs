@@ -172,6 +172,8 @@ pub enum Code {
     ExpRequiresNumeric,
     EmptyExpOutput,
     DuplicateExpOutput,
+    InvalidQuantileQ,
+    UnexpectedQuantileQ,
     EmptyClampOutput,
     DuplicateClampOutput,
     EmptyDedupeFields,
@@ -288,6 +290,8 @@ impl Code {
             Code::ExpRequiresNumeric => "exp_requires_numeric",
             Code::EmptyExpOutput => "empty_exp_output",
             Code::DuplicateExpOutput => "duplicate_exp_output",
+            Code::InvalidQuantileQ => "invalid_quantile_q",
+            Code::UnexpectedQuantileQ => "unexpected_quantile_q",
             Code::EmptyClampOutput => "empty_clamp_output",
             Code::DuplicateClampOutput => "duplicate_clamp_output",
             Code::EmptyDedupeFields => "empty_dedupe_fields",
@@ -740,6 +744,27 @@ fn validate_group_fields(
     }
 }
 
+fn validate_quantile_q(ck: &mut Checker, path: Path, op: AggregateKind, q: Option<f64>) {
+    match (op, q) {
+        (AggregateKind::Quantile, Some(q)) if !q.is_finite() || !(0.0..=1.0).contains(&q) => {
+            ck.error(
+                path,
+                Code::InvalidQuantileQ,
+                "quantile q must be finite and in [0, 1]",
+            );
+        }
+        (AggregateKind::Quantile, _) => {}
+        (_, Some(_)) => {
+            ck.error(
+                path,
+                Code::UnexpectedQuantileQ,
+                "q is only valid for the quantile op",
+            );
+        }
+        (_, None) => {}
+    }
+}
+
 fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schema {
     let total = spec.data.rows.len();
     let mut schema = initial.clone();
@@ -806,6 +831,7 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                             None
                         }
                     };
+                    validate_quantile_q(ck, op_path.clone().field("q"), op.op, op.q);
                     if matches!(
                         op.op,
                         AggregateKind::Sum
@@ -815,6 +841,7 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                             | AggregateKind::StdDev
                             | AggregateKind::Range
                             | AggregateKind::Product
+                            | AggregateKind::Quantile
                     ) && let Some(profile) = input
                         && !profile.numeric_all()
                         && let Some(field) = &op.field
@@ -856,7 +883,8 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                         | AggregateKind::StdDev
                         | AggregateKind::CountDistinct
                         | AggregateKind::Range
-                        | AggregateKind::Product => true,
+                        | AggregateKind::Product
+                        | AggregateKind::Quantile => true,
                         AggregateKind::Min
                         | AggregateKind::Max
                         | AggregateKind::First
@@ -1048,10 +1076,12 @@ fn validate_transforms(ck: &mut Checker, spec: &Spec, initial: &Schema) -> Schem
                 field,
                 size,
                 op,
+                q,
                 output,
                 align: _,
                 group_by,
             } => {
+                validate_quantile_q(ck, base.clone().field("q"), *op, *q);
                 validate_group_fields(
                     ck,
                     &schema,
