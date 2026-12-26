@@ -125,8 +125,8 @@ pub use interact::{
 };
 pub use link::{LinkSlot, link_slot_from_selection, linked_rows, state_with_link};
 pub use overlay::{
-    MarkOverlayProvider, OverlayEvent, OverlayKind, OverlayProvider, OverlayRegistry, OverlaySlot,
-    mark_overlay_slots,
+    MarkOverlayProvider, OverlayEvent, OverlayKind, OverlayPlacement, OverlayProvider,
+    OverlayRegistry, OverlaySlot, mark_overlay_slots,
 };
 pub use scale::{
     BAND_OCCUPANCY, BandScale, LinearScale, LogScale, PointScale, SqrtScale, TARGET_TICKS,

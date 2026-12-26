@@ -137,3 +137,30 @@ fn overlay_registry_collects_provider_slots_for_scene() {
     assert_eq!(slots.len(), direct.len());
     assert_eq!(slots, direct);
 }
+
+#[test]
+fn overlay_slot_builders_carry_payload_and_placement_constraints() {
+    use fof::{OverlayKind, OverlayPlacement, OverlaySlot};
+    let slot = OverlaySlot::new("tip", OverlayKind::Tooltip, (10.0, 20.0))
+        .with_data_anchor((0.25, 0.5))
+        .with_row_id("r1")
+        .with_series("s1")
+        .with_placement(OverlayPlacement {
+            min_width: 120.0,
+            min_height: 40.0,
+            max_width: Some(320.0),
+            max_height: None,
+        });
+    assert_eq!(slot.data_anchor, Some((0.25, 0.5)));
+    assert_eq!(slot.row_id.as_deref(), Some("r1"));
+    assert_eq!(slot.series.as_deref(), Some("s1"));
+    let placement = slot.placement.unwrap();
+    assert_eq!(placement.min_width, 120.0);
+    assert_eq!(placement.max_width, Some(320.0));
+    let text = serde_json::to_string(&slot).unwrap();
+    assert!(text.contains("placement"));
+    let roundtrip: OverlaySlot = serde_json::from_str(&text).unwrap();
+    assert_eq!(roundtrip, slot);
+    let plain = OverlaySlot::new("plain", OverlayKind::Annotation, (0.0, 0.0));
+    assert!(!serde_json::to_string(&plain).unwrap().contains("placement"));
+}

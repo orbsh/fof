@@ -16,6 +16,19 @@ pub enum OverlayKind {
     Custom(String),
 }
 
+/// Optional placement constraints a host should honour when laying out overlay content
+/// anchored at a slot (sizes are in view pixels).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OverlayPlacement {
+    pub min_width: f64,
+    pub min_height: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_width: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_height: Option<f64>,
+}
+
 /// An anchored location in scene coordinates plus optional data coordinates and identity.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OverlaySlot {
@@ -27,6 +40,9 @@ pub struct OverlaySlot {
     pub data_anchor: Option<(f64, f64)>,
     pub row_id: Option<String>,
     pub series: Option<String>,
+    /// Optional placement constraints for host-rendered content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<OverlayPlacement>,
 }
 
 impl OverlaySlot {
@@ -38,7 +54,28 @@ impl OverlaySlot {
             data_anchor: None,
             row_id: None,
             series: None,
+            placement: None,
         }
+    }
+
+    pub fn with_data_anchor(mut self, anchor: (f64, f64)) -> Self {
+        self.data_anchor = Some(anchor);
+        self
+    }
+
+    pub fn with_row_id(mut self, row_id: impl Into<String>) -> Self {
+        self.row_id = Some(row_id.into());
+        self
+    }
+
+    pub fn with_series(mut self, series: impl Into<String>) -> Self {
+        self.series = Some(series.into());
+        self
+    }
+
+    pub fn with_placement(mut self, placement: OverlayPlacement) -> Self {
+        self.placement = Some(placement);
+        self
     }
 }
 
