@@ -685,6 +685,11 @@ fn workspace_builds_bound_scene_and_overlay_slots() {
         .chart_scene(&base, &fof::ReaderState::default(), &view, &style())
         .unwrap();
     assert!(!scene.marks.is_empty());
+    let standalone = state
+        .chart_view(&base, &fof::ReaderState::default())
+        .build_scene(&view, &style())
+        .unwrap();
+    assert_eq!(standalone.marks.len(), scene.marks.len());
     let slots = state
         .overlay_slots(&base, &fof::ReaderState::default(), &view, &style())
         .unwrap();

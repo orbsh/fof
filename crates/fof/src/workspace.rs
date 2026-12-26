@@ -20,6 +20,13 @@ pub struct ChartView {
     pub reader: ReaderState,
 }
 
+impl ChartView {
+    /// Build the scene for this bound chart view.
+    pub fn build_scene(&self, view: &View, style: &Style) -> Result<Scene, SceneError> {
+        build_scene_with(&self.spec, &self.spec.data, &self.reader, view, style)
+    }
+}
+
 /// Shared state for a chart and a table over the same dataset.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceState {
