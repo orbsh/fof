@@ -152,7 +152,7 @@ pub use state::{Brush, ReaderState, SeriesOverride};
 pub use svg::{to_svg, to_svg_with_legend, to_svg_with_legend_wrapped};
 pub use table::{
     DatasetDelta, RowPage, TableModel, TableQuery, TableRow, TableSource, TableViewState,
-    build_table_model, first_appearance_columns,
+    build_table_model, first_appearance_columns, table_model_from_page,
 };
 pub use tooltip::{
     GuidePoint, GuideShape, TooltipComparison, TooltipEntry, TooltipGuide, TooltipLayout,

@@ -184,6 +184,8 @@ Milestones:
    pair and bound `chart_scene`/`overlay_slots` helpers exposed from
    `WorkspaceState`/`WorkspaceSignal`), `TableSource`/`RowPage` backend seam
    (`DatasetDelta` alias; `Data` itself implements local filter/sort/page as the default source),
+   `table_model_from_page`/`WorkspaceState::remote_table_model` turning backend `RowPage`s into
+   rendered models with projection/selection/hover/focus/revision, `TableModel.sort`/`revision`,
    and wasm exports `table_model`, `workspace_reduce`, `workspace_table_model`,
    `workspace_chart_view` and `workspace_controls` (plus `WorkspaceState::controls` /
    `WorkspaceSignal::controls` chart-embedded control descriptors derived from the shared

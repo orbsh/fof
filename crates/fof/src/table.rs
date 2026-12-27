@@ -156,6 +156,9 @@ pub struct TableModel {
     pub page: usize,
     pub page_size: usize,
     pub total_pages: usize,
+    /// Backend revision token when this model came from a remote [`TableSource`] page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
 }
 
 /// Build the table model from source data, the shared filter and the table's own view state.
@@ -220,6 +223,74 @@ pub fn build_table_model(
         page,
         page_size: view.page_size,
         total_pages,
+        revision: None,
+    }
+}
+
+/// Build the rendered table model from one backend [`RowPage`] using the same projection,
+/// selection/hover/focus flags and revision metadata as the local model. Useful for remote
+/// `TableSource` adapters that return pages instead of keeping a local `Data`.
+pub fn table_model_from_page(
+    page: RowPage,
+    view: &TableViewState,
+    selection: &[String],
+    hover: Option<&str>,
+    focus: Option<&str>,
+) -> TableModel {
+    let columns = if view.columns.is_empty() {
+        let mut columns = Vec::new();
+        for row in &page.rows {
+            if let crate::spec::Value::Map(pairs) = &row.fields {
+                for (key, _) in pairs {
+                    if !columns.iter().any(|existing| existing == key) {
+                        columns.push(key.clone());
+                    }
+                }
+            }
+        }
+        columns
+    } else {
+        view.columns.clone()
+    };
+    let total_pages = if page.page_size == 0 {
+        1
+    } else {
+        page.total_rows.div_ceil(page.page_size).max(1)
+    };
+    let rows = page
+        .rows
+        .iter()
+        .map(|row| {
+            let fields: std::collections::BTreeMap<String, Datum> =
+                if let crate::spec::Value::Map(pairs) = &row.fields {
+                    pairs
+                        .iter()
+                        .map(|(key, value)| (key.clone(), Datum::from_value(value)))
+                        .collect()
+                } else {
+                    std::collections::BTreeMap::new()
+                };
+            TableRow {
+                id: row.id.clone(),
+                cells: columns
+                    .iter()
+                    .map(|column| fields.get(column).cloned().unwrap_or(Datum::Null))
+                    .collect(),
+                selected: selection.iter().any(|id| id == &row.id),
+                hovered: hover == Some(row.id.as_str()),
+                focused: focus == Some(row.id.as_str()),
+            }
+        })
+        .collect();
+    TableModel {
+        columns,
+        sort: view.sort.clone(),
+        rows,
+        total_rows: page.total_rows,
+        page: page.page,
+        page_size: page.page_size,
+        total_pages,
+        revision: page.revision,
     }
 }
 

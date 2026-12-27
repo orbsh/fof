@@ -11,7 +11,10 @@ use crate::spec::{
     Coordinate, Data, DataDelta, Mark, Predicate, SortKey, Spec, StackMode, Transform, Value,
 };
 use crate::state::{Brush, ReaderState};
-use crate::table::{TableModel, TableQuery, TableViewState, build_table_model};
+use crate::table::{
+    RowPage, TableModel, TableQuery, TableSource, TableViewState, build_table_model,
+    table_model_from_page,
+};
 use serde::{Deserialize, Serialize};
 
 /// The chart side of a workspace view: bound spec plus bound reader state.
@@ -94,6 +97,25 @@ impl WorkspaceState {
     /// Backend-facing table query for the current shared filter and table view state.
     pub fn table_query(&self) -> TableQuery {
         self.table.query(self.shared_filter.clone())
+    }
+
+    /// Build a rendered table model from one backend page, applying the workspace's shared
+    /// selection/hover/focus and table-local projection/sort/state.
+    pub fn table_model_from_page(&self, page: RowPage) -> TableModel {
+        table_model_from_page(
+            page,
+            &self.table,
+            &self.selection,
+            self.hover.as_deref(),
+            self.focus.as_deref(),
+        )
+    }
+
+    /// Fetch one page from a remote [`TableSource`] and turn it into a rendered table model.
+    pub fn remote_table_model<S: TableSource>(&self, source: &S) -> Result<TableModel, S::Error> {
+        source
+            .fetch_page(&self.table_query())
+            .map(|page| self.table_model_from_page(page))
     }
 
     /// Clone a chart spec and bind it to this workspace's data and shared filter. Table-local

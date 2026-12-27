@@ -834,3 +834,34 @@ fn controls_include_discrete_colour_categories_without_series() {
     );
     assert_eq!(controls.legend.len(), 2);
 }
+
+#[test]
+fn remote_table_model_applies_projection_selection_and_revision() {
+    let source = InMemorySource {
+        rows: vec![Row {
+            id: "a".to_string(),
+            fields: Value::Map(vec![
+                ("dept".to_string(), Value::Str("A".to_string())),
+                ("sales".to_string(), Value::Float(10.0)),
+            ]),
+        }],
+    };
+    let state = WorkspaceState::new(data())
+        .reduce(WorkspaceAction::SetSelection {
+            ids: vec!["a".to_string()],
+        })
+        .unwrap()
+        .state
+        .reduce(WorkspaceAction::SetTableProjection {
+            columns: vec!["sales".to_string()],
+        })
+        .unwrap()
+        .state;
+    let model = state.remote_table_model(&source).unwrap();
+    assert_eq!(model.columns, vec!["sales".to_string()]);
+    assert_eq!(model.total_rows, 1);
+    assert_eq!(model.rows.len(), 1);
+    assert_eq!(model.rows[0].cells[0].as_number(), Some(10.0));
+    assert!(model.rows[0].selected);
+    assert_eq!(model.revision.as_deref(), Some("r1"));
+}
