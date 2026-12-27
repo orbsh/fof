@@ -62,6 +62,9 @@ pub struct TooltipComparison {
     pub series: Option<String>,
     pub field: String,
     pub value: String,
+    /// Series/category colour from the scene legend, for a host swatch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<crate::scene::Color>,
 }
 
 /// Deterministic tooltip box layout in view pixels.
@@ -292,9 +295,18 @@ fn guide_for_row(
                     .as_ref()
                     .and_then(|field| candidate.fields.get(field))
                     .map(Datum::label);
+                let color = series.as_deref().and_then(|label| {
+                    scene
+                        .controls
+                        .legend
+                        .iter()
+                        .find(|entry| entry.series == label)
+                        .and_then(|entry| entry.color)
+                });
                 comparison.push(TooltipComparison {
                     row_id: candidate.id.clone(),
                     series: series.clone(),
+                    color,
                     field: scene.encoding.y.field.clone(),
                     value: candidate
                         .fields
@@ -354,9 +366,18 @@ fn guide_for_row(
                     .as_ref()
                     .and_then(|field| candidate.fields.get(field))
                     .map(Datum::label);
+                let color = series.as_deref().and_then(|label| {
+                    scene
+                        .controls
+                        .legend
+                        .iter()
+                        .find(|entry| entry.series == label)
+                        .and_then(|entry| entry.color)
+                });
                 comparison.push(TooltipComparison {
                     row_id: candidate.id.clone(),
                     series: series.clone(),
+                    color,
                     field: scene.encoding.y.field.clone(),
                     value: candidate
                         .fields

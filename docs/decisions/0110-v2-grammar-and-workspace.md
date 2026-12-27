@@ -56,7 +56,8 @@ contract:
   category guide with intersection dots and comparison; polar bars use a concentric ring at the
   bar's outer radius.
   `TooltipLayout.guide` (`GuideShape`), `guide.points` and `TooltipLayout.comparison` carry the
-  geometry/data for the host to render. Cartesian guides snap to the nearest category across the
+  geometry/data for the host to render, with comparison entries also carrying the legend swatch
+  colour when available. Cartesian guides snap to the nearest category across the
   plot and polar guides to the nearest angular category inside the radius; line intersection
   points follow the rendered mark geometry (including smooth paths) rather than raw scale values.
 
