@@ -3,9 +3,11 @@
 //! without keeping a second palette/presentation copy. External changes update the same state
 //! and therefore the next control snapshot.
 
-use crate::color::ColorSchemeError;
+use crate::color::{ColorScheme, ColorSchemeError};
+use crate::data::rows_from_data;
 use crate::scene::Color;
-use crate::spec::{Coordinate, Mark, StackMode};
+use crate::spec::{Coordinate, Data, Mark, ScaleType, Spec, StackMode};
+use crate::state::ReaderState;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -78,7 +80,53 @@ pub struct ChartControls {
     pub legend: Vec<LegendControl>,
 }
 
+/// Category names for legend/colour controls: declared series values plus any discrete
+/// (`band`/`point`) colour-channel values, sorted deterministically.
+pub(crate) fn category_names(spec: &Spec, data: &Data) -> Vec<String> {
+    let mut fields: Vec<String> = spec
+        .series
+        .iter()
+        .map(|series| series.field.clone())
+        .collect();
+    if let Some(color) = &spec.encoding.color
+        && matches!(color.scale, ScaleType::Band | ScaleType::Point)
+        && !fields.contains(&color.field)
+    {
+        fields.push(color.field.clone());
+    }
+    let mut names = std::collections::BTreeSet::new();
+    for row in rows_from_data(data) {
+        for field in &fields {
+            if let Some(value) = row.fields.get(field) {
+                names.insert(value.label());
+            }
+        }
+    }
+    names.into_iter().collect()
+}
+
 impl ChartControls {
+    /// Build a control snapshot directly from a spec/reader/style colour scheme (without a
+    /// `WorkspaceState`), for hosts that mount a single chart.
+    pub fn for_spec(
+        spec: &Spec,
+        reader: &ReaderState,
+        scheme: &ColorScheme,
+    ) -> Result<Self, ColorSchemeError> {
+        let coordinate = reader.coordinate.unwrap_or(spec.coordinate);
+        let mark = reader.mark.unwrap_or(spec.mark);
+        let stack = reader.stack.unwrap_or(StackMode::Off);
+        let categories = category_names(spec, &spec.data);
+        Self::build(
+            coordinate,
+            mark,
+            stack,
+            scheme,
+            categories,
+            &reader.hidden_series,
+        )
+    }
+
     /// Build the control snapshot from the effective presentation, colour scheme and categories.
     pub(crate) fn build(
         coordinate: Coordinate,

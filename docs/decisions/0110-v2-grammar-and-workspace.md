@@ -40,7 +40,8 @@ contract:
 - chart-embedded control descriptors (`ChartControls`: coordinate/mark/stack selects, OKLCH
   lightness/chroma sliders, category colour pins, legend visibility) are derived from the shared
   workspace state on each read, so hosts never keep a parallel palette or presentation copy;
-  external action changes update the next control snapshot;
+  external action changes update the next control snapshot (`ChartControls::for_spec` and wasm
+  `chart_controls` expose the same descriptors for a standalone spec/reader/style mount);
 - chart tooltips target a guide object rather than the mark stroke: cartesian line/point hovers
   use a vertical x-category guide spanning the plot with hollow intersection dots and a
   cross-series comparison list; cartesian bars extend their top edge horizontally while the

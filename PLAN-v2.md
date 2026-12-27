@@ -189,7 +189,8 @@ Milestones:
    and wasm exports `table_model`, `workspace_reduce`, `workspace_table_model`,
    `workspace_chart_view` and `workspace_controls` (plus `WorkspaceState::controls` /
    `WorkspaceSignal::controls` chart-embedded control descriptors derived from the shared
-   presentation/colour/legend state, so external changes update the next snapshot).
+   presentation/colour/legend state, so external changes update the next snapshot; standalone
+   `ChartControls::for_spec` / wasm `chart_controls` for single-chart hosts).
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, guide-based tooltips (vertical x guides for cartesian
    lines with intersection dots and cross-series comparison, horizontal bar-top guides with L/C

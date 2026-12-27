@@ -2041,6 +2041,22 @@ pub fn workspace_controls(
     Ok(json_to_js(&serde_json::json!(controls)))
 }
 
+/// Build chart-embedded control descriptors directly from `(spec, reader, style)` JSON/JS
+/// values (using the style's optional colour scheme, or the default Morandi scheme).
+#[wasm_bindgen]
+pub fn chart_controls(spec: JsValue, reader: JsValue, style: JsValue) -> Result<JsValue, JsValue> {
+    let spec: Spec = from_js(&spec, "spec").map_err(err)?;
+    let reader: ReaderState = from_js(&reader, "reader").map_err(err)?;
+    let style: Style = from_js(&style, "style").map_err(err)?;
+    let scheme = style
+        .color_scheme
+        .clone()
+        .unwrap_or_else(fof::ColorScheme::morandi);
+    let controls = fof::ChartControls::for_spec(&spec, &reader, &scheme)
+        .map_err(|error| err(error.to_string()))?;
+    Ok(json_to_js(&serde_json::json!(controls)))
+}
+
 /// Return anchored overlay slots for all scene marks of context `id`.
 #[wasm_bindgen]
 pub fn overlay_slots(id: u32) -> Result<JsValue, JsValue> {

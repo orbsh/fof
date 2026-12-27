@@ -833,6 +833,16 @@ fn controls_include_discrete_colour_categories_without_series() {
         vec!["A", "B"]
     );
     assert_eq!(controls.legend.len(), 2);
+    let mut standalone_spec = base.clone();
+    standalone_spec.data = data();
+    let standalone = fof::ChartControls::for_spec(
+        &standalone_spec,
+        &fof::ReaderState::default(),
+        &fof::ColorScheme::morandi(),
+    )
+    .unwrap();
+    assert_eq!(standalone.categories.len(), 2);
+    assert_eq!(standalone.mark.value, fof::Mark::Bar);
 }
 
 #[test]
