@@ -3975,8 +3975,31 @@ fn build_scene_with_impl(
             }
         }
     }
+    let color_category_field = match &effective.encoding.color {
+        Some(channel) if matches!(channel.scale, ScaleType::Band | ScaleType::Point) => {
+            Some(channel.field.clone())
+        }
+        _ => None,
+    };
+    let mut color_category_labels: Vec<String> = Vec::new();
+    if series_field.is_none()
+        && let Some(field) = &color_category_field
+    {
+        let path = encoding_path("color").field("field");
+        for row in &all_rows {
+            let label = field_required(row, field, &path)?.label();
+            if !color_category_labels.contains(&label) {
+                color_category_labels.push(label);
+            }
+        }
+    }
+    let legend_labels: Vec<String> = if series_field.is_some() {
+        series_labels.clone()
+    } else {
+        color_category_labels
+    };
 
-    if !state.hidden_series.is_empty() && series_field.is_none() {
+    if !state.hidden_series.is_empty() && legend_labels.is_empty() {
         return Err(render_error(
             Path::new().field("state").field("hidden_series").index(0),
             "hidden series requires a declared series field",
@@ -3988,7 +4011,7 @@ fn build_scene_with_impl(
             .field("state")
             .field("hidden_series")
             .index(index);
-        if !series_labels.contains(label) {
+        if !legend_labels.contains(label) {
             return Err(render_error(path, format!("unknown series {label:?}")));
         }
         if !seen_hidden.insert(label.as_str()) {
@@ -4051,7 +4074,14 @@ fn build_scene_with_impl(
 
     let mut visible_rows: Vec<DataRow> = Vec::new();
     for row in &all_rows {
-        let label = series_label(effective.series.as_ref(), row)?;
+        let label = if series_field.is_some() {
+            series_label(effective.series.as_ref(), row)?
+        } else {
+            color_category_field
+                .as_ref()
+                .and_then(|field| row.fields.get(field))
+                .map(Datum::label)
+        };
         let is_hidden = label
             .as_deref()
             .is_some_and(|label| hidden_series.contains(label));
@@ -4664,36 +4694,33 @@ fn build_scene_with_impl(
     let scheme_legend_colors = if let Some(scheme) = &style.color_scheme {
         Some(
             scheme
-                .category_colors(series_labels.iter().map(String::as_str))
+                .category_colors(legend_labels.iter().map(String::as_str))
                 .map_err(color_scheme_error)?,
         )
     } else {
         None
     };
-    if let Some(field) = &series_field {
-        let _ = field;
-        for (index, label) in series_labels.iter().enumerate() {
-            let color = color_overrides
-                .get(label)
-                .copied()
-                .or_else(|| {
-                    scheme_legend_colors
-                        .as_ref()
-                        .and_then(|colors| colors.get(label).copied())
-                })
-                .or_else(|| {
-                    if style.series_colors.is_empty() {
-                        None
-                    } else {
-                        Some(style.series_colors[index % style.series_colors.len()])
-                    }
-                });
-            legend.push(LegendEntry {
-                series: label.clone(),
-                color,
-                hidden: hidden_series.contains(label.as_str()),
+    for (index, label) in legend_labels.iter().enumerate() {
+        let color = color_overrides
+            .get(label)
+            .copied()
+            .or_else(|| {
+                scheme_legend_colors
+                    .as_ref()
+                    .and_then(|colors| colors.get(label).copied())
+            })
+            .or_else(|| {
+                if style.series_colors.is_empty() {
+                    None
+                } else {
+                    Some(style.series_colors[index % style.series_colors.len()])
+                }
             });
-        }
+        legend.push(LegendEntry {
+            series: label.clone(),
+            color,
+            hidden: hidden_series.contains(label.as_str()),
+        });
     }
     let color_legend = match (&color_scale, &effective.encoding.color) {
         (
