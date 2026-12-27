@@ -973,6 +973,7 @@ fn table_controls_describe_projection_sort_and_paging() {
     assert_eq!(controls.page, 0);
     assert_eq!(controls.page_size, 2);
     assert!(controls.page_size_options.contains(&0));
+    assert!(controls.page_size_options.contains(&2));
     assert_eq!(controls.total_rows, 3);
     assert_eq!(controls.total_pages, 2);
     assert!(controls.local_filter.is_none());

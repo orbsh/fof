@@ -210,12 +210,16 @@ impl WorkspaceState {
                 }
             })
             .collect();
+        let mut page_size_options = vec![10, 20, 50, 0];
+        if !page_size_options.contains(&self.table.page_size) {
+            page_size_options.push(self.table.page_size);
+        }
         TableControls {
             columns,
             sort: self.table.sort.clone(),
             page: model.page,
             page_size: model.page_size,
-            page_size_options: vec![10, 20, 50, 0],
+            page_size_options,
             total_rows: model.total_rows,
             total_pages: model.total_pages,
             local_filter: self.table.local_filter.clone(),
