@@ -1,6 +1,7 @@
 //! v2 workspace/view-model foundation (PLAN-v2.md §4): shared data, selection, filter and
 //! table/chart linkage with a deterministic `Action -> State + Effects` reducer.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::color::{ColorScheme, ColorSchemeError};
@@ -31,6 +32,10 @@ impl ChartView {
     }
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// Shared state for a chart and a table over the same dataset.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceState {
@@ -46,6 +51,9 @@ pub struct WorkspaceState {
     pub focus: Option<String>,
     /// Table-local projection, sort, paging and local filter.
     pub table: TableViewState,
+    /// When true, the chart is restricted to the rows on the current table page.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub table_page_scope: bool,
     /// Shared global colour scheme (chart/legend/controls read this one value).
     #[serde(default = "ColorScheme::morandi")]
     pub color_scheme: ColorScheme,
@@ -73,6 +81,7 @@ impl WorkspaceState {
             hover: None,
             focus: None,
             table: TableViewState::default(),
+            table_page_scope: false,
             color_scheme: ColorScheme::morandi(),
             coordinate: None,
             mark: None,
@@ -119,10 +128,24 @@ impl WorkspaceState {
     }
 
     /// Clone a chart spec and bind it to this workspace's data and shared filter. Table-local
-    /// sorting, paging and local filtering are intentionally not applied to the chart.
+    /// sorting, paging and local filtering are only applied to the chart when page scope is on.
     pub fn chart_spec(&self, base: &Spec) -> Spec {
         let mut spec = base.clone();
-        spec.data = self.data.clone();
+        if self.table_page_scope {
+            let page = self.table_model();
+            let ids: BTreeSet<&str> = page.rows.iter().map(|row| row.id.as_str()).collect();
+            spec.data = Data {
+                rows: self
+                    .data
+                    .rows
+                    .iter()
+                    .filter(|row| ids.contains(row.id.as_str()))
+                    .cloned()
+                    .collect(),
+            };
+        } else {
+            spec.data = self.data.clone();
+        }
         if let Some(predicate) = &self.shared_filter {
             let mut transforms = Vec::with_capacity(spec.transforms.len() + 1);
             transforms.push(Transform::Filter {
@@ -196,6 +219,7 @@ impl WorkspaceState {
             total_rows: model.total_rows,
             total_pages: model.total_pages,
             local_filter: self.table.local_filter.clone(),
+            page_scope: self.table_page_scope,
         }
     }
 
@@ -530,6 +554,12 @@ impl WorkspaceState {
                     effects.push(WorkspaceEffect::TableViewChanged);
                 }
             }
+            WorkspaceAction::SetTablePageScope { enabled } => {
+                if next.table_page_scope != enabled {
+                    next.table_page_scope = enabled;
+                    effects.push(WorkspaceEffect::TableViewChanged);
+                }
+            }
             WorkspaceAction::EditCell {
                 row_id,
                 field,
@@ -597,6 +627,9 @@ pub enum WorkspaceAction {
     },
     SetTablePageSize {
         page_size: usize,
+    },
+    SetTablePageScope {
+        enabled: bool,
     },
     EditCell {
         row_id: String,

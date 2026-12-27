@@ -115,6 +115,7 @@ pub struct TableControls {
     pub total_rows: usize,
     pub total_pages: usize,
     pub local_filter: Option<Predicate>,
+    pub page_scope: bool,
 }
 
 /// Complete descriptor set for chart-embedded controls. Hosts dispatch the corresponding

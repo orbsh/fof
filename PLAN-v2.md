@@ -195,7 +195,8 @@ Milestones:
    reflect the spec's offered `presentation` choices plus the current value; `TableControls`
    (`WorkspaceState::table_controls`, `WorkspaceSignal::table_controls`, wasm
    `workspace_table_controls`) describe column visibility, sort indicators, paging and local
-   filter).
+   filter; explicit `SetTablePageScope` restricts `chart_spec` rows to the current table page
+   while capping/order otherwise remain view-local).
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, guide-based tooltips (vertical x guides for cartesian
    lines with intersection dots and cross-series comparison, horizontal bar-top guides with L/C

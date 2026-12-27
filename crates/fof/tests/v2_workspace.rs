@@ -977,3 +977,33 @@ fn table_controls_describe_projection_sort_and_paging() {
     assert_eq!(controls.total_pages, 2);
     assert!(controls.local_filter.is_none());
 }
+
+#[test]
+fn table_page_scope_restricts_chart_to_current_page() {
+    let mut state = WorkspaceState::new(data())
+        .reduce(WorkspaceAction::SetTablePageSize { page_size: 2 })
+        .unwrap()
+        .state;
+    let base: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": []},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "dept", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    assert_eq!(state.chart_spec(&base).data.rows.len(), 3);
+    assert!(!state.table_controls().page_scope);
+    let update = state
+        .reduce(WorkspaceAction::SetTablePageScope { enabled: true })
+        .unwrap();
+    assert_eq!(update.effects, vec![WorkspaceEffect::TableViewChanged]);
+    state = update.state;
+    assert!(state.table_controls().page_scope);
+    let scoped = state.chart_spec(&base);
+    assert_eq!(scoped.data.rows.len(), 2);
+    let ids: Vec<&str> = scoped.data.rows.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(ids, vec!["a", "b"]);
+}
