@@ -33,8 +33,9 @@ contract:
   chart to the current page; atomic `ApplyDelta` row deltas update both views and prune deleted
   selections, shared presentation/brush/legend state feeds `chart_reader_state`, and
   `TableSource`/`RowPage` provide the server-side paging seam;
-- external hosts get `OverlaySlot`/`OverlayEvent` anchors (including `mark_overlay_slots(&Scene)`)
-  so DOM/Leptos/fluxen components can be mounted at data positions; continuous/category
+- external hosts get `OverlaySlot`/`OverlayEvent` anchors (including `mark_overlay_slots(&Scene)`,
+  which fills `data_anchor` from numeric x/y fields when present) so DOM/Leptos/fluxen components
+  can be mounted at data positions; continuous/category
   data↔pixel mapping works in polar coordinates too (`polar_pixel_at`/`polar_pixel_at_label` with
   normalised angle/radius fractions); overlay events return through
   `WorkspaceAction::OverlayEvent` and update the same selection/hover/focus state;

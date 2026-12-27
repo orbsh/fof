@@ -188,6 +188,19 @@ pub fn mark_overlay_slots(scene: &Scene) -> Vec<OverlaySlot> {
             );
             slot.row_id = mark.rows.first().cloned();
             slot.series = mark.series.clone();
+            if let Some(row_id) = slot.row_id.as_deref()
+                && let Some(row) = scene.row(row_id)
+                && let Some(x) = row
+                    .fields
+                    .get(&scene.encoding.x.field)
+                    .and_then(|datum| datum.as_number())
+                && let Some(y) = row
+                    .fields
+                    .get(&scene.encoding.y.field)
+                    .and_then(|datum| datum.as_number())
+            {
+                slot.data_anchor = Some((x, y));
+            }
             slot
         })
         .collect()

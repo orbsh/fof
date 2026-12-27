@@ -74,6 +74,7 @@ fn scene_marks_produce_anchored_overlay_slots() {
     assert_eq!(slots[0].kind, OverlayKind::Mark);
     assert_eq!(slots[0].id, "mark:0");
     assert_eq!(slots[0].row_id.as_deref(), Some("r1"));
+    assert_eq!(slots[0].data_anchor, Some((1.0, 2.0)));
     assert!(slots[0].anchor.0.is_finite() && slots[0].anchor.1.is_finite());
 }
 
