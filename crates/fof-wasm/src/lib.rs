@@ -2057,6 +2057,70 @@ pub fn chart_controls(spec: JsValue, reader: JsValue, style: JsValue) -> Result<
     Ok(json_to_js(&serde_json::json!(controls)))
 }
 
+/// Read chart-embedded control descriptors for context `id` from its current document state.
+#[wasm_bindgen]
+pub fn context_controls(id: u32) -> Result<JsValue, JsValue> {
+    let result = with_context(id, |context| -> Result<serde_json::Value, String> {
+        let mut spec = context.doc.spec.clone();
+        spec.data = context.doc.data.clone();
+        let scheme = context
+            .doc
+            .style
+            .color_scheme
+            .clone()
+            .unwrap_or_else(fof::ColorScheme::morandi);
+        let controls = fof::ChartControls::for_spec(&spec, &context.doc.state, &scheme)
+            .map_err(|error| error.to_string())?;
+        Ok(serde_json::json!(controls))
+    });
+    match result {
+        Some(Ok(value)) => Ok(json_to_js(&value)),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+fn mutate_reader_state(id: u32, mutate: impl FnOnce(&mut ReaderState)) -> Result<(), JsValue> {
+    let result = with_context(id, move |context| -> Result<(), String> {
+        let mut next = context.doc.clone();
+        mutate(&mut next.state);
+        let scene = build(&next)?;
+        context.doc = next;
+        context.scene = scene;
+        context.transition = None;
+        clear_error(context);
+        size_canvas(&context.canvas, context.doc.width, context.doc.height);
+        paint_context(context);
+        Ok(())
+    });
+    match result {
+        Some(Ok(())) => Ok(()),
+        Some(Err(message)) => Err(err(message)),
+        None => Err(err(format!("fof: unknown context {id}"))),
+    }
+}
+
+/// Change the context's reader coordinate choice (`null` clears it) and repaint.
+#[wasm_bindgen]
+pub fn set_coordinate(id: u32, coordinate: JsValue) -> Result<(), JsValue> {
+    let coordinate: Option<fof::Coordinate> = from_js(&coordinate, "coordinate").map_err(err)?;
+    mutate_reader_state(id, move |state| state.coordinate = coordinate)
+}
+
+/// Change the context's reader mark choice (`null` clears it) and repaint.
+#[wasm_bindgen]
+pub fn set_mark(id: u32, mark: JsValue) -> Result<(), JsValue> {
+    let mark: Option<fof::Mark> = from_js(&mark, "mark").map_err(err)?;
+    mutate_reader_state(id, move |state| state.mark = mark)
+}
+
+/// Change the context's reader stack choice (`null` clears it) and repaint.
+#[wasm_bindgen]
+pub fn set_stack(id: u32, stack: JsValue) -> Result<(), JsValue> {
+    let stack: Option<fof::StackMode> = from_js(&stack, "stack").map_err(err)?;
+    mutate_reader_state(id, move |state| state.stack = stack)
+}
+
 /// Return anchored overlay slots for all scene marks of context `id`.
 #[wasm_bindgen]
 pub fn overlay_slots(id: u32) -> Result<JsValue, JsValue> {
