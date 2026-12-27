@@ -46,6 +46,9 @@ pub struct GuidePoint {
     pub y: f64,
     /// Intersection dots are hollow except the hovered row.
     pub hollow: bool,
+    /// Series/category colour from the scene legend, for a host dot stroke/fill.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<crate::scene::Color>,
 }
 
 /// Hover guide geometry plus all series intersections along it.
@@ -317,12 +320,21 @@ fn guide_for_row(
                 if let Some(y) = cartesian_line_y(scene, &candidate.id, x)
                     .or_else(|| y_pixel_for(scene, candidate))
                 {
+                    let color = series.as_deref().and_then(|label| {
+                        scene
+                            .controls
+                            .legend
+                            .iter()
+                            .find(|entry| entry.series == label)
+                            .and_then(|entry| entry.color)
+                    });
                     points.push(GuidePoint {
                         row_id: candidate.id.clone(),
                         series,
                         x,
                         y,
                         hollow: candidate.id != row_id,
+                        color,
                     });
                 }
             }
@@ -388,12 +400,21 @@ fn guide_for_row(
                 if let Some(radius_fraction) = y_pixel_for(scene, candidate)
                     && let Some((px, py)) = scene.polar_pixel_at(angle, radius_fraction)
                 {
+                    let color = series.as_deref().and_then(|label| {
+                        scene
+                            .controls
+                            .legend
+                            .iter()
+                            .find(|entry| entry.series == label)
+                            .and_then(|entry| entry.color)
+                    });
                     points.push(GuidePoint {
                         row_id: candidate.id.clone(),
                         series,
                         x: px,
                         y: py,
                         hollow: candidate.id != row_id,
+                        color,
                     });
                 }
             }

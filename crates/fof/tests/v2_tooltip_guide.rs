@@ -153,6 +153,7 @@ fn cartesian_line_guide_hovers_between_series_and_compares_all_series() {
         other => panic!("expected vertical guide, got {other:?}"),
     }
     assert_eq!(guide.points.len(), 2);
+    assert!(guide.points.iter().all(|point| point.color.is_some()));
     assert_eq!(layout.comparison.len(), 2);
     assert!(layout.comparison.iter().all(|entry| entry.color.is_some()));
     assert_eq!(guide.points.iter().filter(|point| point.hollow).count(), 1);
