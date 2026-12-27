@@ -209,6 +209,43 @@ fn y_pixel_for(scene: &Scene, row: &crate::data::DataRow) -> Option<f64> {
     scene.pixel_at_value("y", value)
 }
 
+fn y_on_path(points: &[(f64, f64)], x: f64) -> Option<f64> {
+    if points.is_empty() {
+        return None;
+    }
+    for pair in points.windows(2) {
+        let (x0, y0) = pair[0];
+        let (x1, y1) = pair[1];
+        if x >= x0.min(x1) && x <= x0.max(x1) {
+            if (x1 - x0).abs() < f64::EPSILON {
+                return Some(y0);
+            }
+            let t = (x - x0) / (x1 - x0);
+            return Some(y0 + t * (y1 - y0));
+        }
+    }
+    points
+        .iter()
+        .min_by(|left, right| (left.0 - x).abs().total_cmp(&(right.0 - x).abs()))
+        .map(|point| point.1)
+}
+
+fn cartesian_line_y(scene: &Scene, row_id: &str, x: f64) -> Option<f64> {
+    for mark in &scene.marks {
+        if mark.mark != Mark::Line || !mark.rows.iter().any(|id| id == row_id) {
+            continue;
+        }
+        let points = match &mark.geometry {
+            Geometry::Polyline { points } | Geometry::Polygon { points } => points,
+            _ => continue,
+        };
+        if let Some(y) = y_on_path(points, x) {
+            return Some(y);
+        }
+    }
+    None
+}
+
 fn same_x(left: Option<&Datum>, right: Option<&Datum>) -> bool {
     match (left, right) {
         (Some(a), Some(b)) => a.label() == b.label(),
@@ -265,7 +302,9 @@ fn guide_for_row(
                         .map(Datum::label)
                         .unwrap_or_default(),
                 });
-                if let Some(y) = y_pixel_for(scene, candidate) {
+                if let Some(y) = cartesian_line_y(scene, &candidate.id, x)
+                    .or_else(|| y_pixel_for(scene, candidate))
+                {
                     points.push(GuidePoint {
                         row_id: candidate.id.clone(),
                         series,

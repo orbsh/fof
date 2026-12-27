@@ -485,6 +485,14 @@ impl Scene {
                 if y < y_min - tolerance || y > y_max + tolerance {
                     return None;
                 }
+                if let Some(x_scale) = self.scales.iter().find(|scale| scale.channel == "x")
+                    && let Some((x_start, x_end)) = x_scale.range
+                {
+                    let (x_min, x_max) = (x_start.min(x_end), x_start.max(x_end));
+                    if x < x_min - tolerance || x > x_max + tolerance {
+                        return None;
+                    }
+                }
                 let mut best: Option<(f64, f64, String)> = None;
                 for row in &self.rows {
                     let Some(datum) = row.fields.get(x_field) else {
@@ -494,9 +502,6 @@ impl Scene {
                         continue;
                     };
                     let dx = (px - x).abs();
-                    if dx > tolerance {
-                        continue;
-                    }
                     let py = row
                         .fields
                         .get(&self.encoding.y.field)
@@ -535,9 +540,6 @@ impl Scene {
                     let mut diff = (fraction - pointer_fraction).abs();
                     diff = diff.min(1.0 - diff);
                     let angular = diff * std::f64::consts::TAU * radius;
-                    if angular > tolerance {
-                        continue;
-                    }
                     let distance = row
                         .fields
                         .get(&self.encoding.y.field)

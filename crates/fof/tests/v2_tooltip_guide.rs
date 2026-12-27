@@ -199,3 +199,92 @@ fn polar_line_guide_is_radial_and_compares_series() {
     assert_eq!(guide.points.len(), 2);
     assert_eq!(layout.comparison.len(), 2);
 }
+
+#[test]
+fn cartesian_line_guide_snaps_to_nearest_category_across_plot() {
+    let spec: fof::Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "a1", "fields": {"month": "Jan", "sales": 10, "region": "east"}},
+            {"id": "b1", "fields": {"month": "Jan", "sales": 14, "region": "west"}},
+            {"id": "a2", "fields": {"month": "Feb", "sales": 12, "region": "east"}},
+            {"id": "b2", "fields": {"month": "Feb", "sales": 16, "region": "west"}}
+        ]},
+        "series": {"field": "region"},
+        "mark": "line",
+        "encoding": {
+            "x": {"field": "month", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"},
+            "color": {"field": "region", "scale": "band"}
+        },
+        "interaction": {"hover": true, "tooltip": {"title": "month", "fields": ["sales"]}}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let jan = scene.pixel_at_label("x", "Jan").unwrap();
+    let feb = scene.pixel_at_label("x", "Feb").unwrap();
+    let pointer_x = jan + (feb - jan) * 0.25;
+    let y_mid = scene.pixel_at_value("y", 12.0).unwrap();
+    assert!((pointer_x - jan).abs() > 10.0);
+    let (state, events) = fof::events(
+        &scene,
+        &fof::PointerEvent::Move {
+            x: pointer_x,
+            y: y_mid,
+        },
+        &fof::ReaderState::default(),
+    );
+    assert!(state.hover.is_some());
+    let row_id = match &events[0] {
+        fof::Event::Hover { row: Some(row), .. } => row.id.clone(),
+        other => panic!("expected guide hover, got {other:?}"),
+    };
+    let layout = tooltip_layout(&scene, &style(), &row_id, (pointer_x, y_mid)).unwrap();
+    match &layout.guide.as_ref().unwrap().shape {
+        fof::GuideShape::Vertical { x, .. } => assert_eq!(*x, jan),
+        other => panic!("expected vertical guide at Jan, got {other:?}"),
+    }
+}
+
+#[test]
+fn line_guide_intersection_follows_mark_geometry() {
+    let spec: fof::Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "r1", "fields": {"month": "Jan", "sales": 10, "region": "east"}},
+            {"id": "r2", "fields": {"month": "Feb", "sales": 20, "region": "east"}}
+        ]},
+        "series": {"field": "region"},
+        "mark": "line",
+        "line": {"smooth": true},
+        "encoding": {
+            "x": {"field": "month", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"},
+            "color": {"field": "region", "scale": "band"}
+        },
+        "interaction": {"hover": true, "tooltip": {"title": "month", "fields": ["sales"]}}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let x = scene.pixel_at_label("x", "Jan").unwrap();
+    let layout = tooltip_layout(&scene, &style(), "r1", (x, 100.0)).unwrap();
+    let guide = layout.guide.as_ref().unwrap();
+    let point = guide
+        .points
+        .iter()
+        .find(|point| point.row_id == "r1")
+        .unwrap();
+    let mark = scene
+        .marks
+        .iter()
+        .find(|mark| mark.rows.iter().any(|id| id == "r1"))
+        .unwrap();
+    let fof::Geometry::Polyline { points } = &mark.geometry else {
+        panic!("expected polyline geometry");
+    };
+    let nearest = points
+        .iter()
+        .min_by(|left, right| (left.0 - x).abs().total_cmp(&(right.0 - x).abs()))
+        .unwrap();
+    assert!((point.y - nearest.1).abs() < 1.0);
+}
