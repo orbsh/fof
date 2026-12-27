@@ -2080,10 +2080,10 @@ pub fn context_controls(id: u32) -> Result<JsValue, JsValue> {
     }
 }
 
-fn mutate_reader_state(id: u32, mutate: impl FnOnce(&mut ReaderState)) -> Result<(), JsValue> {
+fn mutate_document(id: u32, mutate: impl FnOnce(&mut Document)) -> Result<(), JsValue> {
     let result = with_context(id, move |context| -> Result<(), String> {
         let mut next = context.doc.clone();
-        mutate(&mut next.state);
+        mutate(&mut next);
         let scene = build(&next)?;
         context.doc = next;
         context.scene = scene;
@@ -2098,6 +2098,10 @@ fn mutate_reader_state(id: u32, mutate: impl FnOnce(&mut ReaderState)) -> Result
         Some(Err(message)) => Err(err(message)),
         None => Err(err(format!("fof: unknown context {id}"))),
     }
+}
+
+fn mutate_reader_state(id: u32, mutate: impl FnOnce(&mut ReaderState)) -> Result<(), JsValue> {
+    mutate_document(id, move |doc| mutate(&mut doc.state))
 }
 
 /// Change the context's reader coordinate choice (`null` clears it) and repaint.
@@ -2119,6 +2123,40 @@ pub fn set_mark(id: u32, mark: JsValue) -> Result<(), JsValue> {
 pub fn set_stack(id: u32, stack: JsValue) -> Result<(), JsValue> {
     let stack: Option<fof::StackMode> = from_js(&stack, "stack").map_err(err)?;
     mutate_reader_state(id, move |state| state.stack = stack)
+}
+
+/// Pin or clear one category colour override on the context's shared colour scheme and repaint.
+#[wasm_bindgen]
+pub fn set_category_color(id: u32, category: String, color: JsValue) -> Result<(), JsValue> {
+    let color: Option<fof::Color> = from_js(&color, "color").map_err(err)?;
+    mutate_document(id, move |doc| {
+        let scheme = doc
+            .style
+            .color_scheme
+            .get_or_insert_with(fof::ColorScheme::morandi);
+        match color {
+            Some(color) => scheme.set_category_override(category, color),
+            None => {
+                scheme.clear_category_override(&category);
+            }
+        }
+    })
+}
+
+/// Toggle one series label in the context's reader hidden-series set and repaint.
+#[wasm_bindgen]
+pub fn toggle_series(id: u32, series: String) -> Result<(), JsValue> {
+    mutate_reader_state(id, move |state| {
+        if let Some(index) = state
+            .hidden_series
+            .iter()
+            .position(|existing| existing == &series)
+        {
+            state.hidden_series.remove(index);
+        } else {
+            state.hidden_series.push(series);
+        }
+    })
 }
 
 /// Return anchored overlay slots for all scene marks of context `id`.
