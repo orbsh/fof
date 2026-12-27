@@ -119,7 +119,8 @@ pub use color::{
 };
 pub use compose::{Composition, GridLayout, Panel, small_multiples};
 pub use controls::{
-    CategoryColorControl, ChartControls, ControlOption, LegendControl, SelectControl, SliderControl,
+    CategoryColorControl, ChartControls, ControlOption, LegendControl, SelectControl,
+    SliderControl, TableColumnControl, TableControls,
 };
 pub use curve::{CurveError, monotone_smooth};
 pub use data::{DataRow, Datum};

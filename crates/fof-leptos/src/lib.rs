@@ -5,7 +5,7 @@
 //! actions without keeping a second copy of the workspace.
 
 use fof::{
-    ChartControls, ChartView, ReaderState, Spec, Style, TableModel, TableViewState,
+    ChartControls, ChartView, ReaderState, Spec, Style, TableControls, TableModel, TableViewState,
     WorkspaceAction, WorkspaceEffect, WorkspaceError, WorkspaceState, build_table_model,
 };
 use leptos::prelude::{Get, RwSignal, Set, Update};
@@ -82,6 +82,11 @@ impl WorkspaceSignal {
     /// Read chart-embedded control descriptors bound to the current shared state.
     pub fn controls(&self, base_spec: &Spec, base_reader: &ReaderState) -> Option<ChartControls> {
         self.state.get().controls(base_spec, base_reader).ok()
+    }
+
+    /// Read table-side control descriptors bound to the current shared state.
+    pub fn table_controls(&self) -> TableControls {
+        self.state.get().table_controls()
     }
 
     /// Replace the shared state (for example after an external dataset revision).

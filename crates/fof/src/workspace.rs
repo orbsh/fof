@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::color::{ColorScheme, ColorSchemeError};
-use crate::controls::ChartControls;
+use crate::controls::{ChartControls, TableColumnControl, TableControls};
 use crate::overlay::{OverlayEvent, OverlaySlot, mark_overlay_slots};
 use crate::scene::{Color, Scene, SceneError, Style, View, build_scene_with};
 use crate::spec::{
@@ -13,7 +13,7 @@ use crate::spec::{
 use crate::state::{Brush, ReaderState};
 use crate::table::{
     RowPage, TableModel, TableQuery, TableSource, TableViewState, build_table_model,
-    table_model_from_page,
+    first_appearance_columns, table_model_from_page,
 };
 use serde::{Deserialize, Serialize};
 
@@ -165,6 +165,38 @@ impl WorkspaceState {
         self.selection != before_selection
             || self.hover != before_hover
             || self.focus != before_focus
+    }
+
+    /// Table-side control descriptors derived from the table view state and current model.
+    pub fn table_controls(&self) -> TableControls {
+        let model = self.table_model();
+        let columns = first_appearance_columns(&self.data)
+            .into_iter()
+            .map(|field| {
+                let visible = self.table.columns.is_empty() || self.table.columns.contains(&field);
+                let sort = self
+                    .table
+                    .sort
+                    .iter()
+                    .find(|key| key.field == field)
+                    .map(|key| key.order);
+                TableColumnControl {
+                    field,
+                    visible,
+                    sort,
+                }
+            })
+            .collect();
+        TableControls {
+            columns,
+            sort: self.table.sort.clone(),
+            page: model.page,
+            page_size: model.page_size,
+            page_size_options: vec![10, 20, 50, 0],
+            total_rows: model.total_rows,
+            total_pages: model.total_pages,
+            local_filter: self.table.local_filter.clone(),
+        }
     }
 
     /// Build the fully bound chart scene for the current workspace state.

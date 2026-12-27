@@ -192,7 +192,10 @@ Milestones:
    `WorkspaceSignal::controls` chart-embedded control descriptors derived from the shared
    presentation/colour/legend state, so external changes update the next snapshot; standalone
    `ChartControls::for_spec` / wasm `chart_controls` for single-chart hosts; select options
-   reflect the spec's offered `presentation` choices plus the current value).
+   reflect the spec's offered `presentation` choices plus the current value; `TableControls`
+   (`WorkspaceState::table_controls`, `WorkspaceSignal::table_controls`, wasm
+   `workspace_table_controls`) describe column visibility, sort indicators, paging and local
+   filter).
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, guide-based tooltips (vertical x guides for cartesian
    lines with intersection dots and cross-series comparison, horizontal bar-top guides with L/C

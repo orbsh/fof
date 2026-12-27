@@ -43,7 +43,9 @@ contract:
   external action changes update the next control snapshot (`ChartControls::for_spec` and wasm
   `chart_controls` expose the same descriptors for a standalone spec/reader/style mount), and
   select option lists only include the spec's offered `presentation` choices plus the current
-  value so unsupported switches are not offered by the UI;
+  value so unsupported switches are not offered by the UI; `TableControls` provides the
+  table-side counterpart (column visibility/sort indicators, paging, page-size options and local
+  filter) derived from the table view state;
 - chart tooltips target a guide object rather than the mark stroke: cartesian line/point hovers
   use a vertical x-category guide spanning the plot with hollow intersection dots and a
   cross-series comparison list; cartesian bars extend their top edge horizontally while the

@@ -933,3 +933,47 @@ fn controls_only_offer_presentation_choices() {
     assert_eq!(bare.coordinate.options.len(), 1);
     assert_eq!(bare.mark.options.len(), 1);
 }
+
+#[test]
+fn table_controls_describe_projection_sort_and_paging() {
+    let state = WorkspaceState::new(data())
+        .reduce(WorkspaceAction::SetTablePageSize { page_size: 2 })
+        .unwrap()
+        .state
+        .reduce(WorkspaceAction::SetTableSort {
+            keys: vec![SortKey {
+                field: "sales".into(),
+                order: SortOrder::Desc,
+            }],
+        })
+        .unwrap()
+        .state
+        .reduce(WorkspaceAction::SetTableProjection {
+            columns: vec!["sales".into()],
+        })
+        .unwrap()
+        .state;
+    let controls = state.table_controls();
+    assert_eq!(controls.columns.len(), 2);
+    let dept = controls
+        .columns
+        .iter()
+        .find(|column| column.field == "dept")
+        .unwrap();
+    assert!(!dept.visible);
+    assert!(dept.sort.is_none());
+    let sales = controls
+        .columns
+        .iter()
+        .find(|column| column.field == "sales")
+        .unwrap();
+    assert!(sales.visible);
+    assert_eq!(sales.sort, Some(SortOrder::Desc));
+    assert_eq!(controls.sort.len(), 1);
+    assert_eq!(controls.page, 0);
+    assert_eq!(controls.page_size, 2);
+    assert!(controls.page_size_options.contains(&0));
+    assert_eq!(controls.total_rows, 3);
+    assert_eq!(controls.total_pages, 2);
+    assert!(controls.local_filter.is_none());
+}

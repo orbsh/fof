@@ -2008,6 +2008,13 @@ pub fn workspace_table_model(state: JsValue) -> Result<JsValue, JsValue> {
     Ok(json_to_js(&serde_json::json!(state.table_model())))
 }
 
+/// Build table-side control descriptors from a workspace state JSON/JS value.
+#[wasm_bindgen]
+pub fn workspace_table_controls(state: JsValue) -> Result<JsValue, JsValue> {
+    let state: WorkspaceState = from_js(&state, "state").map_err(err)?;
+    Ok(json_to_js(&serde_json::json!(state.table_controls())))
+}
+
 /// Build a bound chart view `{ spec, reader }` from `(state, base_spec, base_reader)` JSON/JS
 /// values, applying the workspace data, shared filter, selection/hover/focus and presentation.
 #[wasm_bindgen]

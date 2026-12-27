@@ -6,7 +6,9 @@
 use crate::color::{ColorScheme, ColorSchemeError};
 use crate::data::rows_from_data;
 use crate::scene::Color;
-use crate::spec::{Coordinate, Data, Mark, Presentation, ScaleType, Spec, StackMode};
+use crate::spec::{
+    Coordinate, Data, Mark, Predicate, Presentation, ScaleType, SortKey, SortOrder, Spec, StackMode,
+};
 use crate::state::ReaderState;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -90,6 +92,29 @@ pub struct CategoryColorControl {
 pub struct LegendControl {
     pub series: String,
     pub hidden: bool,
+}
+
+/// One table column control: visibility in the current projection plus active sort indicator.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TableColumnControl {
+    pub field: String,
+    pub visible: bool,
+    pub sort: Option<SortOrder>,
+}
+
+/// Table-side control descriptors derived from the shared table view state and data. Hosts
+/// dispatch `SetTableProjection`/`SetTableSort`/`SetTablePage`/`SetTablePageSize`/`SetTableFilter`
+/// and re-read `WorkspaceState::table_controls` after each update.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TableControls {
+    pub columns: Vec<TableColumnControl>,
+    pub sort: Vec<SortKey>,
+    pub page: usize,
+    pub page_size: usize,
+    pub page_size_options: Vec<usize>,
+    pub total_rows: usize,
+    pub total_pages: usize,
+    pub local_filter: Option<Predicate>,
 }
 
 /// Complete descriptor set for chart-embedded controls. Hosts dispatch the corresponding
