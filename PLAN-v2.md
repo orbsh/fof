@@ -157,7 +157,8 @@ Planned modules/crates under `crates/fof` (names finalised while implementing):
 Milestones:
 
 1. **V2-1 Colour foundation** — landed and wired into `Style`/`Scene` via optional `color_scheme`
-   (category fills/legend, continuous colours, OKLCH highlight); legacy palettes remain fallback.
+   (category fills/legend — including discrete colour-channel legends and visibility without a
+   declared `series` — continuous colours, OKLCH highlight); legacy palettes remain fallback.
    Covers OKLCH conversion/gamut, ColorScheme config, category hash slots + explicit pins,
    continuous data colour mapping, deterministic unit tests.
 2. **V2-2 Grammar and axis engine** — in progress: axis primitives (`ScaleTransform`,
