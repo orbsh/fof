@@ -234,6 +234,7 @@ impl WorkspaceState {
             coordinate,
             mark,
             stack,
+            &base_spec.presentation,
             &self.color_scheme,
             categories,
             &hidden,

@@ -875,3 +875,61 @@ fn remote_table_model_applies_projection_selection_and_revision() {
     assert!(model.rows[0].selected);
     assert_eq!(model.revision.as_deref(), Some("r1"));
 }
+
+#[test]
+fn controls_only_offer_presentation_choices() {
+    let base: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": []},
+        "series": {"field": "dept"},
+        "presentation": {"coordinates": ["polar"], "marks": ["line"], "stack": ["y"]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "dept", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let state = WorkspaceState::new(data());
+    let controls = state.controls(&base, &fof::ReaderState::default()).unwrap();
+    assert_eq!(controls.coordinate.options.len(), 2);
+    assert!(
+        controls
+            .coordinate
+            .options
+            .iter()
+            .any(|option| option.value == fof::Coordinate::Polar)
+    );
+    assert_eq!(controls.mark.options.len(), 2);
+    assert!(
+        controls
+            .mark
+            .options
+            .iter()
+            .any(|option| option.value == fof::Mark::Line)
+    );
+    assert_eq!(controls.stack.options.len(), 2);
+    assert!(
+        controls
+            .stack
+            .options
+            .iter()
+            .any(|option| option.value == fof::StackMode::Y)
+    );
+    let no_presentation: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": []},
+        "series": {"field": "dept"},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "dept", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let bare = WorkspaceState::new(data())
+        .controls(&no_presentation, &fof::ReaderState::default())
+        .unwrap();
+    assert_eq!(bare.coordinate.options.len(), 1);
+    assert_eq!(bare.mark.options.len(), 1);
+}

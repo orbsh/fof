@@ -6,7 +6,7 @@
 use crate::color::{ColorScheme, ColorSchemeError};
 use crate::data::rows_from_data;
 use crate::scene::Color;
-use crate::spec::{Coordinate, Data, Mark, ScaleType, Spec, StackMode};
+use crate::spec::{Coordinate, Data, Mark, Presentation, ScaleType, Spec, StackMode};
 use crate::state::ReaderState;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -24,6 +24,32 @@ pub struct ControlOption<T> {
 pub struct SelectControl<T> {
     pub value: T,
     pub options: Vec<ControlOption<T>>,
+}
+
+fn coordinate_label(coordinate: Coordinate) -> &'static str {
+    match coordinate {
+        Coordinate::Cartesian => "Cartesian",
+        Coordinate::Polar => "Polar",
+    }
+}
+
+fn mark_label(mark: Mark) -> &'static str {
+    match mark {
+        Mark::Bar => "Bar",
+        Mark::Line => "Line",
+        Mark::Point => "Point",
+        Mark::Rect => "Rect",
+        Mark::Rule => "Rule",
+        Mark::Text => "Text",
+    }
+}
+
+fn stack_label(stack: StackMode) -> &'static str {
+    match stack {
+        StackMode::Off => "Off",
+        StackMode::X => "X",
+        StackMode::Y => "Y",
+    }
 }
 
 impl<T: Copy + PartialEq> SelectControl<T> {
@@ -121,6 +147,7 @@ impl ChartControls {
             coordinate,
             mark,
             stack,
+            &spec.presentation,
             scheme,
             categories,
             &reader.hidden_series,
@@ -132,6 +159,7 @@ impl ChartControls {
         coordinate: Coordinate,
         mark: Mark,
         stack: StackMode,
+        presentation: &Presentation,
         scheme: &crate::color::ColorScheme,
         categories: impl IntoIterator<Item = String>,
         hidden_series: &[String],
@@ -155,33 +183,37 @@ impl ChartControls {
                 hidden: hidden_series.contains(name),
             })
             .collect();
+        let mut coordinate_options = vec![(coordinate, coordinate_label(coordinate))];
+        for offered in &presentation.coordinates {
+            if !coordinate_options
+                .iter()
+                .any(|(existing, _)| existing == offered)
+            {
+                coordinate_options.push((*offered, coordinate_label(*offered)));
+            }
+        }
+        let mut mark_options = vec![(mark, mark_label(mark))];
+        for offered in &presentation.marks {
+            if !mark_options.iter().any(|(existing, _)| existing == offered) {
+                mark_options.push((*offered, mark_label(*offered)));
+            }
+        }
+        let mut stack_options = vec![(StackMode::Off, "Off")];
+        for offered in &presentation.stack {
+            if !stack_options
+                .iter()
+                .any(|(existing, _)| existing == offered)
+            {
+                stack_options.push((*offered, stack_label(*offered)));
+            }
+        }
+        if !stack_options.iter().any(|(existing, _)| *existing == stack) {
+            stack_options.push((stack, stack_label(stack)));
+        }
         Ok(Self {
-            coordinate: SelectControl::new(
-                coordinate,
-                vec![
-                    (Coordinate::Cartesian, "Cartesian"),
-                    (Coordinate::Polar, "Polar"),
-                ],
-            ),
-            mark: SelectControl::new(
-                mark,
-                vec![
-                    (Mark::Bar, "Bar"),
-                    (Mark::Line, "Line"),
-                    (Mark::Point, "Point"),
-                    (Mark::Rect, "Rect"),
-                    (Mark::Rule, "Rule"),
-                    (Mark::Text, "Text"),
-                ],
-            ),
-            stack: SelectControl::new(
-                stack,
-                vec![
-                    (StackMode::Off, "Off"),
-                    (StackMode::X, "X"),
-                    (StackMode::Y, "Y"),
-                ],
-            ),
+            coordinate: SelectControl::new(coordinate, coordinate_options),
+            mark: SelectControl::new(mark, mark_options),
+            stack: SelectControl::new(stack, stack_options),
             lightness: SliderControl {
                 value: scheme.lightness,
                 min: 0.0,
