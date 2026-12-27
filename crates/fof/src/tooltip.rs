@@ -6,7 +6,7 @@
 
 use crate::data::Datum;
 use crate::scene::{Geometry, Scene, Style};
-use crate::spec::{Coordinate, Mark};
+use crate::spec::{Coordinate, Mark, ScaleType};
 use serde::{Deserialize, Serialize};
 
 /// Placement side chosen for the tooltip box relative to its anchor.
@@ -259,6 +259,19 @@ fn same_x(left: Option<&Datum>, right: Option<&Datum>) -> bool {
     }
 }
 
+/// Series name for comparison/colour lookups: explicit `series` field, or a discrete colour
+/// channel when no `series` is declared (matching discrete colour legend categories).
+fn guide_series_label(scene: &Scene, row: &crate::data::DataRow) -> Option<String> {
+    if let Some(field) = &scene.series_field {
+        return row.fields.get(field).map(Datum::label);
+    }
+    let color = scene.encoding.color.as_ref()?;
+    if !matches!(color.scale, ScaleType::Band | ScaleType::Point) {
+        return None;
+    }
+    row.fields.get(&color.field).map(Datum::label)
+}
+
 fn guide_for_row(
     scene: &Scene,
     row: &crate::data::DataRow,
@@ -293,11 +306,7 @@ fn guide_for_row(
                 if !same_x(candidate.fields.get(x_field), x_datum) {
                     continue;
                 }
-                let series = scene
-                    .series_field
-                    .as_ref()
-                    .and_then(|field| candidate.fields.get(field))
-                    .map(Datum::label);
+                let series = guide_series_label(scene, candidate);
                 let color = series.as_deref().and_then(|label| {
                     scene
                         .controls
@@ -373,11 +382,7 @@ fn guide_for_row(
                 if !same_x(candidate.fields.get(x_field), x_datum) {
                     continue;
                 }
-                let series = scene
-                    .series_field
-                    .as_ref()
-                    .and_then(|field| candidate.fields.get(field))
-                    .map(Datum::label);
+                let series = guide_series_label(scene, candidate);
                 let color = series.as_deref().and_then(|label| {
                     scene
                         .controls

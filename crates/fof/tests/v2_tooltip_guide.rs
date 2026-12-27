@@ -336,3 +336,40 @@ fn cartesian_bar_guide_hits_near_top_extension() {
         other => panic!("expected horizontal bar guide, got {other:?}"),
     }
 }
+
+#[test]
+fn discrete_color_channel_labels_guide_comparisons_without_series() {
+    let spec: fof::Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "a1", "fields": {"month": "Jan", "sales": 10, "region": "east"}},
+            {"id": "b1", "fields": {"month": "Jan", "sales": 14, "region": "west"}}
+        ]},
+        "mark": "point",
+        "encoding": {
+            "x": {"field": "month", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"},
+            "color": {"field": "region", "scale": "band"}
+        },
+        "interaction": {"hover": true, "tooltip": {"title": "month", "fields": ["sales"]}}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let layout = tooltip_layout(&scene, &style(), "a1", (100.0, 80.0)).unwrap();
+    let labels: Vec<Option<&str>> = layout
+        .comparison
+        .iter()
+        .map(|entry| entry.series.as_deref())
+        .collect();
+    assert_eq!(labels, vec![Some("east"), Some("west")]);
+    assert!(layout.comparison.iter().all(|entry| entry.color.is_some()));
+    assert!(
+        layout
+            .guide
+            .as_ref()
+            .unwrap()
+            .points
+            .iter()
+            .all(|point| point.color.is_some())
+    );
+}

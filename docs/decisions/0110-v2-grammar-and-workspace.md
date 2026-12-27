@@ -57,7 +57,8 @@ contract:
   bar's outer radius.
   `TooltipLayout.guide` (`GuideShape`), `guide.points` and `TooltipLayout.comparison` carry the
   geometry/data for the host to render, with guide points and comparison entries also carrying
-  the legend swatch colour when available. Cartesian guides snap to the nearest category across the
+  the legend swatch colour when available and labelling by the discrete colour channel when no
+  `series` is declared. Cartesian guides snap to the nearest category across the
   plot and polar guides to the nearest angular category inside the radius; line intersection
   points follow the rendered mark geometry (including smooth paths) rather than raw scale values.
 
