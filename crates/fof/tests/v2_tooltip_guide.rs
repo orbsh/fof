@@ -288,3 +288,49 @@ fn line_guide_intersection_follows_mark_geometry() {
         .unwrap();
     assert!((point.y - nearest.1).abs() < 1.0);
 }
+
+#[test]
+fn cartesian_bar_guide_hits_near_top_extension() {
+    let spec: fof::Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "b1", "fields": {"cat": "A", "value": 10}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        },
+        "interaction": {"hover": true, "tooltip": {"title": "cat", "fields": ["value"]}}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let bar = scene
+        .marks
+        .iter()
+        .find(|mark| mark.rows.iter().any(|id| id == "b1"))
+        .unwrap();
+    let fof::Geometry::Rect { x, y, width, .. } = bar.geometry else {
+        panic!("expected rect geometry");
+    };
+    let pointer_x = x + width + 20.0;
+    let pointer_y = y - 3.0;
+    let (state, events) = fof::events(
+        &scene,
+        &fof::PointerEvent::Move {
+            x: pointer_x,
+            y: pointer_y,
+        },
+        &fof::ReaderState::default(),
+    );
+    assert!(state.hover.is_some());
+    match &events[0] {
+        fof::Event::Hover { row: Some(row), .. } => assert_eq!(row.id, "b1"),
+        other => panic!("expected bar guide hover, got {other:?}"),
+    }
+    let layout = tooltip_layout(&scene, &style(), "b1", (pointer_x, pointer_y)).unwrap();
+    match &layout.guide.as_ref().unwrap().shape {
+        fof::GuideShape::Horizontal { y: top, .. } => assert_eq!(*top, y),
+        other => panic!("expected horizontal bar guide, got {other:?}"),
+    }
+}

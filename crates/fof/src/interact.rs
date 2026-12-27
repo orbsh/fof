@@ -469,12 +469,80 @@ impl Scene {
     /// Nearest line/point guide target to the pointer (cartesian vertical x guide or polar
     /// radial category guide). Bars rely on their own mark hit (top-edge/ring guide).
     pub fn guide_hit_row(&self, x: f64, y: f64, tolerance: f64) -> Option<String> {
-        if self
+        let bar_marks: Vec<&MarkGeometry> = self
             .marks
             .iter()
-            .any(|mark| mark.mark == crate::spec::Mark::Bar)
-        {
-            return None;
+            .filter(|mark| mark.mark == crate::spec::Mark::Bar)
+            .collect();
+        if !bar_marks.is_empty() {
+            return match self.coordinate {
+                crate::spec::Coordinate::Cartesian => {
+                    let mut best: Option<(f64, f64, String)> = None;
+                    for mark in bar_marks {
+                        let Geometry::Rect {
+                            x: bar_x,
+                            y: bar_y,
+                            width,
+                            ..
+                        } = &mark.geometry
+                        else {
+                            continue;
+                        };
+                        let dy = (*bar_y - y).abs();
+                        if dy > tolerance {
+                            continue;
+                        }
+                        let center_dx = (*bar_x + *width / 2.0 - x).abs();
+                        if best.as_ref().is_none_or(|(best_dy, best_dx, _)| {
+                            (dy, center_dx) < (*best_dy, *best_dx)
+                        }) && let Some(row_id) = mark.rows.first()
+                        {
+                            best = Some((dy, center_dx, row_id.clone()));
+                        }
+                    }
+                    best.map(|(_, _, id)| id)
+                }
+                crate::spec::Coordinate::Polar => {
+                    let axes = self.polar_axes.as_ref()?;
+                    let (cx, cy) = axes.center;
+                    let radius = (x - cx).hypot(y - cy);
+                    if radius > axes.radius + tolerance {
+                        return None;
+                    }
+                    let pointer_angle = (y - cy).atan2(x - cx);
+                    let mut best: Option<(f64, f64, String)> = None;
+                    for mark in bar_marks {
+                        let Geometry::Wedge {
+                            cx: wedge_x,
+                            cy: wedge_y,
+                            r_outer,
+                            angle_start,
+                            angle_end,
+                            ..
+                        } = &mark.geometry
+                        else {
+                            continue;
+                        };
+                        if (*wedge_x - cx).abs() > 0.5 || (*wedge_y - cy).abs() > 0.5 {
+                            continue;
+                        }
+                        let dr = (radius - *r_outer).abs();
+                        if dr > tolerance {
+                            continue;
+                        }
+                        let mid = (*angle_start + *angle_end) / 2.0;
+                        let mut d_angle = (pointer_angle - mid).abs();
+                        d_angle = d_angle.min(std::f64::consts::TAU - d_angle);
+                        if best.as_ref().is_none_or(|(best_dr, best_angle, _)| {
+                            (dr, d_angle) < (*best_dr, *best_angle)
+                        }) && let Some(row_id) = mark.rows.first()
+                        {
+                            best = Some((dr, d_angle, row_id.clone()));
+                        }
+                    }
+                    best.map(|(_, _, id)| id)
+                }
+            };
         }
         let x_field = &self.encoding.x.field;
         match self.coordinate {

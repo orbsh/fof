@@ -50,8 +50,10 @@ contract:
 - chart tooltips target a guide object rather than the mark stroke: cartesian line/point hovers
   use a vertical x-category guide spanning the plot with hollow intersection dots and a
   cross-series comparison list; cartesian bars extend their top edge horizontally while the
-  hovered block uses OKLCH L/C highlight; polar lines use a radial category guide with
-  intersection dots and comparison; polar bars use a concentric ring at the bar's outer radius.
+  hovered block uses OKLCH L/C highlight; bar top edges and polar outer rings participate in
+  guide hit testing so the guide still triggers near their extension; polar lines use a radial
+  category guide with intersection dots and comparison; polar bars use a concentric ring at the
+  bar's outer radius.
   `TooltipLayout.guide` (`GuideShape`), `guide.points` and `TooltipLayout.comparison` carry the
   geometry/data for the host to render. Cartesian guides snap to the nearest category across the
   plot and polar guides to the nearest angular category inside the radius; line intersection
