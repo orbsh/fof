@@ -110,14 +110,14 @@ fn legend_layout_places_entries_horizontally_and_vertically() {
     assert_eq!(horizontal.len(), 2);
     assert_eq!(horizontal[0].series, "east");
     assert_eq!(horizontal[1].series, "west");
-    // Entry width: swatch 12 + gap 6 + 4 chars * 12 * 0.6 = 46.8.
-    approx(horizontal[0].width, 46.8);
+    // Entry width: swatch 12 + gap 6 + text estimate for `east` = 42.0.
+    approx(horizontal[0].width, 42.0);
     approx(horizontal[0].height, 12.0);
     approx(horizontal[0].x, 10.0);
     approx(horizontal[0].y, 20.0);
     approx(horizontal[0].swatch_x, 10.0);
     approx(horizontal[0].swatch_size, 12.0);
-    approx(horizontal[1].x, 10.0 + 46.8 + 12.0);
+    approx(horizontal[1].x, 10.0 + 42.0 + 12.0);
     approx(horizontal[1].y, 20.0);
     assert!(!horizontal[0].hidden);
     assert!(horizontal[0].color.is_some());
@@ -125,6 +125,17 @@ fn legend_layout_places_entries_horizontally_and_vertically() {
     approx(vertical[0].x, 5.0);
     approx(vertical[1].x, 5.0);
     approx(vertical[1].y, 6.0 + 12.0 + 12.0);
+}
+
+#[test]
+fn legend_width_reserves_room_for_wide_glyphs_like_ampersand() {
+    let mut scene = line_scene();
+    scene.controls.legend[0].series = "R&D".to_string();
+    let style = style();
+    let item = &scene.legend_layout(&style, (0.0, 0.0), LegendOrientation::Horizontal)[0];
+    // R&D is wider than three lowercase letters; the old 0.6-average estimate gave 21.6 px
+    // for the text and truncated it with ellipsis in the DOM legend.
+    assert!(item.width >= 12.0 + 6.0 + 25.34, "width {}", item.width);
 }
 
 #[test]
@@ -158,7 +169,7 @@ fn legend_hit_testing_respects_boxes_gaps_and_tolerance() {
     assert_eq!(second.index, 1);
     assert_eq!(second.series, "west");
     // Mid-gap between entries: outside with zero tolerance, inside with tolerance 7.
-    let gap_x = 10.0 + 46.8 + 6.0;
+    let gap_x = 10.0 + 42.0 + 6.0;
     assert!(
         scene
             .hit_test_legend(

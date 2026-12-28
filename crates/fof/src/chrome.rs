@@ -68,7 +68,21 @@ fn font_size(style: &Style) -> f64 {
 }
 
 fn estimated_text_width(text: &str, size: f64) -> f64 {
-    text.chars().count() as f64 * size * 0.6
+    // Sans-serif text is not monospace: case, digits and wide glyphs like `&`/`M` need more
+    // room than narrow lowercase runs. Underestimating here truncates legend labels with CSS
+    // ellipsis (for example `R&D` became `R...`).
+    let units: f64 = text
+        .chars()
+        .map(|ch| match ch {
+            ' ' | 'i' | 'l' | 'I' | 'j' | 't' | 'f' | 'r' | '.' | ',' | ':' | ';' | '!' | '|' => 0.35,
+            'm' | 'w' | 'M' | 'W' | '&' | '@' => 0.9,
+            ch if ch.is_uppercase() => 0.72,
+            ch if ch.is_ascii_digit() => 0.6,
+            ch if ch.is_ascii_lowercase() => 0.55,
+            _ => 0.65,
+        })
+        .sum();
+    units * size
 }
 
 fn axis_label_box(

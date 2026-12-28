@@ -116,7 +116,7 @@ fn svg_with_wrapped_legend_places_rows_while_unwrapped_stays_single_row() {
         fof::LegendOrientation::Horizontal,
     );
     assert!(
-        single.contains("<text x=\"129.6\" y=\"6\" font-size=\"12\""),
+        single.contains("<text x=\"133.92\" y=\"6\" font-size=\"12\""),
         "{single}"
     );
     assert!(single.contains(">D</text>"));
