@@ -228,6 +228,12 @@ Milestones:
    inside the canvas. Core tests in `crates/fof/tests/v2_zoom.rs`; stage/Chromium verified the
    hover highlight, x-axis zoom anchor, clipping and double-click reset.
 
+Latest presentation polish: line fills paint translucent polygons (30% of the resolved colour
+alpha) with the full-colour line stroke on top; cartesian and polar bars use the same translucent
+fill plus a solid outline; the Addon cross-fades every control/legend/category change over ~220ms
+(prefers-reduced-motion respected) and the settings panel closes on outside pointer-down, focus
+loss, or Escape.
+
 Known gaps:
 - No open core v2 gaps recorded. (Line-guide snapping, mark-geometry intersection points for
   cartesian and polar lines, bar-guide x-range gating and discrete-colour comparison labels have
