@@ -64,6 +64,12 @@ fn font_data() -> Vec<u8> {
     std::fs::read(path.trim()).unwrap()
 }
 
+fn blend_white(r: u8, g: u8, b: u8, a: u8) -> (u8, u8, u8, u8) {
+    let alpha = f64::from(a) / 255.0;
+    let channel = |value: u8| (f64::from(value) * alpha + 255.0 * (1.0 - alpha)).round() as u8;
+    (channel(r), channel(g), channel(b), 255)
+}
+
 fn spec() -> Spec {
     serde_json::from_str(include_str!("../../../examples/line-series.json")).unwrap()
 }
@@ -136,7 +142,7 @@ fn to_png_reports_invalid_font_and_paints_focus_color_pixels() {
     let pixel = decoded.pixel(px, py).unwrap();
     assert_eq!(
         (pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()),
-        (0, 128, 255, 255)
+        blend_white(0, 128, 255, 77)
     );
 
     let error = to_png(&scene, b"not a font").unwrap_err();

@@ -80,8 +80,20 @@ fn scheme_drives_discrete_fills_and_legend() {
         })
         .collect();
     assert_eq!(fills.len(), 2);
-    assert_eq!(fills[0], expected["A"]);
-    assert_eq!(fills[1], expected["B"]);
+    assert_eq!(
+        fills[0],
+        Color {
+            a: 77,
+            ..expected["A"]
+        }
+    );
+    assert_eq!(
+        fills[1],
+        Color {
+            a: 77,
+            ..expected["B"]
+        }
+    );
     assert_eq!(scene.controls.legend.len(), 2);
     assert_eq!(scene.controls.legend[0].color, Some(expected["A"]));
     assert_eq!(scene.controls.legend[1].color, Some(expected["B"]));

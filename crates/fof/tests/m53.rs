@@ -101,6 +101,12 @@ fn series_spec() -> Spec {
     .unwrap()
 }
 
+fn blend_white(r: u8, g: u8, b: u8, a: u8) -> (u8, u8, u8, u8) {
+    let alpha = f64::from(a) / 255.0;
+    let channel = |value: u8| (f64::from(value) * alpha + 255.0 * (1.0 - alpha)).round() as u8;
+    (channel(r), channel(g), channel(b), 255)
+}
+
 #[test]
 fn scaled_png_doubles_dimensions_and_scales_paint() {
     let spec = bar_spec();
@@ -133,7 +139,7 @@ fn scaled_png_doubles_dimensions_and_scales_paint() {
     let series = ColorScheme::morandi().category_colors(["series"]).unwrap()["series"];
     assert_eq!(
         (pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()),
-        (series.r, series.g, series.b, series.a)
+        blend_white(series.r, series.g, series.b, (f64::from(series.a) * 0.3).round() as u8)
     );
     let corner = decoded.pixel(0, 0).unwrap();
     assert_eq!(

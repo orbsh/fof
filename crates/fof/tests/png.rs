@@ -71,6 +71,17 @@ fn mark_pixel() -> (u8, u8, u8, u8) {
     (color.r, color.g, color.b, color.a)
 }
 
+fn blend_white(color: (u8, u8, u8, u8)) -> (u8, u8, u8, u8) {
+    let a = f64::from(color.3) / 255.0;
+    let channel = |value: u8| ((f64::from(value) * a + 255.0 * (1.0 - a)).round()) as u8;
+    (channel(color.0), channel(color.1), channel(color.2), 255)
+}
+
+fn mark_fill_pixel() -> (u8, u8, u8, u8) {
+    let (r, g, b, _) = mark_pixel();
+    blend_white((r, g, b, 77))
+}
+
 fn pixel(pixmap: &tiny_skia::Pixmap, x: u32, y: u32) -> (u8, u8, u8, u8) {
     let color = pixmap.pixel(x, y).unwrap();
     (color.red(), color.green(), color.blue(), color.alpha())
@@ -88,9 +99,9 @@ fn bar_example_rasterizes_background_bars_and_labels() {
     // Background.
     assert_eq!(pixel(&decoded, 0, 0), (255, 255, 255, 255));
     // Inside the first bar: Jan band 58.25..206.75, y 100..260.
-    assert_eq!(pixel(&decoded, 100, 150), mark_pixel());
+    assert_eq!(pixel(&decoded, 100, 150), mark_fill_pixel());
     // Inside the second bar: Feb band 223.25..371.75, y 20..260.
-    assert_eq!(pixel(&decoded, 300, 150), mark_pixel());
+    assert_eq!(pixel(&decoded, 300, 150), mark_fill_pixel());
     // Above the second bar's top (y < 20) is background.
     assert_eq!(pixel(&decoded, 300, 5), (255, 255, 255, 255));
 
@@ -161,7 +172,7 @@ fn point_circle_and_area_polygon_rasterize() {
     let scene = build_scene(&area, &view(), &style(Some(Color::rgb(255, 255, 255)))).unwrap();
     let decoded = tiny_skia::Pixmap::decode_png(&to_png(&scene, &font_data()).unwrap()).unwrap();
     // Inside the area under the Jan-Feb slope.
-    assert_eq!(pixel(&decoded, 250, 200), mark_pixel());
+    assert_eq!(pixel(&decoded, 250, 200), mark_fill_pixel());
     // Above the slope is background.
     assert_eq!(pixel(&decoded, 250, 40), (255, 255, 255, 255));
 }

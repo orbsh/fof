@@ -86,7 +86,8 @@ pub struct AxisLayout {
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct LineStyle {
-    /// Fill the area between the line and its baseline/stack base/closed polygon.
+    /// Fill the area between the line and its baseline/stack base/closed polygon. The fill is
+    /// always translucent (alpha scaled to 30%); the line stroke is always painted on top.
     #[serde(default)]
     pub fill: bool,
     /// Smooth the visual path with curvature-balanced monotone cubic interpolation (data values

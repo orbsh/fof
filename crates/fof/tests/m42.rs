@@ -75,11 +75,13 @@ fn fill_colors(scene: &fof::Scene) -> Vec<Color> {
         .filter_map(|element| match element {
             Element::Rect {
                 fill: Some(color), ..
-            } => Some(*color),
+            } => Some(Color::rgb(color.r, color.g, color.b)),
             Element::Polygon { fill: color, .. } | Element::Circle { fill: color, .. } => {
-                Some(*color)
+                Some(Color::rgb(color.r, color.g, color.b))
             }
-            Element::Polyline { stroke, .. } | Element::Line { stroke, .. } => Some(*stroke),
+            Element::Polyline { stroke, .. } | Element::Line { stroke, .. } => {
+                Some(Color::rgb(stroke.r, stroke.g, stroke.b))
+            }
             _ => None,
         })
         .collect()
@@ -105,7 +107,7 @@ fn focused_row_paints_with_focus_color_and_marks_geometry() {
         "{colors:?}"
     );
     let svg = to_svg(&scene, &style());
-    assert!(svg.contains("fill=\"rgb(0,128,255)\""), "{svg}");
+    assert!(svg.contains("stroke=\"rgb(0,128,255)\""), "{svg}");
     let value = serde_json::to_value(&scene.marks[0]).unwrap();
     assert_eq!(value["focused"], true);
     assert_eq!(value["selected"], false);

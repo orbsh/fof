@@ -85,11 +85,25 @@ fn line_fill_paints_a_transparent_polygon_to_the_zero_baseline() {
         })
         .expect("filled line polygon");
     assert_eq!(polygon.0.len(), 6);
-    assert_eq!(polygon.1.a, 128);
+    assert_eq!(polygon.1.a, 38);
     assert!(matches!(
         &scene.marks[0].geometry,
         Geometry::Polygon { points } if points.len() == 6
     ));
+    let stroke = scene
+        .elements
+        .iter()
+        .find_map(|element| match element {
+            Element::Polyline {
+                stroke,
+                stroke_width,
+                ..
+            } => Some((*stroke, *stroke_width)),
+            _ => None,
+        })
+        .expect("filled line keeps a visible stroke");
+    assert_eq!(stroke.0, Color::rgba(30, 80, 200, 128));
+    assert_eq!(stroke.1, 2.0);
 }
 
 #[test]
@@ -132,4 +146,42 @@ fn closed_line_returns_to_its_first_point() {
     };
     assert_eq!(points.len(), 5);
     assert_eq!(points.first(), points.last());
+}
+
+
+#[test]
+fn bars_use_translucent_fill_with_a_solid_outline() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "r1", "fields": {"month": "Jan", "sales": 12}},
+            {"id": "r2", "fields": {"month": "Feb", "sales": 18}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "month", "scale": "band"},
+            "y": {"field": "sales", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let rects: Vec<(Color, Option<Color>, f64)> = scene
+        .elements
+        .iter()
+        .filter_map(|element| match element {
+            Element::Rect {
+                fill: Some(fill),
+                stroke,
+                stroke_width,
+                ..
+            } => Some((*fill, *stroke, *stroke_width)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rects.len(), 2);
+    for (fill, stroke, stroke_width) in rects {
+        assert_eq!(fill.a, 38);
+        assert_eq!(stroke, Some(Color::rgba(fill.r, fill.g, fill.b, 128)));
+        assert_eq!(stroke_width, 1.0);
+    }
 }

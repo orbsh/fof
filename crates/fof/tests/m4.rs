@@ -321,13 +321,13 @@ fn selection_and_hover_highlight_marks_and_are_pruned_to_data() {
                 stroke_width,
                 height,
                 ..
-            } if *stroke_width == 0.0 && *height < 300.0 => Some(*fill),
+            } if *stroke_width > 0.0 && *height < 300.0 => Some(*fill),
             _ => None,
         })
         .collect();
     assert_eq!(
         bar_fills,
-        vec![Some(Color::rgb(255, 0, 0)), Some(Color::rgb(0, 255, 0))]
+        vec![Some(Color::rgba(255, 0, 0, 77)), Some(Color::rgba(0, 255, 0, 77))]
     );
 
     // Selection wins over hover on the same row.
@@ -345,10 +345,10 @@ fn selection_and_hover_highlight_marks_and_are_pruned_to_data() {
             stroke_width,
             height,
             ..
-        } if *stroke_width == 0.0 && *height < 300.0 => *fill,
+        } if *stroke_width > 0.0 && *height < 300.0 => *fill,
         _ => None,
     });
-    assert_eq!(first_fill, Some(Color::rgb(255, 0, 0)));
+    assert_eq!(first_fill, Some(Color::rgba(255, 0, 0, 77)));
 
     // Without highlight tokens the mark keeps its series colour.
     let mut plain = style();
@@ -361,13 +361,19 @@ fn selection_and_hover_highlight_marks_and_are_pruned_to_data() {
             stroke_width,
             height,
             ..
-        } if *stroke_width == 0.0 && *height < 300.0 => *fill,
+        } if *stroke_width > 0.0 && *height < 300.0 => *fill,
         _ => None,
     });
     let scheme = ColorScheme::morandi();
     let base = scheme.category_colors(["series"]).unwrap()["series"];
     let expected = scheme.highlight(base, HighlightKind::Selected).unwrap();
-    assert_eq!(first_fill, Some(expected));
+    assert_eq!(
+        first_fill,
+        Some(Color {
+            a: 77,
+            ..expected
+        })
+    );
 
     // Pruning rule: ids not in the table are dropped; surviving ids stay (whole replacement too).
     assert_eq!(

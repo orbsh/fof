@@ -1,7 +1,7 @@
 //! Stacking over continuous/time position scales (trends and time bars).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use fof::{Domain, Margin, Mark, ReaderState, Spec, StackMode, Style, View, build_scene_with};
+use fof::{Domain, Geometry, Margin, Mark, ReaderState, Spec, StackMode, Style, View, build_scene_with};
 use serde_json::json;
 
 fn view() -> View {
@@ -88,6 +88,17 @@ fn stacked_time_line_builds_and_sums_series() {
     assert_eq!(scene.controls.stack_mode, StackMode::Y);
     assert_eq!(y_max(&scene), 5.0);
     assert_eq!(scene.marks.len(), 2);
+    // Series B at day 2 has raw 2.5 but stack top 4.0 (1.5 + 2.5): on the 0..5 y scale its
+    // pixel y is 260 - 4/5 * 240 = 68, not the raw-value position.
+    let b = scene
+        .marks
+        .iter()
+        .find(|mark| mark.series.as_deref() == Some("B"))
+        .expect("series B mark");
+    let Geometry::Polyline { points } = &b.geometry else {
+        panic!("expected stacked line polyline, got {:?}", b.geometry);
+    };
+    assert!((points[1].1 - 68.0).abs() < 1e-6, "stacked y {}", points[1].1);
 
     let off = build_scene_with(&spec, &spec.data, &ReaderState::default(), &view(), &style())
         .unwrap();

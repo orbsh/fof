@@ -2475,9 +2475,9 @@ fn render_bar(
             y,
             width,
             height,
-            fill: Some(fill),
-            stroke: None,
-            stroke_width: 0.0,
+            fill: Some(translucent_fill(fill)),
+            stroke: Some(fill),
+            stroke_width: BAR_STROKE_WIDTH,
         });
         marks.push(MarkGeometry {
             mark: Mark::Bar,
@@ -2736,6 +2736,14 @@ fn push_point_shape(
     });
 }
 
+const FILL_OPACITY: f64 = 0.3;
+const BAR_STROKE_WIDTH: f64 = 1.0;
+
+fn translucent_fill(color: Color) -> Color {
+    let alpha = (f64::from(color.a) * FILL_OPACITY).round().clamp(0.0, 255.0) as u8;
+    Color { a: alpha, ..color }
+}
+
 fn render_path(
     ctx: &RenderCtx<'_>,
     elements: &mut Vec<Element>,
@@ -2808,14 +2816,16 @@ fn render_path(
                 &spec.encoding.x.field,
                 &encoding_path("x").field("field"),
             )?;
+            let y_path = encoding_path("y").field("field");
+            let y_datum = field_required(row, &spec.encoding.y.field, &y_path)?;
+            let y_value = match ctx.stack.and_then(|segments| segments.get(&row.id)) {
+                Some((_, top)) => *top,
+                None => y_datum.as_number().unwrap_or(0.0),
+            };
             let mut y = y_scale.position(
-                field_required(
-                    row,
-                    &spec.encoding.y.field,
-                    &encoding_path("y").field("field"),
-                )?,
+                &Datum::Number(y_value),
                 &spec.encoding.y.field,
-                &encoding_path("y").field("field"),
+                &y_path,
             )?;
             if let Some((axis, slot, count)) = dodge_entry(dodge, &row.id) {
                 match axis {
@@ -2876,7 +2886,12 @@ fn render_path(
             };
             elements.push(Element::Polygon {
                 points: polygon.clone(),
-                fill,
+                fill: translucent_fill(fill),
+            });
+            elements.push(Element::Polyline {
+                points: stroke_points.clone(),
+                stroke: fill,
+                stroke_width: style.stroke_width,
             });
             marks.push(MarkGeometry {
                 mark: Mark::Line,
@@ -3361,7 +3376,19 @@ fn render_polar_bar(
         let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
         let points = wedge_points(cx, cy, r_inner, r_outer, angle_start, angle_end);
         if points.len() >= 3 {
-            elements.push(Element::Polygon { points, fill });
+            elements.push(Element::Polygon {
+                points: points.clone(),
+                fill: translucent_fill(fill),
+            });
+            let mut outline = points;
+            if let Some(first) = outline.first().copied() {
+                outline.push(first);
+            }
+            elements.push(Element::Polyline {
+                points: outline,
+                stroke: fill,
+                stroke_width: BAR_STROKE_WIDTH,
+            });
         }
         marks.push(MarkGeometry {
             mark: Mark::Bar,
@@ -3579,7 +3606,7 @@ fn render_polar_path(
                 &spec.encoding.x.field,
                 &encoding_path("x").field("field"),
             )?;
-            let y_value = field_required(
+            let raw_value = field_required(
                 row,
                 &spec.encoding.y.field,
                 &encoding_path("y").field("field"),
@@ -3594,6 +3621,10 @@ fn render_polar_path(
                     ),
                 )
             })?;
+            let y_value = match stack.and_then(|segments| segments.get(&row.id)) {
+                Some((_, top)) => *top,
+                None => raw_value,
+            };
             let angle = polar_angle(x_fraction);
             let r = map_y(y_value)? * radius;
             points.push((cx + angle.cos() * r, cy + angle.sin() * r));
@@ -3636,11 +3667,22 @@ fn render_polar_path(
                 polygon.extend(base_points.iter().rev().copied());
                 polygon
             } else {
-                points
+                points.clone()
             };
             elements.push(Element::Polygon {
                 points: polygon.clone(),
-                fill,
+                fill: translucent_fill(fill),
+            });
+            let mut stroke_points = points;
+            if spec.line.closed
+                && let Some(first) = stroke_points.first().copied()
+            {
+                stroke_points.push(first);
+            }
+            elements.push(Element::Polyline {
+                points: stroke_points,
+                stroke: fill,
+                stroke_width: style.stroke_width,
             });
             marks.push(MarkGeometry {
                 mark: Mark::Line,
