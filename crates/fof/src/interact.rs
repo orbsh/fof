@@ -7,7 +7,8 @@
 use crate::chrome::LegendOrientation;
 use crate::data::{DataRow, Datum};
 use crate::scene::{Domain, Geometry, MarkGeometry, Scene, Style};
-use crate::spec::{LayoutAxis, ScaleType, SelectMode};
+use crate::scale::time_ms;
+use crate::spec::{Coordinate, LayoutAxis, ScaleType, SelectMode};
 use crate::state::{Brush, ReaderState};
 use std::collections::BTreeMap;
 
@@ -299,6 +300,44 @@ fn hit_mark(mark: &MarkGeometry, x: f64, y: f64, tolerance: f64) -> Option<Strin
     }
 }
 
+fn nearest_line_row(scene: &Scene, mark: &MarkGeometry, x: f64, y: f64) -> Option<String> {
+    let mut best: Option<(f64, String)> = None;
+    for id in &mark.rows {
+        let Some(row) = scene.row(id) else {
+            continue;
+        };
+        let Some(x_datum) = row.fields.get(&scene.encoding.x.field) else {
+            continue;
+        };
+        let Some(x_pos) = scene.datum_position("x", x_datum) else {
+            continue;
+        };
+        let Some(y_value) = row
+            .fields
+            .get(&scene.encoding.y.field)
+            .and_then(Datum::as_number)
+        else {
+            continue;
+        };
+        let point = match scene.coordinate {
+            Coordinate::Cartesian => scene
+                .pixel_at_value("y", y_value)
+                .map(|py| (x_pos, py)),
+            Coordinate::Polar => scene
+                .pixel_at_value("y", y_value)
+                .and_then(|radius| scene.polar_pixel_at(x_pos, radius)),
+        };
+        let Some((px, py)) = point else {
+            continue;
+        };
+        let distance = (px - x).hypot(py - y);
+        if best.as_ref().is_none_or(|(best_distance, _)| distance < *best_distance) {
+            best = Some((distance, id.clone()));
+        }
+    }
+    best.map(|(_, id)| id)
+}
+
 impl Scene {
     /// The evaluated row with this id, if it is visible in the scene.
     pub fn row(&self, id: &str) -> Option<&DataRow> {
@@ -311,6 +350,11 @@ impl Scene {
         let mut hits = Vec::new();
         for (index, mark) in self.marks.iter().enumerate() {
             if let Some(row) = hit_mark(mark, x, y, tolerance) {
+                let row = if mark.mark == crate::spec::Mark::Line && mark.rows.len() > 1 {
+                    nearest_line_row(self, mark, x, y).unwrap_or(row)
+                } else {
+                    row
+                };
                 hits.push(Hit {
                     mark: index,
                     row,
@@ -461,7 +505,17 @@ impl Scene {
     fn datum_position(&self, channel: &str, datum: &Datum) -> Option<f64> {
         match datum {
             Datum::Number(value) => self.pixel_at_value(channel, *value),
-            Datum::Str(label) => self.pixel_at_label(channel, label),
+            Datum::Str(label) => {
+                if self
+                    .scales
+                    .iter()
+                    .any(|scale| scale.channel == channel && scale.scale == ScaleType::Time)
+                {
+                    let value = time_ms(datum)?;
+                    return self.pixel_at_value(channel, value);
+                }
+                self.pixel_at_label(channel, label)
+            }
             _ => None,
         }
     }

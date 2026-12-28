@@ -95,6 +95,7 @@ fn time_scale_maps_dates_and_emits_daily_ticks() {
             {"id": "r3", "fields": {"day": "2024-01-03", "value": 3}}
         ]},
         "mark": "line",
+        "line": {"smooth": false},
         "encoding": {
             "x": {"field": "day", "scale": "time"},
             "y": {"field": "value", "scale": "linear"}

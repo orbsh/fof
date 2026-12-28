@@ -74,7 +74,7 @@ fn spec(line: serde_json::Value) -> Spec {
 
 #[test]
 fn line_fill_paints_a_transparent_polygon_to_the_zero_baseline() {
-    let spec = spec(json!({"fill": true}));
+    let spec = spec(json!({"fill": true, "smooth": false}));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     let polygon = scene
         .elements
@@ -90,6 +90,21 @@ fn line_fill_paints_a_transparent_polygon_to_the_zero_baseline() {
         &scene.marks[0].geometry,
         Geometry::Polygon { points } if points.len() == 6
     ));
+}
+
+#[test]
+fn line_smoothing_is_enabled_by_default() {
+    let default_scene = build_scene(&spec(json!({})), &view(), &style()).unwrap();
+    let Geometry::Polyline { points: default_points } = &default_scene.marks[0].geometry else {
+        panic!("expected polyline");
+    };
+    assert!(default_points.len() > 4);
+
+    let straight_scene = build_scene(&spec(json!({"smooth": false})), &view(), &style()).unwrap();
+    let Geometry::Polyline { points: straight_points } = &straight_scene.marks[0].geometry else {
+        panic!("expected polyline");
+    };
+    assert_eq!(straight_points.len(), 4);
 }
 
 #[test]
@@ -110,7 +125,7 @@ fn line_smoothing_densifies_the_visual_path_only() {
 
 #[test]
 fn closed_line_returns_to_its_first_point() {
-    let spec = spec(json!({"closed": true}));
+    let spec = spec(json!({"closed": true, "smooth": false}));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     let Geometry::Polyline { points } = &scene.marks[0].geometry else {
         panic!("expected polyline");

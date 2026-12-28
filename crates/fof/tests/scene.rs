@@ -206,7 +206,8 @@ fn bar_example_computes_geometry_axes_and_readouts() {
 
 #[test]
 fn line_series_groups_rows_explicitly_and_uses_the_palette() {
-    let spec = parse(include_str!("../../../examples/line-series.json"));
+    let mut spec = parse(include_str!("../../../examples/line-series.json"));
+    spec.line.smooth = false;
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     assert_eq!(scene.marks.len(), 2);
     assert_eq!(scene.marks[0].mark, Mark::Line);
@@ -268,7 +269,7 @@ fn area_closes_to_the_zero_baseline() {
                 {"id": "r2", "fields": {"month": "Feb", "sales": 3}}
             ]},
             "mark": "line",
-            "line": {"fill": true},
+            "line": {"fill": true, "smooth": false},
             "encoding": {
                 "x": {"field": "month", "scale": "band"},
                 "y": {"field": "sales", "scale": "linear"}

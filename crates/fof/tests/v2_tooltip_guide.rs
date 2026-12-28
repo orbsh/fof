@@ -284,6 +284,56 @@ fn polar_closed_line_guide_follows_polygon_geometry() {
 }
 
 #[test]
+fn time_scale_line_guide_resolves_the_time_domain() {
+    let spec: fof::Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "r1", "fields": {"day": "2026-12-01", "value": 10, "series": "a"}},
+            {"id": "r2", "fields": {"day": "2026-12-02", "value": 16, "series": "a"}},
+            {"id": "r3", "fields": {"day": "2026-12-01", "value": 8, "series": "b"}},
+            {"id": "r4", "fields": {"day": "2026-12-02", "value": 12, "series": "b"}}
+        ]},
+        "series": {"field": "series"},
+        "mark": "line",
+        "encoding": {
+            "x": {"field": "day", "scale": "time"},
+            "y": {"field": "value", "scale": "linear"},
+            "color": {"field": "series", "scale": "band"}
+        },
+        "interaction": {"hover": true, "tooltip": {"title": "day", "fields": ["value"]}}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let x = scene
+        .pixel_at_value(
+            "x",
+            fof::parse_time_str("2026-12-01").unwrap(),
+        )
+        .unwrap();
+    let y = scene.pixel_at_value("y", 12.0).unwrap();
+    let (state, events) = fof::events(
+        &scene,
+        &fof::PointerEvent::Move { x: x + 1.0, y },
+        &fof::ReaderState::default(),
+    );
+    assert!(state.hover.is_some());
+    let row_id = match &events[0] {
+        fof::Event::Hover { row: Some(row), .. } => row.id.clone(),
+        other => panic!("expected time-scale guide hover, got {other:?}"),
+    };
+    let layout = tooltip_layout(&scene, &style(), &row_id, (x, y)).unwrap();
+    let guide = layout.guide.as_ref().expect("time-scale guide");
+    match &guide.shape {
+        fof::GuideShape::Vertical { x: guide_x, .. } => {
+            assert!((guide_x - x).abs() < 1e-6, "{guide_x} != {x}");
+        }
+        other => panic!("expected vertical guide, got {other:?}"),
+    }
+    assert_eq!(guide.points.len(), 2);
+    assert_eq!(layout.comparison.len(), 2);
+}
+
+#[test]
 fn cartesian_line_guide_snaps_to_nearest_category_across_plot() {
     let spec: fof::Spec = serde_json::from_value(json!({
         "coordinate": "cartesian",

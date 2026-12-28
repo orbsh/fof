@@ -220,6 +220,12 @@ Known gaps:
 - No open core v2 gaps recorded. (Line-guide snapping, mark-geometry intersection points for
   cartesian and polar lines, bar-guide x-range gating and discrete-colour comparison labels have
   landed; stage visual review still recommended through examples 34 and 37–40.)
+- Next planned (not implemented): wheel zoom on continuous axes. Hovering a continuous axis
+  highlights that axis; wheeling over it zooms that axis around the pointer position (cursor-
+  anchored), and the default unzoomed view must keep all data inside the canvas. Line marks
+  default to smooth (`LineStyle.smooth` defaults true, falling back to straight segments when x
+  is not strictly increasing); guide lines support continuous/time x scales and follow the
+  rendered line geometry.
 
 No v1 migration shims; `theta`, `area` and the legacy `series_colors`/`sequential_colors`
 palette arrays are deleted. `Style.color_scheme` is the only colour source (defaulting to Morandi

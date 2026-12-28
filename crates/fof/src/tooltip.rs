@@ -202,7 +202,17 @@ fn channel_range(scene: &Scene, channel: &str) -> Option<(f64, f64)> {
 fn position_for(scene: &Scene, channel: &str, datum: &Datum) -> Option<f64> {
     match datum {
         Datum::Number(value) => scene.pixel_at_value(channel, *value),
-        Datum::Str(label) => scene.pixel_at_label(channel, label),
+        Datum::Str(label) => {
+            if scene
+                .scales
+                .iter()
+                .any(|scale| scale.channel == channel && scale.scale == ScaleType::Time)
+            {
+                let value = crate::scale::time_ms(datum)?;
+                return scene.pixel_at_value(channel, value);
+            }
+            scene.pixel_at_label(channel, label)
+        }
         _ => None,
     }
 }
@@ -252,20 +262,49 @@ fn cartesian_line_y(scene: &Scene, row_id: &str, x: f64) -> Option<f64> {
     None
 }
 
-fn polar_line_radius(scene: &Scene, row_id: &str, angle: f64) -> Option<f64> {
+fn polar_line_radius(scene: &Scene, row_id: &str, angle_fraction: f64) -> Option<f64> {
+    let axes = scene.polar_axes.as_ref()?;
+    let (cx, cy) = axes.center;
+    if axes.radius <= 0.0 || !angle_fraction.is_finite() {
+        return None;
+    }
+    let angle = -std::f64::consts::FRAC_PI_2 + angle_fraction * std::f64::consts::TAU;
+    let (dx, dy) = (angle.cos(), angle.sin());
+    let mut best: Option<f64> = None;
     for mark in &scene.marks {
         if mark.mark != Mark::Line || !mark.rows.iter().any(|id| id == row_id) {
             continue;
         }
-        let points = match &mark.geometry {
-            Geometry::Polyline { points } | Geometry::Polygon { points } => points,
+        let (points, closed) = match &mark.geometry {
+            Geometry::Polyline { points } => (points, false),
+            Geometry::Polygon { points } => (points, true),
             _ => continue,
         };
-        if let Some(radius) = y_on_path(points, angle) {
-            return Some(radius);
+        let count = points.len();
+        if count < 2 {
+            continue;
+        }
+        let segments = if closed { count } else { count - 1 };
+        for index in 0..segments {
+            let p0 = (points[index].0 - cx, points[index].1 - cy);
+            let p1 = (points[(index + 1) % count].0 - cx, points[(index + 1) % count].1 - cy);
+            let v = (p1.0 - p0.0, p1.1 - p0.1);
+            let denom = v.0 * dy - v.1 * dx;
+            if denom.abs() < 1e-9 {
+                continue;
+            }
+            let t = (p0.1 * dx - p0.0 * dy) / denom;
+            if !(0.0..=1.0).contains(&t) {
+                continue;
+            }
+            let point = (p0.0 + t * v.0, p0.1 + t * v.1);
+            let distance = point.0 * dx + point.1 * dy;
+            if distance >= 0.0 {
+                best = Some(best.map_or(distance, |current| current.min(distance)));
+            }
         }
     }
-    None
+    best.map(|distance| (distance / axes.radius).clamp(0.0, 1.0))
 }
 
 fn legend_color_for(scene: &Scene, series: Option<&str>) -> Option<crate::scene::Color> {

@@ -67,6 +67,7 @@ fn log_scale_maps_decades_and_refuses_non_positive_values() {
             {"id": "r3", "fields": {"x": 3, "y": 100}}
         ]},
         "mark": "line",
+        "line": {"smooth": false},
         "encoding": {
             "x": {"field": "x", "scale": "linear"},
             "y": {"field": "y", "scale": "log"}
@@ -278,6 +279,7 @@ fn series_mark_overrides_render_mixed_marks() {
         ]},
         "series": {"field": "kind"},
         "mark": "line",
+        "line": {"smooth": false},
         "encoding": {
             "x": {"field": "month", "scale": "band"},
             "y": {"field": "value", "scale": "linear"}

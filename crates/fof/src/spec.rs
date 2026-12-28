@@ -81,7 +81,7 @@ pub struct AxisLayout {
 }
 
 /// Display style for line marks (v2: `area` is a line style, not a separate mark).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -90,16 +90,30 @@ pub struct LineStyle {
     #[serde(default)]
     pub fill: bool,
     /// Smooth the visual path with monotone cubic interpolation (data values stay unchanged).
-    #[serde(default)]
+    #[serde(default = "default_smooth")]
     pub smooth: bool,
     /// Close the path back to its first point (for example a radar outline).
     #[serde(default)]
     pub closed: bool,
 }
 
+fn default_smooth() -> bool {
+    true
+}
+
+impl Default for LineStyle {
+    fn default() -> Self {
+        Self {
+            fill: false,
+            smooth: true,
+            closed: false,
+        }
+    }
+}
+
 impl LineStyle {
     pub fn is_default(&self) -> bool {
-        !self.fill && !self.smooth && !self.closed
+        !self.fill && self.smooth && !self.closed
     }
 }
 

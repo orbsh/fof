@@ -12,8 +12,9 @@ orthogonal axes and display styles while keeping the v1 pure `scene = f(spec, da
 contract:
 
 - only two coordinates remain: `cartesian` and `polar`;
-- `area` is a `line` display style (`line.fill`), with optional `line.smooth` (monotone
-  PCHIP interpolation that does not overshoot) and `line.closed`;
+- `area` is a `line` display style (`line.fill`), with `line.smooth` defaulting to true
+  (monotone PCHIP interpolation that does not overshoot, falling back to straight segments when
+  x is not strictly increasing) and `line.closed`;
 - numeric position axes support a `sqrt` scale for area-proportional radius encoding
   (rose/polar bars included);
 - polar radial values may be negative: the domain includes zero, so zero becomes an inner/outer

@@ -2725,9 +2725,7 @@ fn render_path(
             continue;
         }
         let stroke_points = if spec.line.smooth {
-            monotone_smooth(&points, 8).map_err(|error| {
-                render_error(Path::new().field("line").field("smooth"), error.to_string())
-            })?
+            monotone_smooth(&points, 8).unwrap_or_else(|_| points.clone())
         } else {
             points.clone()
         };
