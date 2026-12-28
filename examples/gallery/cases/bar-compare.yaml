@@ -2,8 +2,6 @@ title: Bar comparison guide
 description: Grouped bars with the bar-top horizontal guide, OKLCH hover highlight
   and tooltip comparison across regions.
 mode: chart
-options:
-  controls: true
 spec:
   coordinate: cartesian
   series:

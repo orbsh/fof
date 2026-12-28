@@ -3,7 +3,6 @@ description: The same bar mark on a polar coordinate with weighted category band
   and unit extent; aggregate and percent prepare the shares.
 mode: chart
 options:
-  controls: true
   style:
     donut_hole: 0.35
 spec:

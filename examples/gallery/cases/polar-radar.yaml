@@ -2,8 +2,6 @@ title: Polar radar
 description: Closed filled line marks on a polar coordinate with radial guide lines
   and per-series intersection dots.
 mode: chart
-options:
-  controls: true
 spec:
   coordinate: polar
   series:

@@ -18,7 +18,7 @@ Open <http://127.0.0.1:3010/>: the index lists every case; each `/example/<name>
 `cases/<name>.yaml` carries:
 
 - `title`, `description`, `mode` (`chart` default, or `table`)
-- `options` — passed to the browser viewer (`controls`, `style`, `events`, `table`, `view`, ...); `options.controls` adds the gear button at the bottom-right (opposite the bottom-left legend) that slides the settings panel in from the right, holding coordinate/mark/stack, colour and legend controls; `style.color_scheme` is always sent as the OKLCH scheme (legacy `series_colors`/`sequential_colors` are gone)
+- `options` — passed to the browser viewer (`style`, `events`, `table`, `view`, ...); every chart has the gear button at the bottom-right (opposite the bottom-left legend) sliding the settings panel in from the right, holding the universal coordinate/mark/stack, colour and legend controls; `style.color_scheme` is always sent as the OKLCH scheme (legacy `series_colors`/`sequential_colors` are gone)
 - `spec` — FoF spec; when absent the case is table-only
 - `data` — `{ rows: [...] }` (the server injects it into `spec.data` before encoding `spec.acc` and also serves it separately as `data.acc`)
 - `state` — optional `ReaderState` (selection/hover/focus/presentation overrides), served as `state.acc`

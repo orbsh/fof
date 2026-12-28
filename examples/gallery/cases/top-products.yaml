@@ -2,8 +2,6 @@ title: Top products per category
 description: A bar chart whose spec declares series and a top_n transform keeping
   the two best products in each category.
 mode: chart
-options:
-  controls: true
 spec:
   coordinate: cartesian
   series:

@@ -2,8 +2,6 @@ title: Trend line
 description: Fifteen days of three departments as three distinct lines with presentation
   switches, hover guide comparison, selection and y-axis brush.
 mode: chart
-options:
-  controls: true
 spec:
   coordinate: cartesian
   series:

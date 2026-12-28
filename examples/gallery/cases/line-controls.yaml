@@ -2,8 +2,6 @@ title: Line with controls and guide
 description: A cartesian line with three months, built-in presentation and colour
   controls, hover tooltip guide and multi-select.
 mode: chart
-options:
-  controls: true
 spec:
   coordinate: cartesian
   series:
