@@ -206,9 +206,9 @@ Milestones:
    `WorkspaceSignal` adapter, fluxen Addon guide lines,
    fluxen Addon table display mode (`options.table`, `table_model`, sortable headers, cross-column
    local filter with numeric equality, page-size selector, column visibility, inline cell edit,
-   row hover/selection/page events), chart built-in controls overlay (`options.controls`,
-   coordinate/mark/stack switches, OKLCH lightness/chroma, category colours, legend toggles
-   reporting `legend_toggle`),
+   row hover/selection/page events, page-scope toggle), chart built-in controls overlay
+   (`options.controls`, coordinate/mark/stack switches, OKLCH lightness/chroma, category colours,
+   legend toggles reporting `legend_toggle`, other edits reporting `control`, and a colour reset),
    polar data↔pixel mapping (`polar_pixel_at`/`polar_pixel_at_label`, wasm exports), overlay slot
    payload builders and `OverlayPlacement` size constraints, host overlay events fed back into
    the reducer (`WorkspaceAction::OverlayEvent`) and polar weighted donut walkthrough landed; parity rebuilt against wasm and passes 264/264 checks with zero errors.
