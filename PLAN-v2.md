@@ -233,7 +233,9 @@ alpha) with the full-colour line stroke on top; bars use the same translucent fi
 universal surface options (`ReaderState.fill`/`stroke`, `WorkspaceAction::SetFill`/`SetStroke`,
 `ChartControls.fill`/`stroke` and the Addon's fill/stroke pill group) follow mark defaults:
 bar/point/text fill by default with optional stroke (bar/line), line strokes by default with
-optional fill; the Addon cross-fades every control/legend/category change over ~220ms
+optional fill; category colour pickers are the fluxen-style OKLCH field (swatch + `oklch()`
+literal opening L/C/H sliders with numeric boxes and colour bars, converted to the FoF sRGB
+`Color` token); the Addon cross-fades every control/legend/category change over ~220ms
 (prefers-reduced-motion respected) and the settings panel closes on outside pointer-down,
 focus loss, or Escape.
 
