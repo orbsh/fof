@@ -1,6 +1,6 @@
 [package]
 name = "fof-leptos"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Thin Leptos adapter for FoF's v2 workspace state model."
 

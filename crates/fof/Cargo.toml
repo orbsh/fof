@@ -1,6 +1,6 @@
 [package]
 name = "fof"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "FoF — Form of Figures: a declarative visualization grammar for LLM-first figures."
 
