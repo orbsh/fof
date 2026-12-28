@@ -111,6 +111,51 @@ fn polar_bar_tooltip_uses_concentric_ring_guide() {
 }
 
 #[test]
+fn polar_bar_guide_hits_near_outer_ring() {
+    let spec: fof::Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "r1", "fields": {"cat": "A", "value": 10}},
+            {"id": "r2", "fields": {"cat": "B", "value": 8}},
+            {"id": "r3", "fields": {"cat": "C", "value": 6}}
+        ]},
+        "mark": "bar",
+        "encoding": {
+            "x": {"field": "cat", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        },
+        "interaction": {"hover": true, "tooltip": {"fields": ["cat", "value"]}}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let wedge = scene
+        .marks
+        .iter()
+        .find_map(|mark| match &mark.geometry {
+            fof::Geometry::Wedge {
+                cx,
+                cy,
+                r_outer,
+                angle_start,
+                angle_end,
+                ..
+            } => Some((*cx, *cy, *r_outer, (*angle_start + *angle_end) / 2.0)),
+            _ => None,
+        })
+        .unwrap();
+    let (cx, cy, r_outer, mid) = wedge;
+    let px = cx + r_outer * mid.cos();
+    let py = cy + r_outer * mid.sin();
+    let (state, events) = fof::events(
+        &scene,
+        &fof::PointerEvent::Move { x: px, y: py },
+        &fof::ReaderState::default(),
+    );
+    assert!(state.hover.is_some());
+    assert!(matches!(events[0], fof::Event::Hover { row: Some(_), .. }));
+}
+
+#[test]
 fn cartesian_line_guide_hovers_between_series_and_compares_all_series() {
     let spec: fof::Spec = serde_json::from_value(json!({
         "coordinate": "cartesian",
