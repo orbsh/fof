@@ -252,6 +252,32 @@ fn cartesian_line_y(scene: &Scene, row_id: &str, x: f64) -> Option<f64> {
     None
 }
 
+fn polar_line_radius(scene: &Scene, row_id: &str, angle: f64) -> Option<f64> {
+    for mark in &scene.marks {
+        if mark.mark != Mark::Line || !mark.rows.iter().any(|id| id == row_id) {
+            continue;
+        }
+        let points = match &mark.geometry {
+            Geometry::Polyline { points } | Geometry::Polygon { points } => points,
+            _ => continue,
+        };
+        if let Some(radius) = y_on_path(points, angle) {
+            return Some(radius);
+        }
+    }
+    None
+}
+
+fn legend_color_for(scene: &Scene, series: Option<&str>) -> Option<crate::scene::Color> {
+    let label = series?;
+    scene
+        .controls
+        .legend
+        .iter()
+        .find(|entry| entry.series == label)
+        .and_then(|entry| entry.color)
+}
+
 fn same_x(left: Option<&Datum>, right: Option<&Datum>) -> bool {
     match (left, right) {
         (Some(a), Some(b)) => a.label() == b.label(),
@@ -307,14 +333,7 @@ fn guide_for_row(
                     continue;
                 }
                 let series = guide_series_label(scene, candidate);
-                let color = series.as_deref().and_then(|label| {
-                    scene
-                        .controls
-                        .legend
-                        .iter()
-                        .find(|entry| entry.series == label)
-                        .and_then(|entry| entry.color)
-                });
+                let color = legend_color_for(scene, series.as_deref());
                 comparison.push(TooltipComparison {
                     row_id: candidate.id.clone(),
                     series: series.clone(),
@@ -329,14 +348,7 @@ fn guide_for_row(
                 if let Some(y) = cartesian_line_y(scene, &candidate.id, x)
                     .or_else(|| y_pixel_for(scene, candidate))
                 {
-                    let color = series.as_deref().and_then(|label| {
-                        scene
-                            .controls
-                            .legend
-                            .iter()
-                            .find(|entry| entry.series == label)
-                            .and_then(|entry| entry.color)
-                    });
+                    let color = legend_color_for(scene, series.as_deref());
                     points.push(GuidePoint {
                         row_id: candidate.id.clone(),
                         series,
@@ -383,14 +395,7 @@ fn guide_for_row(
                     continue;
                 }
                 let series = guide_series_label(scene, candidate);
-                let color = series.as_deref().and_then(|label| {
-                    scene
-                        .controls
-                        .legend
-                        .iter()
-                        .find(|entry| entry.series == label)
-                        .and_then(|entry| entry.color)
-                });
+                let color = legend_color_for(scene, series.as_deref());
                 comparison.push(TooltipComparison {
                     row_id: candidate.id.clone(),
                     series: series.clone(),
@@ -402,17 +407,11 @@ fn guide_for_row(
                         .map(Datum::label)
                         .unwrap_or_default(),
                 });
-                if let Some(radius_fraction) = y_pixel_for(scene, candidate)
+                if let Some(radius_fraction) = polar_line_radius(scene, &candidate.id, angle)
+                    .or_else(|| y_pixel_for(scene, candidate))
                     && let Some((px, py)) = scene.polar_pixel_at(angle, radius_fraction)
                 {
-                    let color = series.as_deref().and_then(|label| {
-                        scene
-                            .controls
-                            .legend
-                            .iter()
-                            .find(|entry| entry.series == label)
-                            .and_then(|entry| entry.color)
-                    });
+                    let color = legend_color_for(scene, series.as_deref());
                     points.push(GuidePoint {
                         row_id: candidate.id.clone(),
                         series,
