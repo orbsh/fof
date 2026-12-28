@@ -8,13 +8,13 @@
 )]
 
 use fof::{
-    Color, Element, Margin, PolarTick, SceneError, Spec, Style, TextAnchor, View, build_scene,
+    Color, ColorScheme, Element, Margin, PolarTick, Spec, Style, TextAnchor, View, build_scene,
 };
 use serde_json::json;
 
-fn style(sequential: Option<Vec<Color>>) -> Style {
+fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -22,8 +22,6 @@ fn style(sequential: Option<Vec<Color>>) -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![Color::rgb(255, 0, 0), Color::rgb(0, 0, 255)],
-        sequential_colors: sequential,
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
@@ -85,8 +83,8 @@ fn assert_disjoint(tick_lists: &[&Vec<PolarTick>], size: f64) {
 }
 
 #[test]
-fn sequential_palette_drives_continuous_colours_only() {
-    let sequential = vec![Color::rgb(0, 0, 0), Color::rgb(255, 255, 255)];
+fn colour_scheme_drives_continuous_and_discrete_colours() {
+    let scheme = ColorScheme::morandi();
     let continuous = parse(json!({
         "coordinate": "cartesian",
         "data": {"rows": [
@@ -101,7 +99,7 @@ fn sequential_palette_drives_continuous_colours_only() {
             "color": {"field": "v", "scale": "linear"}
         }
     }));
-    let scene = build_scene(&continuous, &view(), &style(Some(sequential.clone()))).unwrap();
+    let scene = build_scene(&continuous, &view(), &style()).unwrap();
     let circles: Vec<Color> = scene
         .elements
         .iter()
@@ -114,9 +112,9 @@ fn sequential_palette_drives_continuous_colours_only() {
     assert_eq!(
         circles,
         vec![
-            Color::rgb(0, 0, 0),
-            Color::rgb(128, 128, 128),
-            Color::rgb(255, 255, 255)
+            scheme.data_color(0.0).unwrap(),
+            scheme.data_color(0.5).unwrap(),
+            scheme.data_color(1.0).unwrap()
         ]
     );
 
@@ -133,7 +131,7 @@ fn sequential_palette_drives_continuous_colours_only() {
             "color": {"field": "kind", "scale": "band"}
         }
     }));
-    let scene = build_scene(&discrete, &view(), &style(Some(sequential))).unwrap();
+    let scene = build_scene(&discrete, &view(), &style()).unwrap();
     let circles: Vec<Color> = scene
         .elements
         .iter()
@@ -142,18 +140,12 @@ fn sequential_palette_drives_continuous_colours_only() {
             _ => None,
         })
         .collect();
-    assert_eq!(circles, vec![Color::rgb(255, 0, 0), Color::rgb(0, 0, 255)]);
-
-    let mut bad = style(Some(vec![Color::rgb(0, 0, 0)]));
-    bad.series_colors = vec![Color::rgb(0, 0, 0)];
-    assert!(matches!(
-        build_scene(&continuous, &view(), &bad).unwrap_err(),
-        SceneError::Render { ref path, .. } if path.to_string() == "style.sequential_colors"
-    ));
+    let colors = scheme.category_colors(["A", "B"]).unwrap();
+    assert_eq!(circles, vec![colors["A"], colors["B"]]);
 }
 
 #[test]
-fn style_payload_without_sequential_palette_still_deserializes() {
+fn style_payload_defaults_color_scheme() {
     let payload = json!({
         "font_family": "Test Sans",
         "font_size": 12.0,
@@ -162,10 +154,6 @@ fn style_payload_without_sequential_palette_still_deserializes() {
         "axis_width": 1.0,
         "tick_length": 4.0,
         "label_gap": 5.0,
-        "series_colors": [
-            {"r": 30, "g": 80, "b": 200, "a": 255},
-            {"r": 200, "g": 80, "b": 30, "a": 255}
-        ],
         "stroke_width": 2.0,
         "point_radius": 4.0,
         "size_range": [3.0, 9.0],
@@ -174,7 +162,7 @@ fn style_payload_without_sequential_palette_still_deserializes() {
         "hover_color": null
     });
     let parsed: Style = serde_json::from_value(payload).unwrap();
-    assert_eq!(parsed.sequential_colors, None);
+    assert_eq!(parsed.color_scheme, ColorScheme::morandi());
     assert_eq!(parsed.grid_color, None);
     assert_eq!(parsed.grid_width, 1.0);
     assert_eq!(parsed.donut_hole, 0.0);
@@ -202,7 +190,7 @@ fn polar_angular_labels_fan_out_to_avoid_overlap() {
             "y": {"field": "value", "scale": "linear"}
         }
     }));
-    let scene = build_scene(&spec, &view(), &style(None)).unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
     let polar = scene.polar_axes.as_ref().unwrap();
     assert_eq!(polar.angular.len(), 12);
     assert_disjoint(&[&polar.angular, &polar.radial], 12.0);
@@ -261,7 +249,7 @@ fn dense_polar_radial_labels_push_along_the_ray() {
             left: 50.0,
         },
     };
-    let scene = build_scene(&spec, &small, &style(None)).unwrap();
+    let scene = build_scene(&spec, &small, &style()).unwrap();
     let polar = scene.polar_axes.as_ref().unwrap();
     assert_eq!(polar.radial.len(), 6);
     assert_disjoint(&[&polar.angular, &polar.radial], 12.0);

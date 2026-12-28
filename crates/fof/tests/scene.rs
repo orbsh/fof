@@ -7,7 +7,7 @@
     clippy::panic_in_result_fn
 )]
 
-use fof::{
+use fof::{ColorScheme, 
     BAND_OCCUPANCY, Color, Domain, Element, Geometry, Margin, Mark, ScaleType, SceneError, Spec,
     Style, TextAnchor, View, build_scene, linear_ticks, to_svg,
 };
@@ -15,7 +15,7 @@ use serde_json::json;
 
 fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -23,18 +23,12 @@ fn style() -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![
-            Color::rgb(30, 80, 200),
-            Color::rgb(200, 80, 30),
-            Color::rgb(40, 160, 90),
-        ],
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
         grid_color: None,
         grid_width: 1.0,
         donut_hole: 0.0,
-        sequential_colors: None,
         background: Some(Color::rgb(255, 255, 255)),
         selection_color: None,
         hover_color: None,
@@ -237,10 +231,9 @@ fn line_series_groups_rows_explicitly_and_uses_the_palette() {
             _ => None,
         })
         .collect();
-    assert_eq!(
-        colors,
-        vec![Color::rgb(30, 80, 200), Color::rgb(200, 80, 30)]
-    );
+    let scheme = style().color_scheme;
+    let expected = scheme.category_colors(["east", "west"]).unwrap();
+    assert_eq!(colors, vec![expected["east"], expected["west"]]);
 
     let y_scale = scene
         .scales
@@ -493,7 +486,8 @@ fn svg_output_contains_the_paint_list_and_escapes_text() {
         ),
         "{svg}"
     );
-    assert!(svg.contains("fill=\"rgb(30,80,200)\""), "{svg}");
+    let series = ColorScheme::morandi().category_colors(["series"]).unwrap()["series"];
+    assert!(svg.contains(&format!("fill=\"rgb({},{},{})\"", series.r, series.g, series.b)), "{svg}");
     assert!(svg.contains("stroke=\"rgb(100,100,100)\""), "{svg}");
     assert!(svg.contains("A&lt;&amp;&gt;"), "{svg}");
     assert!(svg.contains("text-anchor=\"middle\""), "{svg}");
@@ -506,16 +500,19 @@ fn svg_for_the_bar_example_is_stable() {
     let spec = parse(include_str!("../../../examples/bar.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     let svg = to_svg(&scene, &style());
+    let series = ColorScheme::morandi().category_colors(["series"]).unwrap()["series"];
     assert!(
-        svg.contains(
-            "<rect x=\"58.25\" y=\"100\" width=\"148.5\" height=\"160\" fill=\"rgb(30,80,200)\"/>"
-        ),
+        svg.contains(&format!(
+            "<rect x=\"58.25\" y=\"100\" width=\"148.5\" height=\"160\" fill=\"rgb({},{},{})\"/>",
+            series.r, series.g, series.b
+        )),
         "{svg}"
     );
     assert!(
-        svg.contains(
-            "<rect x=\"223.25\" y=\"20\" width=\"148.5\" height=\"240\" fill=\"rgb(30,80,200)\"/>"
-        ),
+        svg.contains(&format!(
+            "<rect x=\"223.25\" y=\"20\" width=\"148.5\" height=\"240\" fill=\"rgb({},{},{})\"/>",
+            series.r, series.g, series.b
+        )),
         "{svg}"
     );
     assert!(svg.contains(">Jan</text>"), "{svg}");

@@ -7,12 +7,12 @@
     clippy::panic_in_result_fn
 )]
 
-use fof::{Color, Margin, ReaderState, Spec, Style, View, build_scene, build_scene_with, to_svg};
+use fof::{Color, ColorScheme, Margin, ReaderState, Spec, Style, View, build_scene, build_scene_with, to_svg};
 use serde_json::json;
 
 fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -20,8 +20,6 @@ fn style() -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![Color::rgb(30, 80, 200), Color::rgb(200, 80, 30)],
-        sequential_colors: None,
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
@@ -48,6 +46,13 @@ fn view() -> View {
     }
 }
 
+fn scheme_rgb(category: &str) -> String {
+    let color = ColorScheme::morandi()
+        .category_colors(["east", "west"])
+        .unwrap()[category];
+    format!("rgb({},{},{})", color.r, color.g, color.b)
+}
+
 fn line_spec() -> Spec {
     serde_json::from_str(include_str!("../../../examples/line-series.json")).unwrap()
 }
@@ -67,8 +72,8 @@ fn svg_contains_document_header_marks_axes_and_closes() {
     assert!(svg.matches("<line").count() > 0, "{svg}");
     assert!(svg.contains(">Jan</text>"), "{svg}");
     assert!(svg.contains(">Feb</text>"), "{svg}");
-    assert!(svg.contains("stroke=\"rgb(30,80,200)\""), "{svg}");
-    assert!(svg.contains("stroke=\"rgb(200,80,30)\""), "{svg}");
+    assert!(svg.contains(&format!("stroke=\"{}\"", scheme_rgb("east"))), "{svg}");
+    assert!(svg.contains(&format!("stroke=\"{}\"", scheme_rgb("west"))), "{svg}");
     assert!(svg.contains("<rect"), "{svg}");
     assert!(svg.ends_with("</svg>\n"), "{svg}");
 }
@@ -106,8 +111,8 @@ fn svg_reflects_selection_hover_and_hidden_series_state() {
     .unwrap();
     let svg = to_svg(&hidden, &style());
     assert_eq!(svg.matches("<polyline").count(), 1, "{svg}");
-    assert!(svg.contains("stroke=\"rgb(30,80,200)\""), "{svg}");
-    assert!(!svg.contains("stroke=\"rgb(200,80,30)\""), "{svg}");
+    assert!(svg.contains(&format!("stroke=\"{}\"", scheme_rgb("east"))), "{svg}");
+    assert!(!svg.contains(&format!("stroke=\"{}\"", scheme_rgb("west"))), "{svg}");
 }
 
 #[test]

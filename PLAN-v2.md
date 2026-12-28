@@ -156,9 +156,10 @@ Planned modules/crates under `crates/fof` (names finalised while implementing):
 
 Milestones:
 
-1. **V2-1 Colour foundation** — landed and wired into `Style`/`Scene` via optional `color_scheme`
+1. **V2-1 Colour foundation** — landed and wired into `Style`/`Scene` via `color_scheme`
    (category fills/legend — including discrete colour-channel legends and visibility without a
-   declared `series` — continuous colours, OKLCH highlight); legacy palettes remain fallback.
+   declared `series` — continuous colours, OKLCH highlight); legacy palette arrays are removed
+   and `Style.color_scheme` defaults to the Morandi scheme when omitted in JSON.
    Covers OKLCH conversion/gamut, ColorScheme config, category hash slots + explicit pins,
    continuous data colour mapping, deterministic unit tests.
 2. **V2-2 Grammar and axis engine** — in progress: axis primitives (`ScaleTransform`,
@@ -220,7 +221,7 @@ Known gaps:
   cartesian and polar lines, bar-guide x-range gating and discrete-colour comparison labels have
   landed; stage visual review still recommended through examples 34 and 37–40.)
 
-No v1 migration shims; `theta` and `area` are deleted. `series_colors`/`sequential_colors` remain
-as a JSON-compatible fallback for styles without `color_scheme`, while `color_scheme` is the v2
-source of truth when present. ADR 0110 records the v2 grammar, colour, table/workspace and overlay
+No v1 migration shims; `theta`, `area` and the legacy `series_colors`/`sequential_colors`
+palette arrays are deleted. `Style.color_scheme` is the only colour source (defaulting to Morandi
+when omitted in JSON). ADR 0110 records the v2 grammar, colour, table/workspace and overlay
 decisions.

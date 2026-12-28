@@ -9,14 +9,14 @@
 )]
 
 use fof::{
-    Color, Element, Geometry, Margin, PngError, ReaderState, Spec, Style, TextAnchor, View,
-    build_scene_with, to_png, to_png_scaled, to_png_with_legend_scaled,
+    Color, ColorScheme, Element, Geometry, Margin, PngError, ReaderState, Spec, Style, TextAnchor,
+    View, build_scene_with, to_png, to_png_scaled, to_png_with_legend_scaled,
 };
 use serde_json::json;
 
 fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -24,8 +24,6 @@ fn style() -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![Color::rgb(30, 80, 200), Color::rgb(200, 80, 30)],
-        sequential_colors: None,
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
@@ -132,9 +130,10 @@ fn scaled_png_doubles_dimensions_and_scales_paint() {
             ((y + height / 2.0) * 2.0) as u32,
         )
         .unwrap();
+    let series = ColorScheme::morandi().category_colors(["series"]).unwrap()["series"];
     assert_eq!(
         (pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()),
-        (30, 80, 200, 255)
+        (series.r, series.g, series.b, series.a)
     );
     let corner = decoded.pixel(0, 0).unwrap();
     assert_eq!(
@@ -161,9 +160,10 @@ fn scaled_png_with_legend_scales_legend_and_rejects_invalid_scale() {
     let decoded = tiny_skia::Pixmap::decode_png(&bytes).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (800, 600));
     let swatch = decoded.pixel(45, 25).unwrap();
+    let east = ColorScheme::morandi().category_colors(["east", "west"]).unwrap()["east"];
     assert_eq!(
         (swatch.red(), swatch.green(), swatch.blue(), swatch.alpha()),
-        (30, 80, 200, 255)
+        (east.r, east.g, east.b, east.a)
     );
     for scale in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert_eq!(

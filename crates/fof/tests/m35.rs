@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -24,8 +24,6 @@ fn style() -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![Color::rgb(30, 80, 200), Color::rgb(200, 80, 30)],
-        sequential_colors: None,
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
@@ -96,7 +94,8 @@ fn line_scene_snapshot_has_scales_axes_marks_controls_readout_and_rows() {
     assert_eq!(value["controls"]["coordinate"], "cartesian");
     assert_eq!(value["controls"]["mark"], "line");
     assert_eq!(value["controls"]["legend"][0]["series"], "east");
-    assert_eq!(value["controls"]["legend"][0]["color"]["r"], 30);
+    let colors = style().color_scheme.category_colors(["east", "west"]).unwrap();
+    assert_eq!(value["controls"]["legend"][0]["color"]["r"], colors["east"].r);
     assert_eq!(value["controls"]["legend"][1]["series"], "west");
 
     assert_eq!(value["rows"].as_array().unwrap().len(), 4);

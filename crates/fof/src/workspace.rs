@@ -160,7 +160,7 @@ impl WorkspaceState {
     /// Apply the shared colour scheme onto a base chart style without mutating the scheme.
     pub fn chart_style(&self, base: &Style) -> Style {
         let mut style = base.clone();
-        style.color_scheme = Some(self.color_scheme.clone());
+        style.color_scheme = self.color_scheme.clone();
         style
     }
 

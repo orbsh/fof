@@ -19,19 +19,17 @@ fn style() -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![Color::rgb(30, 80, 200)],
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
         grid_color: None,
         grid_width: 1.0,
         donut_hole: 0.0,
-        sequential_colors: None,
         background: None,
         selection_color: None,
         hover_color: None,
         focus_color: None,
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
     }
 }
 

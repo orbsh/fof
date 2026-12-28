@@ -15,7 +15,7 @@ use serde_json::json;
 
 fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -23,18 +23,12 @@ fn style() -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![
-            Color::rgb(30, 80, 200),
-            Color::rgb(200, 80, 30),
-            Color::rgb(40, 160, 90),
-        ],
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
         grid_color: None,
         grid_width: 1.0,
         donut_hole: 0.0,
-        sequential_colors: None,
         background: Some(Color::rgb(255, 255, 255)),
         selection_color: None,
         hover_color: None,
@@ -231,8 +225,9 @@ fn hidden_series_are_skipped_while_legend_and_palette_stay_stable() {
         .unwrap();
     assert!(!east.hidden);
     assert!(west.hidden);
-    assert_eq!(east.color, Some(Color::rgb(30, 80, 200)));
-    assert_eq!(west.color, Some(Color::rgb(200, 80, 30)));
+    let colors = style().color_scheme.category_colors(["east", "west"]).unwrap();
+    assert_eq!(east.color, Some(colors["east"]));
+    assert_eq!(west.color, Some(colors["west"]));
 
     let unknown = ReaderState {
         hidden_series: vec!["north".to_string()],
@@ -265,7 +260,8 @@ fn series_overrides_recolour_and_mark_override_is_refused() {
             _ => None,
         })
         .collect();
-    assert_eq!(strokes, vec![Color::rgb(1, 2, 3), Color::rgb(200, 80, 30)]);
+    let colors = style().color_scheme.category_colors(["east", "west"]).unwrap();
+    assert_eq!(strokes, vec![Color::rgb(1, 2, 3), colors["west"]]);
     let east = scene
         .controls
         .legend

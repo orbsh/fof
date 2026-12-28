@@ -15,7 +15,7 @@ use serde_json::json;
 
 fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -23,13 +23,6 @@ fn style() -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![
-            Color::rgb(30, 80, 200),
-            Color::rgb(200, 80, 30),
-            Color::rgb(30, 160, 80),
-            Color::rgb(160, 60, 160),
-        ],
-        sequential_colors: None,
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
@@ -139,9 +132,15 @@ fn png_with_wrapped_legend_paints_second_row_swatch() {
     assert_eq!((decoded.width(), decoded.height()), (400, 300));
     // Row 2 entry starts at y=24 (row height 12 + gap 12); swatch is 12x12 at x=0..12.
     let swatch = decoded.pixel(6, 30).unwrap();
+    let layout = scene.legend_layout_wrapped(&style, (0.0, 0.0), 60.0);
+    let item = layout
+        .iter()
+        .find(|item| (item.swatch_y - 24.0).abs() < 1e-6)
+        .unwrap();
+    let expected = item.color.unwrap();
     assert_eq!(
         (swatch.red(), swatch.green(), swatch.blue(), swatch.alpha()),
-        (200, 80, 30, 255)
+        (expected.r, expected.g, expected.b, expected.a)
     );
 }
 
@@ -155,9 +154,15 @@ fn scaled_png_with_wrapped_legend_scales_layout_and_rejects_invalid_scale() {
     let decoded = tiny_skia::Pixmap::decode_png(&bytes).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (800, 600));
     let swatch = decoded.pixel(12, 60).unwrap();
+    let layout = scene.legend_layout_wrapped(&style, (0.0, 0.0), 60.0);
+    let item = layout
+        .iter()
+        .find(|item| (item.swatch_y - 24.0).abs() < 1e-6)
+        .unwrap();
+    let expected = item.color.unwrap();
     assert_eq!(
         (swatch.red(), swatch.green(), swatch.blue(), swatch.alpha()),
-        (200, 80, 30, 255)
+        (expected.r, expected.g, expected.b, expected.a)
     );
     assert!(
         to_png_with_legend_wrapped_scaled(&scene, &style, &font_data(), (0.0, 0.0), 60.0, 0.0)

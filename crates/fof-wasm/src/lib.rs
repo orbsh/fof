@@ -2049,16 +2049,13 @@ pub fn workspace_controls(
 }
 
 /// Build chart-embedded control descriptors directly from `(spec, reader, style)` JSON/JS
-/// values (using the style's optional colour scheme, or the default Morandi scheme).
+/// values using the style's colour scheme.
 #[wasm_bindgen]
 pub fn chart_controls(spec: JsValue, reader: JsValue, style: JsValue) -> Result<JsValue, JsValue> {
     let spec: Spec = from_js(&spec, "spec").map_err(err)?;
     let reader: ReaderState = from_js(&reader, "reader").map_err(err)?;
     let style: Style = from_js(&style, "style").map_err(err)?;
-    let scheme = style
-        .color_scheme
-        .clone()
-        .unwrap_or_else(fof::ColorScheme::morandi);
+    let scheme = style.color_scheme.clone();
     let controls = fof::ChartControls::for_spec(&spec, &reader, &scheme)
         .map_err(|error| err(error.to_string()))?;
     Ok(json_to_js(&serde_json::json!(controls)))
@@ -2070,12 +2067,7 @@ pub fn context_controls(id: u32) -> Result<JsValue, JsValue> {
     let result = with_context(id, |context| -> Result<serde_json::Value, String> {
         let mut spec = context.doc.spec.clone();
         spec.data = context.doc.data.clone();
-        let scheme = context
-            .doc
-            .style
-            .color_scheme
-            .clone()
-            .unwrap_or_else(fof::ColorScheme::morandi);
+        let scheme = context.doc.style.color_scheme.clone();
         let controls = fof::ChartControls::for_spec(&spec, &context.doc.state, &scheme)
             .map_err(|error| error.to_string())?;
         Ok(serde_json::json!(controls))
@@ -2137,10 +2129,7 @@ pub fn set_stack(id: u32, stack: JsValue) -> Result<(), JsValue> {
 pub fn set_category_color(id: u32, category: String, color: JsValue) -> Result<(), JsValue> {
     let color: Option<fof::Color> = from_js(&color, "color").map_err(err)?;
     mutate_document(id, move |doc| {
-        let scheme = doc
-            .style
-            .color_scheme
-            .get_or_insert_with(fof::ColorScheme::morandi);
+        let scheme = &mut doc.style.color_scheme;
         match color {
             Some(color) => scheme.set_category_override(category, color),
             None => {

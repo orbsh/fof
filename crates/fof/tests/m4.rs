@@ -8,15 +8,15 @@
 )]
 
 use fof::{
-    Brush, Color, Datum, Event, EventRow, Geometry, HIT_TOLERANCE, Interaction, LayoutAxis, Margin,
-    Mark, PointerEvent, ReaderState, SceneError, SelectMode, Spec, StackMode, Style, View,
-    build_scene, build_scene_with, events, validate,
+    Brush, Color, ColorScheme, Datum, Event, EventRow, Geometry, HIT_TOLERANCE, HighlightKind,
+    Interaction, LayoutAxis, Margin, Mark, PointerEvent, ReaderState, SceneError, SelectMode, Spec,
+    StackMode, Style, View, build_scene, build_scene_with, events, validate,
 };
 use serde_json::json;
 
 fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -24,18 +24,12 @@ fn style() -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![
-            Color::rgb(30, 80, 200),
-            Color::rgb(200, 80, 30),
-            Color::rgb(40, 160, 90),
-        ],
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
         grid_color: None,
         grid_width: 1.0,
         donut_hole: 0.0,
-        sequential_colors: None,
         background: Some(Color::rgb(255, 255, 255)),
         selection_color: Some(Color::rgb(255, 0, 0)),
         hover_color: Some(Color::rgb(0, 255, 0)),
@@ -370,7 +364,10 @@ fn selection_and_hover_highlight_marks_and_are_pruned_to_data() {
         } if *stroke_width == 0.0 && *height < 300.0 => *fill,
         _ => None,
     });
-    assert_eq!(first_fill, Some(Color::rgb(30, 80, 200)));
+    let scheme = ColorScheme::morandi();
+    let base = scheme.category_colors(["series"]).unwrap()["series"];
+    let expected = scheme.highlight(base, HighlightKind::Selected).unwrap();
+    assert_eq!(first_fill, Some(expected));
 
     // Pruning rule: ids not in the table are dropped; surviving ids stay (whole replacement too).
     assert_eq!(

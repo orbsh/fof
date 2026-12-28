@@ -7,12 +7,12 @@
     clippy::panic_in_result_fn
 )]
 
-use fof::{Color, Margin, ReaderState, Spec, Style, View, build_scene_with, validate};
+use fof::{Color, ColorScheme, Margin, ReaderState, Spec, Style, View, build_scene_with, validate};
 use serde_json::{Value, json};
 
 fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -20,8 +20,6 @@ fn style() -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![Color::rgb(30, 80, 200), Color::rgb(200, 80, 30)],
-        sequential_colors: Some(vec![Color::rgb(255, 0, 0), Color::rgb(0, 0, 255)]),
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
@@ -100,11 +98,12 @@ fn linear_color_legend_exports_domain_stops_and_ticks() {
     assert_close(legend.min, 0.0);
     assert_close(legend.max, 10.0);
     assert!(!legend.log);
-    assert_eq!(legend.stops.len(), 2);
-    assert_close(legend.stops[0].position, 0.0);
-    assert_close(legend.stops[1].position, 1.0);
-    assert_eq!(legend.stops[0].color, Color::rgb(255, 0, 0));
-    assert_eq!(legend.stops[1].color, Color::rgb(0, 0, 255));
+    assert_eq!(legend.stops.len(), 9);
+    let scheme = ColorScheme::morandi();
+    for (index, stop) in legend.stops.iter().enumerate() {
+        assert_close(stop.position, index as f64 / 8.0);
+        assert_eq!(stop.color, scheme.data_color(index as f64 / 8.0).unwrap());
+    }
     assert!(!legend.ticks.is_empty());
     assert_close(legend.ticks.first().unwrap().position, 0.0);
     assert_close(legend.ticks.last().unwrap().position, 1.0);

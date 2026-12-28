@@ -9,14 +9,14 @@
 )]
 
 use fof::{
-    Color, Element, LegendOrientation, Margin, PngError, ReaderState, Spec, Style, TextAnchor,
-    View, build_scene_with, to_png_with_legend, to_svg, to_svg_with_legend,
+    Color, ColorScheme, Element, LegendOrientation, Margin, PngError, ReaderState, Spec, Style,
+    TextAnchor, View, build_scene_with, to_png_with_legend, to_svg, to_svg_with_legend,
 };
 use serde_json::json;
 
 fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -24,8 +24,6 @@ fn style() -> Style {
         axis_width: 1.5,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![Color::rgb(30, 80, 200), Color::rgb(200, 80, 30)],
-        sequential_colors: None,
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
@@ -145,7 +143,7 @@ fn legend_elements_match_layout_and_visible_style() {
             y: 10.0,
             width: 12.0,
             height: 12.0,
-            fill: Some(Color::rgb(30, 80, 200)),
+            fill: Some(ColorScheme::morandi().category_colors(["east", "west"]).unwrap()["east"]),
             stroke: None,
             stroke_width: 0.0,
         }
@@ -225,9 +223,12 @@ fn to_svg_with_legend_includes_legend_elements() {
     assert!(!plain.contains(">west<"));
     assert!(with_legend.contains(">east<"));
     assert!(with_legend.contains(">west<"));
+    let east = ColorScheme::morandi().category_colors(["east", "west"]).unwrap()["east"];
     assert!(
-        with_legend
-            .contains("x=\"20\" y=\"10\" width=\"12\" height=\"12\" fill=\"rgb(30,80,200)\"")
+        with_legend.contains(&format!(
+            "x=\"20\" y=\"10\" width=\"12\" height=\"12\" fill=\"rgb({},{},{})\"",
+            east.r, east.g, east.b
+        ))
     );
     assert!(with_legend.len() > plain.len());
 }
@@ -259,8 +260,9 @@ fn to_png_with_legend_paints_swatch_pixels_and_reports_invalid_font() {
     );
     let decoded = tiny_skia::Pixmap::decode_png(&bytes).unwrap();
     let pixel = decoded.pixel(25, 15).unwrap();
+    let east = ColorScheme::morandi().category_colors(["east", "west"]).unwrap()["east"];
     assert_eq!(
         (pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()),
-        (30, 80, 200, 255)
+        (east.r, east.g, east.b, east.a)
     );
 }

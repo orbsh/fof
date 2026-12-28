@@ -8,14 +8,14 @@
 )]
 
 use fof::{
-    Code, Color, Datum, Domain, Element, Geometry, Margin, Mark, ReaderState, SceneError,
-    SeriesOverride, Shape, Spec, Style, View, build_scene, build_scene_with, validate,
+    Code, Color, ColorScheme, Datum, Domain, Element, Geometry, Margin, Mark, ReaderState,
+    SceneError, SeriesOverride, Shape, Spec, Style, View, build_scene, build_scene_with, validate,
 };
 use serde_json::json;
 
 fn style() -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -23,14 +23,12 @@ fn style() -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![Color::rgb(0, 0, 0), Color::rgb(255, 255, 255)],
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
         grid_color: None,
         grid_width: 1.0,
         donut_hole: 0.0,
-        sequential_colors: None,
         background: None,
         selection_color: None,
         hover_color: None,
@@ -142,9 +140,10 @@ fn continuous_colour_interpolates_the_palette() {
         })
         .collect();
     assert_eq!(fills.len(), 3);
-    assert_eq!(fills[0], Color::rgb(0, 0, 0));
-    assert_eq!(fills[1], Color::rgb(128, 128, 128));
-    assert_eq!(fills[2], Color::rgb(255, 255, 255));
+    let scheme = ColorScheme::morandi();
+    assert_eq!(fills[0], scheme.data_color(0.0).unwrap());
+    assert_eq!(fills[1], scheme.data_color(0.5).unwrap());
+    assert_eq!(fills[2], scheme.data_color(1.0).unwrap());
     let color_scale = scene
         .scales
         .iter()
@@ -186,9 +185,10 @@ fn continuous_log_colour_interpolates_logarithmically() {
             _ => None,
         })
         .collect();
-    assert_eq!(fills[0], Color::rgb(0, 0, 0));
-    assert_eq!(fills[1], Color::rgb(128, 128, 128));
-    assert_eq!(fills[2], Color::rgb(255, 255, 255));
+    let scheme = ColorScheme::morandi();
+    assert_eq!(fills[0], scheme.data_color(0.0).unwrap());
+    assert_eq!(fills[1], scheme.data_color(0.5).unwrap());
+    assert_eq!(fills[2], scheme.data_color(1.0).unwrap());
 }
 
 #[test]

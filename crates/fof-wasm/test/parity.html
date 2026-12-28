@@ -24,7 +24,26 @@ const style = {
   axis_width: 1,
   tick_length: 4,
   label_gap: 5,
-  series_colors: [rgba(30, 80, 200), rgba(200, 80, 30), rgba(40, 160, 90)],
+  color_scheme: {
+    lightness: 0.68,
+    chroma: 0.06,
+    hue_range: { start: 0, end: 360 },
+    category: {},
+    data: {
+      low: { l: 0.84, c: 0.035, h: 230 },
+      high: { l: 0.48, c: 0.1, h: 280 },
+    },
+    overrides: {
+      series: rgba(30, 80, 200),
+      east: rgba(30, 80, 200),
+      west: rgba(200, 80, 30),
+    },
+    highlight: {
+      hover: { lightness: 0.08, chroma: 0.02 },
+      focus: { lightness: 0.12, chroma: 0.03 },
+      selected: { lightness: -0.1, chroma: -0.01 },
+    },
+  },
   stroke_width: 2,
   point_radius: 4,
   size_range: [3, 9],
@@ -2715,9 +2734,9 @@ async function run() {
       && linearLegend.min === 0
       && linearLegend.max === 10
       && linearLegend.log === false
-      && linearLegend.stops.length === 3
+      && linearLegend.stops.length === 9
       && linearLegend.stops[0].position === 0
-      && linearLegend.stops[2].position === 1
+      && linearLegend.stops[8].position === 1
       && linearLegend.ticks.length > 0
       && linearLegend.ticks[0].position === 0
       && linearLegend.ticks[linearLegend.ticks.length - 1].position === 1,

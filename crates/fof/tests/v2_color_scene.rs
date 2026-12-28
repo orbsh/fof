@@ -13,7 +13,7 @@ use fof::{
 };
 use serde_json::json;
 
-fn style(scheme: Option<ColorScheme>) -> Style {
+fn style(scheme: ColorScheme) -> Style {
     Style {
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
@@ -22,14 +22,12 @@ fn style(scheme: Option<ColorScheme>) -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: Vec::new(),
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
         grid_color: None,
         grid_width: 1.0,
         donut_hole: 0.0,
-        sequential_colors: None,
         background: None,
         selection_color: None,
         hover_color: None,
@@ -69,7 +67,7 @@ fn scheme_drives_discrete_fills_and_legend() {
         }
     }))
     .unwrap();
-    let scene = build_scene(&spec, &view(), &style(Some(scheme.clone()))).unwrap();
+    let scene = build_scene(&spec, &view(), &style(scheme.clone())).unwrap();
     let expected = scheme.category_colors(["A", "B"]).unwrap();
     let fills: Vec<Color> = scene
         .elements
@@ -106,7 +104,7 @@ fn scheme_drives_continuous_fills_and_highlight() {
         }
     }))
     .unwrap();
-    let base_scene = build_scene(&spec, &view(), &style(Some(scheme.clone()))).unwrap();
+    let base_scene = build_scene(&spec, &view(), &style(scheme.clone())).unwrap();
     let fills: Vec<Color> = base_scene
         .elements
         .iter()
@@ -127,7 +125,7 @@ fn scheme_drives_continuous_fills_and_highlight() {
         &spec.data,
         &state,
         &view(),
-        &style(Some(scheme.clone())),
+        &style(scheme.clone()),
     )
     .unwrap();
     let hover_fills: Vec<Color> = hovered
@@ -162,6 +160,6 @@ fn invalid_color_scheme_is_reported_as_style_error() {
         }
     }))
     .unwrap();
-    let error = build_scene(&spec, &view(), &style(Some(scheme))).unwrap_err();
+    let error = build_scene(&spec, &view(), &style(scheme)).unwrap_err();
     assert!(error.to_string().contains("style.color_scheme"), "{error}");
 }

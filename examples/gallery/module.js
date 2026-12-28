@@ -77,7 +77,6 @@ const DEFAULT_COLOR_SCHEME = {
 };
 
 function colorSchemeFrom(given) {
-  if (given === null) return null;
   const base = DEFAULT_COLOR_SCHEME;
   if (!given || typeof given !== "object") return base;
   const overrides = {};
@@ -118,9 +117,6 @@ function styleFrom(el, options) {
   const error = resolveToken(el, "--error", "#c8501e");
   const warn = resolveToken(el, "--warn", "#28a05a");
   const boundary = resolveToken(el, "--border-color", "#d8d8d8");
-  const palette = Array.isArray(given.series_colors)
-    ? given.series_colors
-    : [accent, error, warn];
   const scheme = colorSchemeFrom(given.color_scheme);
   return {
     font_family: given.font_family ?? (computed.fontFamily || "system-ui, sans-serif"),
@@ -130,10 +126,7 @@ function styleFrom(el, options) {
     axis_width: given.axis_width ?? 1,
     tick_length: given.tick_length ?? 4,
     label_gap: given.label_gap ?? 5,
-    series_colors: palette.map((color) => toRgba(color)),
-    sequential_colors: Array.isArray(given.sequential_colors)
-      ? given.sequential_colors.map((color) => toRgba(color))
-      : null,
+    color_scheme: scheme,
     stroke_width: given.stroke_width ?? 2,
     point_radius: given.point_radius ?? 4,
     size_range: given.size_range ?? [3, 9],
@@ -141,25 +134,9 @@ function styleFrom(el, options) {
     grid_width: given.grid_width ?? 1,
     donut_hole: given.donut_hole ?? 0,
     background: given.background === null ? null : toRgba(given.background, background),
-    selection_color:
-      given.selection_color === null
-        ? null
-        : given.selection_color === undefined && scheme
-          ? null
-          : toRgba(given.selection_color, accent),
-    hover_color:
-      given.hover_color === null
-        ? null
-        : given.hover_color === undefined && scheme
-          ? null
-          : toRgba(given.hover_color, accent),
-    focus_color:
-      given.focus_color === null
-        ? null
-        : given.focus_color === undefined && scheme
-          ? null
-          : toRgba(given.focus_color, accent),
-    color_scheme: scheme,
+    selection_color: given.selection_color == null ? null : toRgba(given.selection_color, accent),
+    hover_color: given.hover_color == null ? null : toRgba(given.hover_color, accent),
+    focus_color: given.focus_color == null ? null : toRgba(given.focus_color, accent),
   };
 }
 

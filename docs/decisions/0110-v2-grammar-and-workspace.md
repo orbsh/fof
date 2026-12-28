@@ -67,11 +67,12 @@ contract:
 Keep the v1 pure-function model and carrier seams. Add v2 modules (`axis`, `curve`, `color`,
 `table`, `workspace`, `overlay`) and wire their semantics into `Spec`/`Style`/`Scene`/wasm
 incrementally on the `v2` branch. `theta` and `area` are removed rather than deprecated; old
-specs using them are rejected. `Style.color_scheme` is optional in JSON so existing test/style
-literals remain valid, but when set it is the source of truth for fills, legends, continuous
-colours and interaction highlights; explicit style highlight tokens still win. Discrete colour
-channels also emit legend entries without a declared `series`, and `hidden_series` can hide those
-colour categories by filtering rows on their discrete colour value.
+specs using them are rejected. `Style.color_scheme` is a required field whose JSON default is the
+Morandi scheme, and it is the sole source of fills, legends, continuous colours and interaction
+highlights; the legacy `series_colors`/`sequential_colors` arrays are removed, while explicit
+style highlight tokens still win. Discrete colour channels also emit legend entries without a
+declared `series`, and `hidden_series` can hide those colour categories by filtering rows on their
+discrete colour value.
 
 ## Consequences
 

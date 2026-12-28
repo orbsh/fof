@@ -8,12 +8,12 @@
     clippy::panic_in_result_fn
 )]
 
-use fof::{Color, Margin, PngError, Spec, Style, View, build_scene, to_png};
+use fof::{Color, ColorScheme, Margin, PngError, Spec, Style, View, build_scene, to_png};
 use serde_json::json;
 
 fn style(background: Option<Color>) -> Style {
     Style {
-        color_scheme: None,
+        color_scheme: fof::ColorScheme::morandi(),
         font_family: "Test Sans".to_string(),
         font_size: 12.0,
         text_color: Color::rgb(20, 20, 20),
@@ -21,18 +21,12 @@ fn style(background: Option<Color>) -> Style {
         axis_width: 1.0,
         tick_length: 4.0,
         label_gap: 5.0,
-        series_colors: vec![
-            Color::rgb(30, 80, 200),
-            Color::rgb(200, 80, 30),
-            Color::rgb(40, 160, 90),
-        ],
         stroke_width: 2.0,
         point_radius: 4.0,
         size_range: (3.0, 9.0),
         grid_color: None,
         grid_width: 1.0,
         donut_hole: 0.0,
-        sequential_colors: None,
         background,
         selection_color: None,
         hover_color: None,
@@ -72,6 +66,11 @@ fn font_data() -> Vec<u8> {
     std::fs::read(path.trim()).unwrap()
 }
 
+fn mark_pixel() -> (u8, u8, u8, u8) {
+    let color = ColorScheme::morandi().category_colors(["series"]).unwrap()["series"];
+    (color.r, color.g, color.b, color.a)
+}
+
 fn pixel(pixmap: &tiny_skia::Pixmap, x: u32, y: u32) -> (u8, u8, u8, u8) {
     let color = pixmap.pixel(x, y).unwrap();
     (color.red(), color.green(), color.blue(), color.alpha())
@@ -89,9 +88,9 @@ fn bar_example_rasterizes_background_bars_and_labels() {
     // Background.
     assert_eq!(pixel(&decoded, 0, 0), (255, 255, 255, 255));
     // Inside the first bar: Jan band 58.25..206.75, y 100..260.
-    assert_eq!(pixel(&decoded, 100, 150), (30, 80, 200, 255));
+    assert_eq!(pixel(&decoded, 100, 150), mark_pixel());
     // Inside the second bar: Feb band 223.25..371.75, y 20..260.
-    assert_eq!(pixel(&decoded, 300, 150), (30, 80, 200, 255));
+    assert_eq!(pixel(&decoded, 300, 150), mark_pixel());
     // Above the second bar's top (y < 20) is background.
     assert_eq!(pixel(&decoded, 300, 5), (255, 255, 255, 255));
 
@@ -141,7 +140,7 @@ fn point_circle_and_area_polygon_rasterize() {
     let scene = build_scene(&point, &view(), &style(Some(Color::rgb(255, 255, 255)))).unwrap();
     let decoded = tiny_skia::Pixmap::decode_png(&to_png(&scene, &font_data()).unwrap()).unwrap();
     // x domain 1 expands to 0.5..1.5 -> 215; y domain 10 expands to 9.5..10.5 -> 140.
-    assert_eq!(pixel(&decoded, 215, 140), (30, 80, 200, 255));
+    assert_eq!(pixel(&decoded, 215, 140), mark_pixel());
     // Radius 4: just outside the circle is background.
     assert_eq!(pixel(&decoded, 215 + 8, 140), (255, 255, 255, 255));
 
@@ -162,7 +161,7 @@ fn point_circle_and_area_polygon_rasterize() {
     let scene = build_scene(&area, &view(), &style(Some(Color::rgb(255, 255, 255)))).unwrap();
     let decoded = tiny_skia::Pixmap::decode_png(&to_png(&scene, &font_data()).unwrap()).unwrap();
     // Inside the area under the Jan-Feb slope.
-    assert_eq!(pixel(&decoded, 250, 200), (30, 80, 200, 255));
+    assert_eq!(pixel(&decoded, 250, 200), mark_pixel());
     // Above the slope is background.
     assert_eq!(pixel(&decoded, 250, 40), (255, 255, 255, 255));
 }
