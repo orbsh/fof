@@ -185,3 +185,56 @@ fn bars_use_translucent_fill_with_a_solid_outline() {
         assert_eq!(stroke_width, 1.0);
     }
 }
+
+
+#[test]
+fn polar_closed_line_uses_smoothed_catmull_rom_by_default() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "r1", "fields": {"dim": "A", "value": 10}},
+            {"id": "r2", "fields": {"dim": "B", "value": 14}},
+            {"id": "r3", "fields": {"dim": "C", "value": 9}},
+            {"id": "r4", "fields": {"dim": "D", "value": 12}}
+        ]},
+        "mark": "line",
+        "line": {"closed": true},
+        "encoding": {
+            "x": {"field": "dim", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let Geometry::Polyline { points } = &scene.marks[0].geometry else {
+        panic!("expected closed polar polyline");
+    };
+    assert_eq!(points.len(), 4 * 8 + 1);
+    assert_eq!(points.first(), points.last());
+    assert!(points.iter().all(|(x, y)| x.is_finite() && y.is_finite()));
+}
+
+
+#[test]
+fn polar_closed_filled_line_smooths_its_outline() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "r1", "fields": {"dim": "A", "value": 82}},
+            {"id": "r2", "fields": {"dim": "B", "value": 74}},
+            {"id": "r3", "fields": {"dim": "C", "value": 58}}
+        ]},
+        "mark": "line",
+        "line": {"closed": true, "fill": true},
+        "encoding": {
+            "x": {"field": "dim", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let Geometry::Polygon { points } = &scene.marks[0].geometry else {
+        panic!("expected filled polar polygon");
+    };
+    assert_eq!(points.len(), 3 * 8);
+}

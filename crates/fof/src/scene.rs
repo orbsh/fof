@@ -7,7 +7,7 @@
 //! SVG (and later PNG/canvas) backends consume.
 
 use crate::color::{ColorScheme, HighlightKind};
-use crate::curve::monotone_smooth;
+use crate::curve::{catmull_rom_smooth, monotone_smooth};
 use crate::data::{DataRow, Datum, evaluate};
 use crate::scale::{BandScale, LinearScale, LogScale, PointScale, SqrtScale, TimeScale, time_ms};
 use crate::spec::{
@@ -3633,6 +3633,17 @@ fn render_polar_path(
         if points.is_empty() {
             continue;
         }
+        let mut stroke_points = if spec.line.smooth {
+            catmull_rom_smooth(&points, spec.line.closed, 8).unwrap_or_else(|_| points.clone())
+        } else {
+            points.clone()
+        };
+        if spec.line.closed
+            && stroke_points.first() != stroke_points.last()
+            && let Some(first) = stroke_points.first().copied()
+        {
+            stroke_points.push(first);
+        }
         if spec.line.fill {
             let polygon = if let Some(segments) = stack {
                 let mut top_points = Vec::with_capacity(members.len());
@@ -3666,19 +3677,19 @@ fn render_polar_path(
                 let mut polygon = top_points;
                 polygon.extend(base_points.iter().rev().copied());
                 polygon
+            } else if spec.line.closed {
+                let mut polygon = stroke_points.clone();
+                if polygon.len() > 1 && polygon.first() == polygon.last() {
+                    polygon.pop();
+                }
+                polygon
             } else {
-                points.clone()
+                stroke_points.clone()
             };
             elements.push(Element::Polygon {
                 points: polygon.clone(),
                 fill: translucent_fill(fill),
             });
-            let mut stroke_points = points;
-            if spec.line.closed
-                && let Some(first) = stroke_points.first().copied()
-            {
-                stroke_points.push(first);
-            }
             elements.push(Element::Polyline {
                 points: stroke_points,
                 stroke: fill,
@@ -3694,12 +3705,6 @@ fn render_polar_path(
                 focused,
             });
         } else {
-            let mut stroke_points = points;
-            if spec.line.closed
-                && let Some(first) = stroke_points.first().copied()
-            {
-                stroke_points.push(first);
-            }
             elements.push(Element::Polyline {
                 points: stroke_points.clone(),
                 stroke: fill,

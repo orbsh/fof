@@ -90,8 +90,9 @@ pub struct LineStyle {
     /// always translucent (alpha scaled to 30%); the line stroke is always painted on top.
     #[serde(default)]
     pub fill: bool,
-    /// Smooth the visual path with curvature-balanced monotone cubic interpolation (data values
-    /// stay unchanged; tangents are damped only where curvature would peak inside a segment).
+    /// Smooth the visual path (data values stay unchanged): cartesian lines use Steffen monotone
+    /// cubic Hermite (d3 `curveMonotoneX`, the scheme AntV G2 v5 uses for smooth lines); polar
+    /// lines use centripetal Catmull-Rom (d3 `curveCatmullRomClosed`).
     #[serde(default = "default_smooth")]
     pub smooth: bool,
     /// Close the path back to its first point (for example a radar outline).

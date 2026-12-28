@@ -244,12 +244,12 @@ Known gaps:
   (`v2_stack_continuous` tests).
 - Smoothing quality review (recorded 2026-12-28 from visual review): PCHIP curvature maxima sit
   at knots for the trend-line series, but interior maxima appear on steep/non-uniform segments,
-  which reads as an unnatural bend between samples. First improvement landed: `monotone_smooth`
-  now runs a shape-preserving curvature-balancing tangent pass (`balance_curvature`): segments
-  with interior curvature higher than both endpoints scale their tangents toward zero (never
-  reversing sign, so the PCHIP monotonicity/no-new-extrema guarantee holds; linear runs are
-  untouched), repeating a short bounded number of rounds. Tests cover the hard segment and linear
-  invariance; broader smoothing-scheme alternatives remain open for review.
+  which reads as an unnatural bend between samples. Replaced the PCHIP/curvature-relaxation
+  scheme with AntV G2 v5's chosen algorithms (G2 `shape/line/smooth.ts`): cartesian lines use
+  Steffen monotone cubic Hermite (d3-shape `curveMonotoneX`; `monotone_tangents` implements
+  d3's `slope3`/`slope2`), and polar lines use centripetal Catmull-Rom (d3-shape
+  `curveCatmullRomClosed`; `catmull_rom_smooth`), both densified at 8 steps per segment.
+  Shape preservation/endpoints/linear exactness remain tested; polar radar now smooths too.
 
 No v1 migration shims; `theta`, `area` and the legacy `series_colors`/`sequential_colors`
 palette arrays are deleted. `Style.color_scheme` is the only colour source (defaulting to Morandi

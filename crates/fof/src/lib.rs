@@ -122,7 +122,7 @@ pub use controls::{
     CategoryColorControl, ChartControls, ControlOption, LegendControl, SelectControl,
     SliderControl, TableColumnControl, TableControls,
 };
-pub use curve::{CurveError, monotone_smooth};
+pub use curve::{CurveError, catmull_rom_smooth, monotone_smooth};
 pub use data::{DataRow, Datum};
 pub use interact::{
     Event, EventRow, HIT_TOLERANCE, Hit, Key, PointerEvent, axis_at_pixel, events, key_event,

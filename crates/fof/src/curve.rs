@@ -1,20 +1,17 @@
-//! v2 visual line smoothing: monotone cubic Hermite interpolation (PCHIP /
-//! Fritsch–Carlson). Shape-preserving, deterministic, no data mutation; the scene will use it
-//! for line/area visual style only.
+//! v2 visual line smoothing: Steffen monotone cubic Hermite (the scheme AntV G2 v5 uses for
+//! its `smooth` line shape: d3-shape `curveMonotoneX`) for cartesian paths, and centripetal
+//! Catmull-Rom (d3 `curveCatmullRomClosed`) for polar paths. Shape-preserving for monotone
+//! cartesian paths, deterministic, no data mutation; the scene uses it for line/area visual
+//! style only.
 
 use std::fmt;
 
-/// Sample a polyline with monotone cubic Hermite interpolation.
+/// Sample a cartesian polyline with Steffen monotone cubic Hermite interpolation (the d3
+/// `curveMonotoneX` / AntV G2 smooth algorithm).
 ///
 /// `points` must have strictly increasing x and finite coordinates. The result includes the
 /// first point followed by `steps` samples per segment, ending at the last input point.
 /// Monotone interpolation never invents a local extremum between two data points.
-///
-/// After the shape-preserving PCHIP tangents are chosen, a short curvature-balancing pass scales
-/// tangents down (toward zero, never reversing their sign) on segments whose curvature peaks
-/// strictly inside the segment rather than at its data endpoints. Straight runs are untouched
-/// because their curvature is zero; scaling down stays inside the PCHIP monotonicity region, so
-/// the no-invented-extremum guarantee holds.
 pub fn monotone_smooth(points: &[(f64, f64)], steps: usize) -> Result<Vec<(f64, f64)>, CurveError> {
     if steps == 0 {
         return Err(CurveError::InvalidSteps);
@@ -42,8 +39,7 @@ pub fn monotone_smooth(points: &[(f64, f64)], steps: usize) -> Result<Vec<(f64, 
     }
 
     let n = points.len();
-    let mut tangent = monotone_tangents(&h, &delta);
-    balance_curvature(&h, points, &mut tangent);
+    let tangent = monotone_tangents(&h, &delta);
     for value in &tangent {
         if !value.is_finite() {
             return Err(CurveError::NonFiniteValue);
@@ -77,6 +73,8 @@ pub fn monotone_smooth(points: &[(f64, f64)], steps: usize) -> Result<Vec<(f64, 
     Ok(out)
 }
 
+/// Steffen (1990) monotone tangents, matching d3-shape `curveMonotoneX` (the curve AntV G2 v5
+/// uses for `shape: 'smooth'`).
 fn monotone_tangents(h: &[f64], delta: &[f64]) -> Vec<f64> {
     let n = delta.len() + 1;
     let mut tangent = vec![0.0; n];
@@ -85,106 +83,102 @@ fn monotone_tangents(h: &[f64], delta: &[f64]) -> Vec<f64> {
         tangent[1] = delta[0];
         return tangent;
     }
+    let sign = |value: f64| if value < 0.0 { -1.0 } else { 1.0 };
     for index in 1..n - 1 {
-        let left = delta[index - 1];
-        let right = delta[index];
-        if left * right <= 0.0 {
-            tangent[index] = 0.0;
-        } else {
-            let w1 = 2.0 * h[index] + h[index - 1];
-            let w2 = h[index] + 2.0 * h[index - 1];
-            tangent[index] = (w1 + w2) / (w1 / left + w2 / right);
-        }
+        let h0 = h[index - 1];
+        let h1 = h[index];
+        let s0 = delta[index - 1];
+        let s1 = delta[index];
+        let p = (s0 * h1 + s1 * h0) / (h0 + h1);
+        tangent[index] = (sign(s0) + sign(s1)) * s0.abs().min(s1.abs()).min(0.5 * p.abs());
     }
-    tangent[0] = endpoint_tangent(h[0], h[1], delta[0], delta[1]);
+    // One-sided endpoint slopes (d3 `slope2`): reflect the first interior tangent back across
+    // the adjacent secant so the endpoint joins smoothly.
+    tangent[0] = (3.0 * delta[0] - tangent[1]) / 2.0;
     let last = n - 1;
-    tangent[last] = endpoint_tangent(h[last - 1], h[last - 2], delta[last - 1], delta[last - 2]);
+    tangent[last] = (3.0 * delta[last - 1] - tangent[last - 1]) / 2.0;
     tangent
 }
 
-const CURVATURE_RELAX_ROUNDS: usize = 16;
-const CURVATURE_RELAX_SAMPLES: usize = 12;
-const CURVATURE_RELAX_FACTOR: f64 = 0.8;
-
-fn segment_curvature(
-    y0: f64,
-    y1: f64,
-    dx: f64,
-    m0: f64,
-    m1: f64,
-    t: f64,
-) -> f64 {
-    if dx <= 0.0 {
-        return 0.0;
+/// Sample a polyline with centripetal Catmull-Rom interpolation (alpha = 0.5, matching d3-shape
+/// `curveCatmullRom` / `curveCatmullRomClosed`, used by AntV G2 v5 for polar smooth lines).
+///
+/// The curve passes through every input point. `closed` wraps the first/last points; the
+/// returned samples then start at the first input point and end there again. Inputs with fewer
+/// than three points are returned unchanged (a straight segment has nothing to smooth).
+pub fn catmull_rom_smooth(
+    points: &[(f64, f64)],
+    closed: bool,
+    steps: usize,
+) -> Result<Vec<(f64, f64)>, CurveError> {
+    if steps == 0 {
+        return Err(CurveError::InvalidSteps);
     }
-    let t2 = t * t;
-    let d1 = ((6.0 * t2 - 6.0 * t) * y0
-        + (3.0 * t2 - 4.0 * t + 1.0) * dx * m0
-        + (-6.0 * t2 + 6.0 * t) * y1
-        + (3.0 * t2 - 2.0 * t) * dx * m1)
-        / dx;
-    let d2 = ((12.0 * t - 6.0) * y0
-        + (6.0 * t - 4.0) * dx * m0
-        + (-12.0 * t + 6.0) * y1
-        + (6.0 * t - 2.0) * dx * m1)
-        / (dx * dx);
-    let denom = 1.0 + d1 * d1;
-    if !d1.is_finite() || !d2.is_finite() || denom <= 0.0 {
-        return 0.0;
+    if points.is_empty() {
+        return Ok(Vec::new());
     }
-    d2.abs() / denom.powf(1.5)
-}
-
-fn balance_curvature(h: &[f64], points: &[(f64, f64)], tangent: &mut [f64]) {
+    for (index, (x, y)) in points.iter().enumerate() {
+        if !x.is_finite() || !y.is_finite() {
+            return Err(CurveError::NonFinitePoint(index));
+        }
+    }
+    if points.len() < 3 {
+        return Ok(points.to_vec());
+    }
     let n = points.len();
-    if n < 3 {
-        return;
+    let segments = if closed { n } else { n - 1 };
+    let mut out = Vec::with_capacity(segments * steps + 1);
+    out.push(points[0]);
+    for segment in 0..segments {
+        let p1 = points[segment];
+        let p2 = if closed {
+            points[(segment + 1) % n]
+        } else {
+            points[segment + 1]
+        };
+        let p0 = if closed {
+            points[(segment + n - 1) % n]
+        } else if segment == 0 {
+            p1
+        } else {
+            points[segment - 1]
+        };
+        let p3 = if closed {
+            points[(segment + 2) % n]
+        } else if segment + 2 < n {
+            points[segment + 2]
+        } else {
+            p2
+        };
+        let knot = |a: (f64, f64), b: (f64, f64)| -> f64 {
+            let dx = b.0 - a.0;
+            let dy = b.1 - a.1;
+            (dx * dx + dy * dy).sqrt().sqrt().max(1e-9)
+        };
+        let t0 = 0.0;
+        let t1 = t0 + knot(p0, p1);
+        let t2 = t1 + knot(p1, p2);
+        let t3 = t2 + knot(p2, p3);
+        let span = t2 - t1;
+        for sample in 1..=steps {
+            let t = t1 + span * (sample as f64 / steps as f64);
+            let a1 = lerp_point(p0, p1, (t1 - t) / (t1 - t0), (t - t0) / (t1 - t0));
+            let a2 = lerp_point(p1, p2, (t2 - t) / (t2 - t1), (t - t1) / (t2 - t1));
+            let a3 = lerp_point(p2, p3, (t3 - t) / (t3 - t2), (t - t2) / (t3 - t2));
+            let b1 = lerp_point(a1, a2, (t2 - t) / (t2 - t0), (t - t0) / (t2 - t0));
+            let b2 = lerp_point(a2, a3, (t3 - t) / (t3 - t1), (t - t1) / (t3 - t1));
+            let c = lerp_point(b1, b2, (t2 - t) / span, (t - t1) / span);
+            if !c.0.is_finite() || !c.1.is_finite() {
+                return Err(CurveError::NonFiniteValue);
+            }
+            out.push(c);
+        }
     }
-    for _ in 0..CURVATURE_RELAX_ROUNDS {
-        let mut scale: Vec<f64> = vec![1.0; n];
-        let mut changed = false;
-        for index in 0..n - 1 {
-            let dx = h[index];
-            if dx <= 0.0 {
-                continue;
-            }
-            let y0 = points[index].1;
-            let y1 = points[index + 1].1;
-            let m0 = tangent[index];
-            let m1 = tangent[index + 1];
-            let endpoints = segment_curvature(y0, y1, dx, m0, m1, 0.0)
-                .max(segment_curvature(y0, y1, dx, m0, m1, 1.0));
-            let mut interior: f64 = 0.0;
-            for sample in 1..CURVATURE_RELAX_SAMPLES {
-                let t = sample as f64 / CURVATURE_RELAX_SAMPLES as f64;
-                interior = interior.max(segment_curvature(y0, y1, dx, m0, m1, t));
-            }
-            if interior > endpoints * (1.0 + 1e-6) + 1e-12 {
-                scale[index] = scale[index].min(CURVATURE_RELAX_FACTOR);
-                scale[index + 1] = scale[index + 1].min(CURVATURE_RELAX_FACTOR);
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
-        }
-        for (value, factor) in tangent.iter_mut().zip(scale) {
-            *value *= factor;
-        }
-    }
+    Ok(out)
 }
 
-fn endpoint_tangent(h_near: f64, h_far: f64, d_near: f64, d_far: f64) -> f64 {
-    if d_near == 0.0 {
-        return 0.0;
-    }
-    let mut tangent = ((2.0 * h_near + h_far) * d_near - h_near * d_far) / (h_near + h_far);
-    if tangent.signum() != d_near.signum() {
-        tangent = 0.0;
-    } else if d_near.signum() != d_far.signum() && tangent.abs() > 3.0 * d_near.abs() {
-        tangent = 3.0 * d_near;
-    }
-    tangent
+fn lerp_point(a: (f64, f64), b: (f64, f64), wa: f64, wb: f64) -> (f64, f64) {
+    (a.0 * wa + b.0 * wb, a.1 * wa + b.1 * wb)
 }
 
 /// Curve-smoothing error.
@@ -211,51 +205,54 @@ impl fmt::Display for CurveError {
 
 impl std::error::Error for CurveError {}
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn interior_vs_endpoint(h: f64, y0: f64, y1: f64, m0: f64, m1: f64) -> f64 {
-        let ends = segment_curvature(y0, y1, h, m0, m1, 0.0)
-            .max(segment_curvature(y0, y1, h, m0, m1, 1.0));
-        let interior = (1..32)
-            .map(|sample| segment_curvature(y0, y1, h, m0, m1, sample as f64 / 32.0))
-            .fold(0.0_f64, f64::max);
-        if ends > 0.0 { interior / ends } else { 0.0 }
+    #[test]
+    fn steffen_tangents_match_d3_curve_monotone_x() {
+        // Three points: the middle slope is zero at the local peak; endpoint slopes reflect the
+        // secant back across the middle tangent (d3 slope2): (3 * 1 - 0) / 2 = 1.5.
+        let points = [(0.0, 0.0), (1.0, 1.0), (2.0, 0.0)];
+        let sampled = monotone_smooth(&points, 2).unwrap();
+        assert!((sampled[1].0 - 0.5).abs() < 1e-12);
+        assert!(
+            (sampled[1].1 - 0.6875).abs() < 1e-12,
+            "Steffen midpoint {}",
+            sampled[1].1
+        );
+        assert!(sampled.iter().all(|(_, y)| *y <= 1.0 + 1e-12));
     }
 
     #[test]
-    fn curvature_relaxation_keeps_peaks_at_data_endpoints() {
-        let points = [(0.0, 0.0), (0.5, 1.0), (2.5, 8.0), (3.0, 8.2)];
-        let h: Vec<f64> = points.windows(2).map(|pair| pair[1].0 - pair[0].0).collect();
-        let delta: Vec<f64> = points
-            .windows(2)
-            .map(|pair| (pair[1].1 - pair[0].1) / (pair[1].0 - pair[0].0))
-            .collect();
-        let mut tangent = monotone_tangents(&h, &delta);
-        let before = interior_vs_endpoint(h[0], points[0].1, points[1].1, tangent[0], tangent[1]);
-        assert!(before > 1.0, "fixture should start with an interior curvature peak");
-        balance_curvature(&h, &points, &mut tangent);
-        assert!(tangent[0] >= 0.0 && tangent[1] >= 0.0 && tangent[2] >= 0.0 && tangent[3] >= 0.0);
-        for index in 0..points.len() - 1 {
-            let ratio = interior_vs_endpoint(
-                h[index],
-                points[index].1,
-                points[index + 1].1,
-                tangent[index],
-                tangent[index + 1],
-            );
-            assert!(ratio <= 1.02, "segment {index} still bends inside: {ratio}");
-        }
-    }
-
-    #[test]
-    fn curvature_relaxation_keeps_linear_runs_exact() {
+    fn monotone_smoothing_keeps_linear_runs_exact() {
         let points = [(0.0, 0.0), (1.0, 2.0), (2.0, 4.0), (3.0, 6.0)];
         let sampled = monotone_smooth(&points, 4).unwrap();
         for (x, y) in &sampled {
             assert!((y - 2.0 * x).abs() < 1e-12, "linear run bent at {x}: {y}");
         }
+    }
+
+    #[test]
+    fn catmull_rom_closed_passes_through_knots_and_closes() {
+        let points = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)];
+        let sampled = catmull_rom_smooth(&points, true, 4).unwrap();
+        assert_eq!(sampled.len(), points.len() * 4 + 1);
+        assert_eq!(sampled[0], points[0]);
+        assert_eq!(*sampled.last().unwrap(), points[0]);
+        for (index, point) in points.iter().enumerate() {
+            let at = sampled[index * 4];
+            assert!(
+                (at.0 - point.0).abs() < 1e-9 && (at.1 - point.1).abs() < 1e-9,
+                "knot {index}: {at:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn catmull_rom_short_paths_are_unchanged() {
+        let line = [(0.0, 0.0), (1.0, 1.0)];
+        assert_eq!(catmull_rom_smooth(&line, true, 4).unwrap(), line.to_vec());
+        assert_eq!(catmull_rom_smooth(&line, false, 4).unwrap(), line.to_vec());
     }
 }
