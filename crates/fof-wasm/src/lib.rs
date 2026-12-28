@@ -2267,6 +2267,20 @@ pub fn set_stack(id: u32, stack: JsValue) -> Result<(), JsValue> {
     mutate_reader_state(id, move |state| state.stack = stack)
 }
 
+/// Change the context's reader fill toggle (`null` returns to the mark default) and repaint.
+#[wasm_bindgen]
+pub fn set_fill(id: u32, fill: JsValue) -> Result<(), JsValue> {
+    let fill: Option<bool> = from_js(&fill, "fill").map_err(err)?;
+    mutate_reader_state(id, move |state| state.fill = fill)
+}
+
+/// Change the context's reader stroke toggle (`null` returns to the mark default) and repaint.
+#[wasm_bindgen]
+pub fn set_stroke(id: u32, stroke: JsValue) -> Result<(), JsValue> {
+    let stroke: Option<bool> = from_js(&stroke, "stroke").map_err(err)?;
+    mutate_reader_state(id, move |state| state.stroke = stroke)
+}
+
 /// Pin or clear one category colour override on the context's shared colour scheme and repaint.
 #[wasm_bindgen]
 pub fn set_category_color(id: u32, category: String, color: JsValue) -> Result<(), JsValue> {

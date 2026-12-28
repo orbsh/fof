@@ -7,7 +7,7 @@
     clippy::panic_in_result_fn
 )]
 
-use fof::{Color, Element, Geometry, Margin, Spec, Style, View, build_scene};
+use fof::{Color, Element, Geometry, Margin, ReaderState, Spec, Style, View, build_scene, build_scene_with};
 use serde_json::json;
 
 fn style() -> Style {
@@ -150,7 +150,7 @@ fn closed_line_returns_to_its_first_point() {
 
 
 #[test]
-fn bars_use_translucent_fill_with_a_solid_outline() {
+fn bars_default_to_translucent_fill_and_optional_outline() {
     let spec: Spec = serde_json::from_value(json!({
         "coordinate": "cartesian",
         "data": {"rows": [
@@ -179,7 +179,31 @@ fn bars_use_translucent_fill_with_a_solid_outline() {
         })
         .collect();
     assert_eq!(rects.len(), 2);
-    for (fill, stroke, stroke_width) in rects {
+    for (fill, stroke, stroke_width) in &rects {
+        assert_eq!(fill.a, 38);
+        assert_eq!(*stroke, None);
+        assert_eq!(*stroke_width, 0.0);
+    }
+    let outline = ReaderState {
+        stroke: Some(true),
+        ..ReaderState::default()
+    };
+    let scene = build_scene_with(&spec, &spec.data, &outline, &view(), &style()).unwrap();
+    let outlined: Vec<(Color, Option<Color>, f64)> = scene
+        .elements
+        .iter()
+        .filter_map(|element| match element {
+            Element::Rect {
+                fill: Some(fill),
+                stroke,
+                stroke_width,
+                ..
+            } => Some((*fill, *stroke, *stroke_width)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(outlined.len(), 2);
+    for (fill, stroke, stroke_width) in outlined {
         assert_eq!(fill.a, 38);
         assert_eq!(stroke, Some(Color::rgba(fill.r, fill.g, fill.b, 128)));
         assert_eq!(stroke_width, 1.0);
@@ -237,4 +261,15 @@ fn polar_closed_filled_line_smooths_its_outline() {
         panic!("expected filled polar polygon");
     };
     assert_eq!(points.len(), 3 * 8);
+}
+
+
+#[cfg(feature = "acc-carrier")]
+#[test]
+fn line_style_defaults_survive_acc_carrier_round_trip() {
+    let spec = spec(json!({"closed": true, "fill": true}));
+    let bytes = fof::encode_spec(&spec).unwrap();
+    let round: Spec = fof::decode_spec(&bytes).unwrap();
+    assert!(round.line.smooth, "smooth default lost through acc");
+    assert!(round.line.closed && round.line.fill);
 }

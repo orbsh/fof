@@ -2271,6 +2271,8 @@ struct RenderCtx<'a> {
     dodge: Option<&'a DodgeLayout>,
     color_scale: Option<&'a ColorScale>,
     shapes: &'a BTreeMap<String, Shape>,
+    fill: bool,
+    stroke: bool,
     plot: Plot,
 }
 
@@ -2475,9 +2477,9 @@ fn render_bar(
             y,
             width,
             height,
-            fill: Some(translucent_fill(fill)),
-            stroke: Some(fill),
-            stroke_width: BAR_STROKE_WIDTH,
+            fill: ctx.fill.then(|| translucent_fill(fill)),
+            stroke: ctx.stroke.then_some(fill),
+            stroke_width: if ctx.stroke { BAR_STROKE_WIDTH } else { 0.0 },
         });
         marks.push(MarkGeometry {
             mark: Mark::Bar,
@@ -2504,6 +2506,9 @@ fn render_point(
 ) -> Result<(), SceneError> {
     let spec = ctx.spec;
     let rows = ctx.rows;
+    if !ctx.fill {
+        return Ok(());
+    }
     let x_scale = ctx.x_scale;
     let y_scale = ctx.y_scale;
     let style = ctx.style;
@@ -2850,7 +2855,7 @@ fn render_path(
         {
             stroke_points.push(first);
         }
-        if spec.line.fill {
+        if ctx.fill {
             let y_linear = y_scale.linear().ok_or_else(|| {
                 render_error(
                     encoding_path("y").field("scale"),
@@ -2888,11 +2893,13 @@ fn render_path(
                 points: polygon.clone(),
                 fill: translucent_fill(fill),
             });
-            elements.push(Element::Polyline {
-                points: stroke_points.clone(),
-                stroke: fill,
-                stroke_width: style.stroke_width,
-            });
+            if ctx.stroke {
+                elements.push(Element::Polyline {
+                    points: stroke_points,
+                    stroke: fill,
+                    stroke_width: style.stroke_width,
+                });
+            }
             marks.push(MarkGeometry {
                 mark: Mark::Line,
                 rows: row_ids,
@@ -2902,7 +2909,7 @@ fn render_path(
                 hovered,
                 focused,
             });
-        } else {
+        } else if ctx.stroke {
             elements.push(Element::Polyline {
                 points: stroke_points.clone(),
                 stroke: fill,
@@ -2981,9 +2988,9 @@ fn render_rect(
             y,
             width,
             height,
-            fill: Some(fill),
-            stroke: None,
-            stroke_width: 0.0,
+            fill: ctx.fill.then(|| translucent_fill(fill)),
+            stroke: ctx.stroke.then_some(fill),
+            stroke_width: if ctx.stroke { BAR_STROKE_WIDTH } else { 0.0 },
         });
         marks.push(MarkGeometry {
             mark: Mark::Rect,
@@ -3060,11 +3067,13 @@ fn render_rule(
         let hovered = hover == Some(row.id.as_str());
         let focused = focus == Some(row.id.as_str());
         let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
-        elements.push(Element::Polyline {
-            points: points.clone(),
-            stroke: fill,
-            stroke_width: style.stroke_width,
-        });
+        if ctx.stroke {
+            elements.push(Element::Polyline {
+                points: points.clone(),
+                stroke: fill,
+                stroke_width: style.stroke_width,
+            });
+        }
         marks.push(MarkGeometry {
             mark: Mark::Rule,
             rows: vec![row.id.clone()],
@@ -3106,6 +3115,9 @@ fn render_text(
         overrides,
         focus: ctx.focus,
     };
+    if !ctx.fill {
+        return Ok(());
+    }
     for row in rows {
         let series = series_label(spec.series.as_ref(), row)?;
         let mut x = x_scale.position(
@@ -3376,19 +3388,23 @@ fn render_polar_bar(
         let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
         let points = wedge_points(cx, cy, r_inner, r_outer, angle_start, angle_end);
         if points.len() >= 3 {
-            elements.push(Element::Polygon {
-                points: points.clone(),
-                fill: translucent_fill(fill),
-            });
-            let mut outline = points;
-            if let Some(first) = outline.first().copied() {
-                outline.push(first);
+            if ctx.fill {
+                elements.push(Element::Polygon {
+                    points: points.clone(),
+                    fill: translucent_fill(fill),
+                });
             }
-            elements.push(Element::Polyline {
-                points: outline,
-                stroke: fill,
-                stroke_width: BAR_STROKE_WIDTH,
-            });
+            if ctx.stroke {
+                let mut outline = points;
+                if let Some(first) = outline.first().copied() {
+                    outline.push(first);
+                }
+                elements.push(Element::Polyline {
+                    points: outline,
+                    stroke: fill,
+                    stroke_width: BAR_STROKE_WIDTH,
+                });
+            }
         }
         marks.push(MarkGeometry {
             mark: Mark::Bar,
@@ -3417,6 +3433,9 @@ fn render_polar_point(
 ) -> Result<(), SceneError> {
     let spec = ctx.spec;
     let rows = ctx.rows;
+    if !ctx.fill {
+        return Ok(());
+    }
     let x_scale = ctx.x_scale;
     let y_scale = ctx.y_scale;
     let style = ctx.style;
@@ -3644,7 +3663,7 @@ fn render_polar_path(
         {
             stroke_points.push(first);
         }
-        if spec.line.fill {
+        if ctx.fill {
             let polygon = if let Some(segments) = stack {
                 let mut top_points = Vec::with_capacity(members.len());
                 let mut base_points = Vec::with_capacity(members.len());
@@ -3690,11 +3709,13 @@ fn render_polar_path(
                 points: polygon.clone(),
                 fill: translucent_fill(fill),
             });
-            elements.push(Element::Polyline {
-                points: stroke_points,
-                stroke: fill,
-                stroke_width: style.stroke_width,
-            });
+            if ctx.stroke {
+                elements.push(Element::Polyline {
+                    points: stroke_points,
+                    stroke: fill,
+                    stroke_width: style.stroke_width,
+                });
+            }
             marks.push(MarkGeometry {
                 mark: Mark::Line,
                 rows: row_ids,
@@ -3704,7 +3725,7 @@ fn render_polar_path(
                 hovered,
                 focused,
             });
-        } else {
+        } else if ctx.stroke {
             elements.push(Element::Polyline {
                 points: stroke_points.clone(),
                 stroke: fill,
@@ -4781,6 +4802,15 @@ fn build_scene_with_impl(
         }
         let mut group_spec = effective.clone();
         group_spec.mark = *group_mark;
+        let mut fill = state
+            .fill
+            .unwrap_or_else(|| group_spec.default_fill(*group_mark));
+        let stroke = state
+            .stroke
+            .unwrap_or_else(|| group_spec.default_stroke(*group_mark));
+        if *group_mark == Mark::Line && !matches!(y_scale, BuiltScale::Linear(_)) {
+            fill = false;
+        }
         let render_ctx = RenderCtx {
             spec: &group_spec,
             rows: group_rows,
@@ -4795,6 +4825,8 @@ fn build_scene_with_impl(
             dodge: dodge_layout.as_ref(),
             color_scale: color_scale.as_ref(),
             shapes: &shapes,
+            fill,
+            stroke,
             plot,
         };
         if cartesian {

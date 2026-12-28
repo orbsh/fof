@@ -16,6 +16,8 @@ fn reader_state_serializes_effective_fields_and_omits_defaults() {
         coordinate: None,
         mark: None,
         stack: None,
+        fill: None,
+        stroke: None,
         selection: vec!["r2".to_string(), "r1".to_string()],
         hover: Some("r1".to_string()),
         focus: Some("r2".to_string()),

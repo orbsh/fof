@@ -509,6 +509,8 @@ fn reader_state_and_presentation_round_trip_json() {
         coordinate: Some(fof::Coordinate::Cartesian),
         mark: Some(Mark::Point),
         stack: Some(StackMode::Off),
+        fill: None,
+        stroke: None,
         selection: vec!["a1".to_string()],
         hover: Some("a2".to_string()),
         focus: None,

@@ -28,6 +28,8 @@ fn sample_state() -> ReaderState {
         coordinate: Some(fof::Coordinate::Cartesian),
         mark: Some(Mark::Point),
         stack: Some(StackMode::Off),
+        fill: None,
+        stroke: None,
         selection: vec!["r1".to_string()],
         hover: Some("r2".to_string()),
         focus: None,

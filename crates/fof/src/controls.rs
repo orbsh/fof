@@ -7,7 +7,7 @@ use crate::color::{ColorScheme, ColorSchemeError};
 use crate::data::rows_from_data;
 use crate::scene::Color;
 use crate::spec::{
-    Coordinate, Data, Mark, Predicate, Presentation, ScaleType, SortKey, SortOrder, Spec, StackMode,
+    Coordinate, Data, Mark, Predicate, ScaleType, SortKey, SortOrder, Spec, StackMode,
 };
 use crate::state::ReaderState;
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,12 @@ impl<T: Copy + PartialEq> SelectControl<T> {
                 .collect(),
         }
     }
+}
+
+/// A boolean toggle control (for example fill/stroke).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToggleControl {
+    pub value: bool,
 }
 
 /// A continuous slider control (for example colour lightness/chroma).
@@ -100,6 +106,10 @@ pub struct ChartControls {
     pub coordinate: SelectControl<Coordinate>,
     pub mark: SelectControl<Mark>,
     pub stack: SelectControl<StackMode>,
+    /// Fill toggle, present when the current mark supports fill (bar/line/rect/point/text).
+    pub fill: Option<ToggleControl>,
+    /// Stroke toggle, present when the current mark supports stroke (bar/line/rect/rule).
+    pub stroke: Option<ToggleControl>,
     pub lightness: SliderControl,
     pub chroma: SliderControl,
     pub categories: Vec<CategoryColorControl>,
@@ -143,11 +153,13 @@ impl ChartControls {
         let mark = reader.mark.unwrap_or(spec.mark);
         let stack = reader.stack.unwrap_or(StackMode::Off);
         let categories = category_names(spec, &spec.data);
+        let fill = reader.fill.unwrap_or_else(|| spec.default_fill(mark));
+        let stroke = reader.stroke.unwrap_or_else(|| spec.default_stroke(mark));
         Self::build(
             coordinate,
             mark,
             stack,
-            &spec.presentation,
+            (fill, stroke),
             scheme,
             categories,
             &reader.hidden_series,
@@ -161,7 +173,7 @@ impl ChartControls {
         coordinate: Coordinate,
         mark: Mark,
         stack: StackMode,
-        _presentation: &Presentation,
+        (fill, stroke): (bool, bool),
         scheme: &crate::color::ColorScheme,
         categories: impl IntoIterator<Item = String>,
         hidden_series: &[String],
@@ -199,6 +211,10 @@ impl ChartControls {
             coordinate: SelectControl::new(coordinate, coordinate_options.to_vec()),
             mark: SelectControl::new(mark, mark_options.to_vec()),
             stack: SelectControl::new(stack, stack_options.to_vec()),
+            fill: mark.supports_fill().then_some(ToggleControl { value: fill }),
+            stroke: mark
+                .supports_stroke()
+                .then_some(ToggleControl { value: stroke }),
             lightness: SliderControl {
                 value: scheme.lightness,
                 min: 0.0,

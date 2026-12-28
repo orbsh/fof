@@ -490,8 +490,8 @@ fn svg_output_contains_the_paint_list_and_escapes_text() {
     let series = ColorScheme::morandi().category_colors(["series"]).unwrap()["series"];
     assert!(
         svg.contains(&format!(
-            "fill=\"rgba({},{},{},0.3)\" stroke=\"rgb({},{},{})\" stroke-width=\"1\"",
-            series.r, series.g, series.b, series.r, series.g, series.b
+            "fill=\"rgba({},{},{},0.3)\"",
+            series.r, series.g, series.b
         )),
         "{svg}"
     );
@@ -510,15 +510,15 @@ fn svg_for_the_bar_example_is_stable() {
     let series = ColorScheme::morandi().category_colors(["series"]).unwrap()["series"];
     assert!(
         svg.contains(&format!(
-            "<rect x=\"58.25\" y=\"100\" width=\"148.5\" height=\"160\" fill=\"rgba({},{},{},0.3)\" stroke=\"rgb({},{},{})\" stroke-width=\"1\"/>",
-            series.r, series.g, series.b, series.r, series.g, series.b
+            "<rect x=\"58.25\" y=\"100\" width=\"148.5\" height=\"160\" fill=\"rgba({},{},{},0.3)\"/>",
+            series.r, series.g, series.b
         )),
         "{svg}"
     );
     assert!(
         svg.contains(&format!(
-            "<rect x=\"223.25\" y=\"20\" width=\"148.5\" height=\"240\" fill=\"rgba({},{},{},0.3)\" stroke=\"rgb({},{},{})\" stroke-width=\"1\"/>",
-            series.r, series.g, series.b, series.r, series.g, series.b
+            "<rect x=\"223.25\" y=\"20\" width=\"148.5\" height=\"240\" fill=\"rgba({},{},{},0.3)\"/>",
+            series.r, series.g, series.b
         )),
         "{svg}"
     );

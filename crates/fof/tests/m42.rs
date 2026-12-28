@@ -107,7 +107,7 @@ fn focused_row_paints_with_focus_color_and_marks_geometry() {
         "{colors:?}"
     );
     let svg = to_svg(&scene, &style());
-    assert!(svg.contains("stroke=\"rgb(0,128,255)\""), "{svg}");
+    assert!(svg.contains("fill=\"rgba(0,128,255,0.3)\""), "{svg}");
     let value = serde_json::to_value(&scene.marks[0]).unwrap();
     assert_eq!(value["focused"], true);
     assert_eq!(value["selected"], false);

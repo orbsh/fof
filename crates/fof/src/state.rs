@@ -23,6 +23,12 @@ pub struct ReaderState {
     /// spec's own stack transform.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack: Option<StackMode>,
+    /// Reader fill toggle override; absent uses the mark default (and `spec.line.fill` for lines).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<bool>,
+    /// Reader stroke toggle override; absent uses the mark default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<bool>,
     /// Selected row ids (row identity is the row's `data.id`); order is first selection order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub selection: Vec<String>,

@@ -108,13 +108,17 @@ fn rect_draws_band_cells_with_continuous_colour() {
         })
         .collect();
     let scheme = ColorScheme::morandi();
+    let expected = [
+        scheme.data_color(0.0).unwrap(),
+        scheme.data_color(1.0).unwrap(),
+        scheme.data_color(0.5).unwrap(),
+    ];
     assert_eq!(
         fills,
-        vec![
-            scheme.data_color(0.0).unwrap(),
-            scheme.data_color(1.0).unwrap(),
-            scheme.data_color(0.5).unwrap()
-        ]
+        expected
+            .into_iter()
+            .map(|color| Color { a: 77, ..color })
+            .collect::<Vec<_>>()
     );
     assert_eq!(scene.hit_test(132.5, 200.0, 0.0).unwrap().row, "r1");
 

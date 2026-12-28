@@ -201,6 +201,10 @@ function handleChartEvent(event, value) {
       reduceWorkspace({ set_mark: { mark: value.value } });
     } else if (value.control === "stack") {
       reduceWorkspace({ set_stack: { stack: value.value } });
+    } else if (value.control === "fill") {
+      reduceWorkspace({ set_fill: { fill: value.value } });
+    } else if (value.control === "stroke") {
+      reduceWorkspace({ set_stroke: { stroke: value.value } });
     } else if (value.control === "lightness") {
       reduceWorkspace({ set_color_params: { lightness: value.value, chroma: null } });
     } else if (value.control === "chroma") {

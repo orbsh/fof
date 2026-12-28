@@ -321,7 +321,7 @@ fn selection_and_hover_highlight_marks_and_are_pruned_to_data() {
                 stroke_width,
                 height,
                 ..
-            } if *stroke_width > 0.0 && *height < 300.0 => Some(*fill),
+            } if *stroke_width == 0.0 && *height < 300.0 => Some(*fill),
             _ => None,
         })
         .collect();
@@ -345,7 +345,7 @@ fn selection_and_hover_highlight_marks_and_are_pruned_to_data() {
             stroke_width,
             height,
             ..
-        } if *stroke_width > 0.0 && *height < 300.0 => *fill,
+        } if *stroke_width == 0.0 && *height < 300.0 => *fill,
         _ => None,
     });
     assert_eq!(first_fill, Some(Color::rgba(255, 0, 0, 77)));
@@ -361,7 +361,7 @@ fn selection_and_hover_highlight_marks_and_are_pruned_to_data() {
             stroke_width,
             height,
             ..
-        } if *stroke_width > 0.0 && *height < 300.0 => *fill,
+        } if *stroke_width == 0.0 && *height < 300.0 => *fill,
         _ => None,
     });
     let scheme = ColorScheme::morandi();

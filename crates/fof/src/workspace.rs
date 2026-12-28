@@ -64,6 +64,12 @@ pub struct WorkspaceState {
     pub mark: Option<Mark>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stack: Option<StackMode>,
+    /// Shared reader fill toggle override (absent = mark default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<bool>,
+    /// Shared reader stroke toggle override (absent = mark default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stroke: Option<bool>,
     /// Shared range brush on a linear position axis.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub brush: Option<Brush>,
@@ -89,6 +95,8 @@ impl WorkspaceState {
             coordinate: None,
             mark: None,
             stack: None,
+            fill: None,
+            stroke: None,
             brush: None,
             hidden_series: Vec::new(),
             zoom: None,
@@ -288,6 +296,14 @@ impl WorkspaceState {
             .unwrap_or(base_spec.coordinate);
         let mark = self.mark.or(base_reader.mark).unwrap_or(base_spec.mark);
         let stack = self.stack.or(base_reader.stack).unwrap_or(StackMode::Off);
+        let fill = self
+            .fill
+            .or(base_reader.fill)
+            .unwrap_or_else(|| base_spec.default_fill(mark));
+        let stroke = self
+            .stroke
+            .or(base_reader.stroke)
+            .unwrap_or_else(|| base_spec.default_stroke(mark));
         let hidden = if self.hidden_series.is_empty() {
             base_reader.hidden_series.clone()
         } else {
@@ -298,7 +314,7 @@ impl WorkspaceState {
             coordinate,
             mark,
             stack,
-            &base_spec.presentation,
+            (fill, stroke),
             &self.color_scheme,
             categories,
             &hidden,
@@ -311,6 +327,8 @@ impl WorkspaceState {
             coordinate: self.coordinate.or(base.coordinate),
             mark: self.mark.or(base.mark),
             stack: self.stack.or(base.stack),
+            fill: self.fill.or(base.fill),
+            stroke: self.stroke.or(base.stroke),
             selection: self.selection.clone(),
             hover: self.hover.clone(),
             focus: self.focus.clone(),
@@ -432,6 +450,18 @@ impl WorkspaceState {
             WorkspaceAction::SetStack { stack } => {
                 if next.stack != stack {
                     next.stack = stack;
+                    effects.push(WorkspaceEffect::PresentationChanged);
+                }
+            }
+            WorkspaceAction::SetFill { fill } => {
+                if next.fill != fill {
+                    next.fill = fill;
+                    effects.push(WorkspaceEffect::PresentationChanged);
+                }
+            }
+            WorkspaceAction::SetStroke { stroke } => {
+                if next.stroke != stroke {
+                    next.stroke = stroke;
                     effects.push(WorkspaceEffect::PresentationChanged);
                 }
             }
@@ -680,6 +710,12 @@ pub enum WorkspaceAction {
     },
     SetStack {
         stack: Option<StackMode>,
+    },
+    SetFill {
+        fill: Option<bool>,
+    },
+    SetStroke {
+        stroke: Option<bool>,
     },
     SetBrush {
         brush: Option<Brush>,
