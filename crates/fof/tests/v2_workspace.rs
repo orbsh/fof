@@ -875,7 +875,7 @@ fn remote_table_model_applies_projection_selection_and_revision() {
 }
 
 #[test]
-fn controls_only_offer_presentation_choices() {
+fn controls_offer_universal_display_choices() {
     let base: Spec = serde_json::from_value(json!({
         "coordinate": "cartesian",
         "data": {"rows": []},
@@ -898,7 +898,7 @@ fn controls_only_offer_presentation_choices() {
             .iter()
             .any(|option| option.value == fof::Coordinate::Polar)
     );
-    assert_eq!(controls.mark.options.len(), 2);
+    assert_eq!(controls.mark.options.len(), 6);
     assert!(
         controls
             .mark
@@ -906,7 +906,7 @@ fn controls_only_offer_presentation_choices() {
             .iter()
             .any(|option| option.value == fof::Mark::Line)
     );
-    assert_eq!(controls.stack.options.len(), 2);
+    assert_eq!(controls.stack.options.len(), 3);
     assert!(
         controls
             .stack
@@ -928,8 +928,8 @@ fn controls_only_offer_presentation_choices() {
     let bare = WorkspaceState::new(data())
         .controls(&no_presentation, &fof::ReaderState::default())
         .unwrap();
-    assert_eq!(bare.coordinate.options.len(), 1);
-    assert_eq!(bare.mark.options.len(), 1);
+    assert_eq!(bare.coordinate.options.len(), 2);
+    assert_eq!(bare.mark.options.len(), 6);
 }
 
 #[test]

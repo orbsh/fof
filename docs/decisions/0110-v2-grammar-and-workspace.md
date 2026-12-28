@@ -45,8 +45,10 @@ contract:
   workspace state on each read, so hosts never keep a parallel palette or presentation copy;
   external action changes update the next control snapshot (`ChartControls::for_spec` and wasm
   `chart_controls` expose the same descriptors for a standalone spec/reader/style mount), and
-  select option lists only include the spec's offered `presentation` choices plus the current
-  value so unsupported switches are not offered by the UI; `TableControls` provides the
+  select option lists expose the universal coordinate/mark/stack vocabulary (the spec's own
+  choice is only the initial recommendation; a reader choice that cannot be drawn falls back to
+  a compatible mark instead of being rejected); every chart carries the settings panel, while
+  `TableControls` provides the
   table-side counterpart (column visibility/sort indicators, paging, page-size options and local
   filter) derived from the table view state;
 - chart tooltips target a guide object rather than the mark stroke: cartesian line/point hovers

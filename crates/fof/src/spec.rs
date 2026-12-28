@@ -639,8 +639,9 @@ impl Encoding {
     }
 }
 
-/// Presentation switches offered to the reader. The engine ships no defaults: an empty
-/// presentation offers no switches (ADR 0002, ADR 0009).
+/// Presentation metadata retained in specs. Display switches are universal in v2 (every chart
+/// exposes all coordinates/marks/stack modes and the initial spec choice is only a recommendation),
+/// so this field no longer gates the reader's choices.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]

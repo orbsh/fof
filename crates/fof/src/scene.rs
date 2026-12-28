@@ -2972,12 +2972,12 @@ fn render_text(
     let selection = ctx.selection;
     let hover = ctx.hover;
     let focus = ctx.focus;
-    let Some(text_channel) = &spec.encoding.text else {
-        return Err(render_error(
-            encoding_path("text"),
-            "text mark requires a text channel",
-        ));
-    };
+    let text_field = spec
+        .encoding
+        .text
+        .as_ref()
+        .map(|channel| channel.field.as_str())
+        .unwrap_or(spec.encoding.y.field.as_str());
     let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
     let fill_ctx = FillCtx {
         color_scale: ctx.color_scale,
@@ -3012,12 +3012,7 @@ fn render_text(
                 LayoutAxis::Y => y += dodge_offset(y_scale, slot, count),
             }
         }
-        let label = field_required(
-            row,
-            &text_channel.field,
-            &encoding_path("text").field("field"),
-        )?
-        .label();
+        let label = field_required(row, text_field, &encoding_path("text").field("field"))?.label();
         let selected = selection.contains(&row.id);
         let hovered = hover == Some(row.id.as_str());
         let focused = focus == Some(row.id.as_str());
@@ -3793,6 +3788,68 @@ fn check_series_color(spec: &Spec) -> Result<(), SceneError> {
     Ok(())
 }
 
+fn mark_compatible(mark: Mark, coordinate: Coordinate, spec: &Spec) -> bool {
+    let x = spec.encoding.x.scale;
+    let y = spec.encoding.y.scale;
+    match coordinate {
+        Coordinate::Cartesian => match mark {
+            Mark::Bar => {
+                (x == ScaleType::Band && matches!(y, ScaleType::Linear | ScaleType::Sqrt))
+                    || (matches!(x, ScaleType::Linear | ScaleType::Sqrt)
+                        && y == ScaleType::Band)
+            }
+            Mark::Line => matches!(
+                y,
+                ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
+            ),
+            Mark::Rect => x == ScaleType::Band && y == ScaleType::Band,
+            Mark::Rule => {
+                (matches!(
+                    y,
+                    ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
+                ) && matches!(x, ScaleType::Band | ScaleType::Point))
+                    || (matches!(
+                        x,
+                        ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
+                    ) && matches!(y, ScaleType::Band | ScaleType::Point))
+            }
+            Mark::Point | Mark::Text => true,
+        },
+        Coordinate::Polar => match mark {
+            Mark::Bar => {
+                x == ScaleType::Band && matches!(y, ScaleType::Linear | ScaleType::Sqrt)
+            }
+            Mark::Line | Mark::Point => true,
+            Mark::Rect | Mark::Rule | Mark::Text => false,
+        },
+    }
+}
+
+fn choose_mark(requested: Mark, coordinate: Coordinate, spec: &Spec) -> Mark {
+    if mark_compatible(requested, coordinate, spec) {
+        return requested;
+    }
+    let candidates: &[Mark] = match coordinate {
+        Coordinate::Polar => match requested {
+            Mark::Rule => &[Mark::Line, Mark::Bar, Mark::Point],
+            Mark::Text => &[Mark::Point, Mark::Line, Mark::Bar],
+            _ => &[Mark::Bar, Mark::Line, Mark::Point],
+        },
+        Coordinate::Cartesian => match requested {
+            Mark::Bar => &[Mark::Line, Mark::Point, Mark::Bar],
+            Mark::Rect => &[Mark::Bar, Mark::Line, Mark::Point],
+            Mark::Rule => &[Mark::Line, Mark::Point, Mark::Rule, Mark::Bar],
+            Mark::Text => &[Mark::Point, Mark::Bar, Mark::Line],
+            _ => &[Mark::Bar, Mark::Line, Mark::Point],
+        },
+    };
+    candidates
+        .iter()
+        .copied()
+        .find(|mark| mark_compatible(*mark, coordinate, spec))
+        .unwrap_or(Mark::Point)
+}
+
 fn build_scene_with_impl(
     spec: &Spec,
     data: &Data,
@@ -3800,26 +3857,13 @@ fn build_scene_with_impl(
     view: &View,
     style: &Style,
 ) -> Result<Scene, SceneError> {
-    let mut effective = spec.clone();
-    effective.data = data.clone();
+    let mut declared = spec.clone();
+    declared.data = data.clone();
+    validate(&declared).map_err(SceneError::Invalid)?;
+    let mut effective = declared;
 
     if let Some(coordinate) = state.coordinate {
-        if coordinate != spec.coordinate && !spec.presentation.coordinates.contains(&coordinate) {
-            return Err(render_error(
-                Path::new().field("state").field("coordinate"),
-                format!("coordinate {coordinate:?} is not offered by the presentation"),
-            ));
-        }
         effective.coordinate = coordinate;
-    }
-    if let Some(mark) = state.mark {
-        if mark != spec.mark && !spec.presentation.marks.contains(&mark) {
-            return Err(render_error(
-                Path::new().field("state").field("mark"),
-                format!("mark {mark:?} is not offered by the presentation"),
-            ));
-        }
-        effective.mark = mark;
     }
     if effective
         .axis_layout
@@ -3839,21 +3883,54 @@ fn build_scene_with_impl(
             }
         }
     }
+    let presentation_override = state.coordinate.is_some() || state.mark.is_some();
+    let requested_mark = state.mark.unwrap_or(spec.mark);
+    if presentation_override {
+        effective.mark = choose_mark(requested_mark, effective.coordinate, &effective);
+        if effective.mark != Mark::Point {
+            effective.encoding.shape = None;
+            effective.encoding.size = None;
+        }
+        if effective.mark != Mark::Text {
+            effective.encoding.text = None;
+        }
+        if effective.mark == Mark::Line && effective.encoding.y.scale != ScaleType::Linear {
+            effective.line.fill = false;
+        }
+        let unit_extent_allowed =
+            effective.coordinate == Coordinate::Polar && effective.mark == Mark::Bar;
+        if let Some(layout) = effective.axis_layout.as_mut()
+            && layout.unit_extent
+            && !unit_extent_allowed
+        {
+            layout.unit_extent = false;
+        }
+    } else {
+        effective.mark = requested_mark;
+    }
 
     let default_stack = stack_default(&effective)?;
-    let stack_mode = match state.stack {
-        Some(mode) => {
-            if mode != default_stack.mode && !spec.presentation.stack.contains(&mode) {
-                return Err(render_error(
-                    Path::new().field("state").field("stack"),
-                    format!("stack mode {mode:?} is not offered by the presentation"),
-                ));
-            }
-            mode
+    let stack_override = state.stack.is_some();
+    let requested_stack = state.stack.unwrap_or(default_stack.mode);
+    let stack_ok = match (effective.mark, requested_stack) {
+        (Mark::Bar, stack) => {
+            let vertical = effective.encoding.x.scale == ScaleType::Band;
+            let expected = if vertical { StackMode::Y } else { StackMode::X };
+            stack != StackMode::Off && stack == expected
         }
-        None => default_stack.mode,
+        (Mark::Line, StackMode::Y) => matches!(
+            effective.encoding.x.scale,
+            ScaleType::Band | ScaleType::Point
+        ),
+        (_, StackMode::Off) => true,
+        _ => false,
     };
-    let stack_path = if state.stack.is_some() {
+    let stack_mode = if stack_override && !stack_ok {
+        StackMode::Off
+    } else {
+        requested_stack
+    };
+    let stack_path = if stack_override {
         Path::new().field("state").field("stack")
     } else {
         default_stack
@@ -3861,8 +3938,6 @@ fn build_scene_with_impl(
             .clone()
             .unwrap_or_else(|| Path::new().field("state").field("stack"))
     };
-
-    validate(&effective).map_err(SceneError::Invalid)?;
     if let Some(brush) = state.brush {
         if effective.interaction.brush != Some(brush.axis) {
             return Err(render_error(
@@ -4205,13 +4280,13 @@ fn build_scene_with_impl(
         Mark::Point => {}
     }
 
-    if effective.encoding.text.is_some() && effective.mark != Mark::Text {
+    if !presentation_override && effective.encoding.text.is_some() && effective.mark != Mark::Text {
         return Err(render_error(
             encoding_path("text"),
             "text channel is supported on text marks",
         ));
     }
-    if effective.mark == Mark::Text && effective.encoding.text.is_none() {
+    if !presentation_override && effective.mark == Mark::Text && effective.encoding.text.is_none() {
         return Err(render_error(
             Path::new().field("mark"),
             "text mark requires a text channel",
@@ -4219,27 +4294,14 @@ fn build_scene_with_impl(
     }
 
     let cartesian = effective.coordinate == Coordinate::Cartesian;
-    if !cartesian {
-        match effective.coordinate {
-            Coordinate::Polar => {
-                if !matches!(
-                    effective.encoding.y.scale,
-                    ScaleType::Linear | ScaleType::Sqrt
-                ) {
-                    return Err(render_error(
-                        encoding_path("y").field("scale"),
-                        "polar requires a linear or sqrt y scale",
-                    ));
-                }
-                if effective.mark == Mark::Bar && effective.encoding.x.scale != ScaleType::Band {
-                    return Err(render_error(
-                        Path::new().field("mark"),
-                        "polar bar requires a band x scale",
-                    ));
-                }
-            }
-            Coordinate::Cartesian => {}
-        }
+    if !cartesian
+        && effective.mark == Mark::Bar
+        && effective.encoding.x.scale != ScaleType::Band
+    {
+        return Err(render_error(
+            Path::new().field("mark"),
+            "polar bar requires a band x scale",
+        ));
     }
 
     let has_bar =
@@ -4672,11 +4734,18 @@ fn build_scene_with_impl(
         _ => None,
     };
     let controls = Controls {
-        coordinates: spec.presentation.coordinates.clone(),
+        coordinates: vec![Coordinate::Cartesian, Coordinate::Polar],
         coordinate: effective.coordinate,
-        marks: spec.presentation.marks.clone(),
+        marks: vec![
+            Mark::Bar,
+            Mark::Line,
+            Mark::Point,
+            Mark::Rect,
+            Mark::Rule,
+            Mark::Text,
+        ],
         mark: effective.mark,
-        stack: spec.presentation.stack.clone(),
+        stack: vec![StackMode::Off, StackMode::X, StackMode::Y],
         stack_mode,
         legend,
         color_legend,

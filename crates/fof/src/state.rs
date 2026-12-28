@@ -13,10 +13,10 @@ use std::collections::BTreeSet;
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ReaderState {
-    /// Coordinate choice; must be offered by the spec's presentation when it differs.
+    /// Coordinate choice; any coordinate is accepted (an incompatible combination falls back).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coordinate: Option<Coordinate>,
-    /// Mark choice; must be offered by the spec's presentation when it differs.
+    /// Mark choice; any mark is accepted (an incompatible combination falls back).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<Mark>,
     /// Stack mode choice; must be offered by the spec's presentation when it differs from the

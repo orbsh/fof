@@ -164,38 +164,58 @@ fn build_with_data_uses_the_supplied_table() {
 }
 
 #[test]
-fn mark_switch_needs_a_declared_switch_and_revalidates() {
+fn mark_switch_is_universal_and_falls_back_without_rejecting_the_reader() {
     let base = parse(include_str!("../../../examples/bar.json"));
     let state = ReaderState {
         mark: Some(Mark::Point),
         ..ReaderState::default()
     };
-    let error = build_scene_with(&base, &base.data, &state, &view(), &style()).unwrap_err();
-    assert!(matches!(
-        error,
-        SceneError::Render { ref path, .. } if path.to_string() == "state.mark"
-    ));
-
-    let mut spec = base.clone();
-    spec.presentation.marks = vec![Mark::Point, Mark::Line];
-    let scene = build_scene_with(&spec, &spec.data, &state, &view(), &style()).unwrap();
+    let scene = build_scene_with(&base, &base.data, &state, &view(), &style()).unwrap();
     assert_eq!(scene.marks.len(), 2);
     assert_eq!(scene.marks[0].mark, Mark::Point);
     assert_eq!(scene.controls.mark, Mark::Point);
-    assert_eq!(scene.controls.marks, vec![Mark::Point, Mark::Line]);
+    assert_eq!(
+        scene.controls.marks,
+        vec![
+            Mark::Bar,
+            Mark::Line,
+            Mark::Point,
+            Mark::Rect,
+            Mark::Rule,
+            Mark::Text
+        ]
+    );
 
-    // Switching to bar on the line example fails validation of the effective spec (bar wants band).
+    // Every reader mark is accepted; an incompatible one renders a supported fallback.
     let line = parse(include_str!("../../../examples/line-series.json"));
-    let mut line_spec = line.clone();
-    line_spec.presentation.marks = vec![Mark::Bar];
     let state = ReaderState {
         mark: Some(Mark::Bar),
         ..ReaderState::default()
     };
-    assert!(matches!(
-        build_scene_with(&line_spec, &line_spec.data, &state, &view(), &style()).unwrap_err(),
-        SceneError::Invalid(_)
-    ));
+    let scene = build_scene_with(&line, &line.data, &state, &view(), &style()).unwrap();
+    assert!(!scene.marks.is_empty());
+}
+
+#[test]
+fn universal_display_combinations_fall_back_instead_of_being_forbidden() {
+    let spec = parse(include_str!("../../../examples/bar.json"));
+    for coordinate in [fof::Coordinate::Cartesian, fof::Coordinate::Polar] {
+        for mark in [Mark::Bar, Mark::Line, Mark::Point, Mark::Rect, Mark::Rule, Mark::Text] {
+            for stack in [StackMode::Off, StackMode::X, StackMode::Y] {
+                let state = ReaderState {
+                    coordinate: Some(coordinate),
+                    mark: Some(mark),
+                    stack: Some(stack),
+                    ..ReaderState::default()
+                };
+                let scene = build_scene_with(&spec, &spec.data, &state, &view(), &style())
+                    .unwrap_or_else(|error| {
+                        panic!("{coordinate:?}/{mark:?}/{stack:?} was refused: {error}")
+                    });
+                assert!(!scene.marks.is_empty(), "{coordinate:?}/{mark:?}/{stack:?} drew nothing");
+            }
+        }
+    }
 }
 
 #[test]
@@ -328,7 +348,7 @@ fn stack_mode_is_declared_applied_and_restackable() {
     };
     let scene = build_scene_with(&spec, &spec.data, &state, &view(), &style()).unwrap();
     assert_eq!(scene.controls.stack_mode, StackMode::Y);
-    assert_eq!(scene.controls.stack, vec![StackMode::Y, StackMode::Off]);
+    assert_eq!(scene.controls.stack, vec![StackMode::Off, StackMode::X, StackMode::Y]);
     // Stacked domain 0..28 (Jan: 10 + 14, Feb: 12 + 16).
     let y_scale = scene
         .scales
@@ -379,18 +399,22 @@ fn stack_mode_is_declared_applied_and_restackable() {
     );
     assert_eq!(scene.marks.len(), 4);
 
-    // Undeclared switch.
+    // Stack is universal: clearing presentation still accepts the reader's choice.
     let mut undeclared_spec = spec.clone();
     undeclared_spec.presentation.stack.clear();
     let undeclared = ReaderState {
         stack: Some(StackMode::Y),
         ..ReaderState::default()
     };
-    assert!(matches!(
-        build_scene_with(&undeclared_spec, &undeclared_spec.data, &undeclared, &view(), &style())
-            .unwrap_err(),
-        SceneError::Render { ref path, .. } if path.to_string() == "state.stack"
-    ));
+    let scene = build_scene_with(
+        &undeclared_spec,
+        &undeclared_spec.data,
+        &undeclared,
+        &view(),
+        &style(),
+    )
+    .unwrap();
+    assert_eq!(scene.controls.stack_mode, StackMode::Y);
 
     // Hidden series are not part of the stack and keep their legend colour slot.
     let hidden = ReaderState {
@@ -440,12 +464,12 @@ fn stack_mode_refusals_and_defaults_carry_paths() {
 }
 
 #[test]
-fn controls_export_current_choices_and_empty_presentation_offers_nothing() {
+fn controls_export_universal_display_choices_and_current_values() {
     let spec = parse(include_str!("../../../examples/bar.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
-    assert!(scene.controls.coordinates.is_empty());
-    assert!(scene.controls.marks.is_empty());
-    assert!(scene.controls.stack.is_empty());
+    assert_eq!(scene.controls.coordinates, vec![fof::Coordinate::Cartesian, fof::Coordinate::Polar]);
+    assert_eq!(scene.controls.marks.len(), 6);
+    assert_eq!(scene.controls.stack, vec![StackMode::Off, StackMode::X, StackMode::Y]);
     assert_eq!(scene.controls.stack_mode, StackMode::Off);
     assert!(scene.controls.legend.is_empty());
     assert_eq!(scene.readout.rows_hidden, 0);

@@ -28,32 +28,6 @@ pub struct SelectControl<T> {
     pub options: Vec<ControlOption<T>>,
 }
 
-fn coordinate_label(coordinate: Coordinate) -> &'static str {
-    match coordinate {
-        Coordinate::Cartesian => "Cartesian",
-        Coordinate::Polar => "Polar",
-    }
-}
-
-fn mark_label(mark: Mark) -> &'static str {
-    match mark {
-        Mark::Bar => "Bar",
-        Mark::Line => "Line",
-        Mark::Point => "Point",
-        Mark::Rect => "Rect",
-        Mark::Rule => "Rule",
-        Mark::Text => "Text",
-    }
-}
-
-fn stack_label(stack: StackMode) -> &'static str {
-    match stack {
-        StackMode::Off => "Off",
-        StackMode::X => "X",
-        StackMode::Y => "Y",
-    }
-}
-
 impl<T: Copy + PartialEq> SelectControl<T> {
     fn new(value: T, options: Vec<(T, &str)>) -> Self {
         Self {
@@ -180,12 +154,14 @@ impl ChartControls {
         )
     }
 
-    /// Build the control snapshot from the effective presentation, colour scheme and categories.
+    /// Build the control snapshot from the effective choices, colour scheme and categories.
+    /// Display forms are universal: every chart offers the full coordinate/mark/stack vocabularies;
+    /// the spec's own choices are only the initial recommendation.
     pub(crate) fn build(
         coordinate: Coordinate,
         mark: Mark,
         stack: StackMode,
-        presentation: &Presentation,
+        _presentation: &Presentation,
         scheme: &crate::color::ColorScheme,
         categories: impl IntoIterator<Item = String>,
         hidden_series: &[String],
@@ -209,37 +185,20 @@ impl ChartControls {
                 hidden: hidden_series.contains(name),
             })
             .collect();
-        let mut coordinate_options = vec![(coordinate, coordinate_label(coordinate))];
-        for offered in &presentation.coordinates {
-            if !coordinate_options
-                .iter()
-                .any(|(existing, _)| existing == offered)
-            {
-                coordinate_options.push((*offered, coordinate_label(*offered)));
-            }
-        }
-        let mut mark_options = vec![(mark, mark_label(mark))];
-        for offered in &presentation.marks {
-            if !mark_options.iter().any(|(existing, _)| existing == offered) {
-                mark_options.push((*offered, mark_label(*offered)));
-            }
-        }
-        let mut stack_options = vec![(StackMode::Off, "Off")];
-        for offered in &presentation.stack {
-            if !stack_options
-                .iter()
-                .any(|(existing, _)| existing == offered)
-            {
-                stack_options.push((*offered, stack_label(*offered)));
-            }
-        }
-        if !stack_options.iter().any(|(existing, _)| *existing == stack) {
-            stack_options.push((stack, stack_label(stack)));
-        }
+        let coordinate_options = [(Coordinate::Cartesian, "Cartesian"), (Coordinate::Polar, "Polar")];
+        let mark_options = [
+            (Mark::Bar, "Bar"),
+            (Mark::Line, "Line"),
+            (Mark::Point, "Point"),
+            (Mark::Rect, "Rect"),
+            (Mark::Rule, "Rule"),
+            (Mark::Text, "Text"),
+        ];
+        let stack_options = [(StackMode::Off, "Off"), (StackMode::X, "X"), (StackMode::Y, "Y")];
         Ok(Self {
-            coordinate: SelectControl::new(coordinate, coordinate_options),
-            mark: SelectControl::new(mark, mark_options),
-            stack: SelectControl::new(stack, stack_options),
+            coordinate: SelectControl::new(coordinate, coordinate_options.to_vec()),
+            mark: SelectControl::new(mark, mark_options.to_vec()),
+            stack: SelectControl::new(stack, stack_options.to_vec()),
             lightness: SliderControl {
                 value: scheme.lightness,
                 min: 0.0,

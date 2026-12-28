@@ -496,10 +496,9 @@ fn coordinate_switch_through_reader_state() {
     assert_eq!(scene.controls.coordinate, Coordinate::Polar);
 
     spec.presentation.coordinates.clear();
-    assert!(matches!(
-        build_scene_with(&spec, &spec.data, &state, &view(), &style()).unwrap_err(),
-        SceneError::Render { ref path, .. } if path.to_string() == "state.coordinate"
-    ));
+    let scene = build_scene_with(&spec, &spec.data, &state, &view(), &style()).unwrap();
+    assert_eq!(scene.coordinate, Coordinate::Polar);
+    assert_eq!(scene.controls.coordinate, Coordinate::Polar);
     let _ = StackMode::Off;
 }
 

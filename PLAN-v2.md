@@ -193,7 +193,9 @@ Milestones:
    `WorkspaceSignal::controls` chart-embedded control descriptors derived from the shared
    presentation/colour/legend state, so external changes update the next snapshot; standalone
    `ChartControls::for_spec` / wasm `chart_controls` for single-chart hosts; select options
-   reflect the spec's offered `presentation` choices plus the current value; `TableControls`
+   expose the universal coordinate/mark/stack vocabulary (initial spec values are
+   recommendations; incompatible reader-only combinations fall back instead of being rejected);
+   `TableControls`
    (`WorkspaceState::table_controls`, `WorkspaceSignal::table_controls`, wasm
    `workspace_table_controls`) describe column visibility, sort indicators, paging and local
    filter; explicit `SetTablePageScope` restricts `chart_spec` rows to the current table page
@@ -209,9 +211,10 @@ Milestones:
    `WorkspaceSignal` adapter, fluxen Addon guide lines,
    fluxen Addon table display mode (`options.table`, `table_model`, sortable headers, cross-column
    local filter with numeric equality, page-size selector, column visibility, inline cell edit,
-   row hover/selection/page events, page-scope toggle), chart built-in controls overlay
-   (`options.controls`, coordinate/mark/stack switches, OKLCH lightness/chroma, category colours,
-   legend toggles reporting `legend_toggle`, other edits reporting `control`, and a colour reset),
+   row hover/selection/page events, page-scope toggle), chart built-in settings panel present on
+   every chart (gear at the legend-opposite corner sliding a panel from the right; universal
+   coordinate/mark/stack switches, OKLCH lightness/chroma, category colours, legend toggles
+   reporting `legend_toggle`, other edits reporting `control`, and a colour reset),
    polar data↔pixel mapping (`polar_pixel_at`/`polar_pixel_at_label`, wasm exports), overlay slot
    payload builders and `OverlayPlacement` size constraints, host overlay events fed back into
    the reducer (`WorkspaceAction::OverlayEvent`) and polar weighted donut walkthrough landed; parity rebuilt against wasm and passes 264/264 checks with zero errors.
