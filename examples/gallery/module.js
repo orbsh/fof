@@ -13,9 +13,9 @@
 // the page theme.
 //
 // Deltas (`apply`): any subset of `{ spec?, data?, row_delta?, state?, style?, color_scheme? }`.
-// `color_scheme` tunes the shared OKLCH scheme (or `null` disables it); `style` merges full style
-// overrides. The fluxen host feeds every row of an Addon `updates` list slot to `apply` as one
-// delta.
+// `color_scheme` tunes the shared OKLCH scheme (omitted/`null` falls back to the default Morandi
+// scheme; the legacy palette arrays are gone); `style` merges full style overrides. The fluxen
+// host feeds every row of an Addon `updates` list slot to `apply` as one delta.
 import init, * as wasm from "./fof_wasm.js";
 
 let runtime = null;
