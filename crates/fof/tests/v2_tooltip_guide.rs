@@ -335,6 +335,15 @@ fn cartesian_bar_guide_hits_near_top_extension() {
         fof::GuideShape::Horizontal { y: top, .. } => assert_eq!(*top, y),
         other => panic!("expected horizontal bar guide, got {other:?}"),
     }
+    let (outside, _) = fof::events(
+        &scene,
+        &fof::PointerEvent::Move {
+            x: 5.0,
+            y: pointer_y,
+        },
+        &fof::ReaderState::default(),
+    );
+    assert!(outside.hover.is_none());
 }
 
 #[test]

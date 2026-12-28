@@ -477,6 +477,14 @@ impl Scene {
         if !bar_marks.is_empty() {
             return match self.coordinate {
                 crate::spec::Coordinate::Cartesian => {
+                    if let Some(x_scale) = self.scales.iter().find(|scale| scale.channel == "x")
+                        && let Some((x_start, x_end)) = x_scale.range
+                    {
+                        let (x_min, x_max) = (x_start.min(x_end), x_start.max(x_end));
+                        if x < x_min - tolerance || x > x_max + tolerance {
+                            return None;
+                        }
+                    }
                     let mut best: Option<(f64, f64, String)> = None;
                     for mark in bar_marks {
                         let Geometry::Rect {
