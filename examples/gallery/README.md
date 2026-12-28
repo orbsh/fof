@@ -28,3 +28,13 @@ The server validates every spec before serving a page. Table cases that also car
 ## Browser acc decode
 
 `crates/fof-wasm` exports `decode_spec_acc`, `decode_data_acc`, `decode_state_acc` and `decode_delta_acc` (framed acc bytes → JSON-shaped values) so a fixed HTML host can consume acc case payloads directly.
+
+## Host event levels
+
+The browser module keeps the full raw wasm event stream internally (tooltip guides still follow every pointer move), but the `host.send(event, payload)` callback is filtered by `options.events` (alias `options.event_level`):
+
+- `off` / `none` / `0` — publish no host events.
+- `deterministic` / `default` / `1` (default) — publish only discrete events: clicks (`select`, `activate`), `focus`, committed `brush`, `legend_toggle`, controls and table events, plus `hover` only when a point/row is entered or changed. Per-pointer-move `hover` samples on the same row or blank canvas are dropped; moving off a point publishes one `leave` with `row_id`; `brush_preview` is dropped.
+- `all` / `verbose` / `pointer` / `2` — publish every raw wasm event, including per-move hover coordinates and drag `brush_preview` samples.
+
+`options.events` accepts both the string names and the numeric levels.

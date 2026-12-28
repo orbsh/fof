@@ -1044,6 +1044,68 @@ function handleEvent(state, event, payload) {
   }
 }
 
+// Host event publication levels. Default "deterministic" suppresses the per-pointer-move
+// hover sample stream and drag preview samples; hosts that need raw pointer telemetry can
+// opt into "all" (or level 2). Level 0 disables host events altogether.
+const EVENT_LEVELS = {
+  off: 0,
+  none: 0,
+  default: 1,
+  deterministic: 1,
+  settled: 1,
+  all: 2,
+  verbose: 2,
+  pointer: 2,
+};
+
+function eventLevelFrom(options) {
+  const raw = options && (options.events ?? options.event_level);
+  if (raw === undefined || raw === null) return 1;
+  if (typeof raw === "number") return raw <= 0 ? 0 : raw >= 2 ? 2 : 1;
+  const level = EVENT_LEVELS[String(raw).toLowerCase()];
+  return level === undefined ? 1 : level;
+}
+
+// Wraps a host so internal tooltip/guide handling always sees every wasm event, while the
+// external host only sees events allowed by the selected publication level.
+function makeEventPublisher(host, options) {
+  const level = eventLevelFrom(options);
+  const rawSend = (event, payload) => {
+    if (host && typeof host.send === "function") host.send(event, payload);
+  };
+  let hoveredRow = null;
+  return {
+    send(event, payload) {
+      if (level === 0) return;
+      if (level >= 2) {
+        rawSend(event, payload);
+        return;
+      }
+      if (event === "hover") {
+        const rowId = payload && payload.row && payload.row.id !== undefined ? payload.row.id : null;
+        if (rowId === hoveredRow) return;
+        const previous = hoveredRow;
+        hoveredRow = rowId;
+        if (rowId === null) {
+          rawSend("leave", { type: "leave", row_id: previous });
+          return;
+        }
+        rawSend("hover", payload);
+        return;
+      }
+      if (event === "leave") {
+        if (hoveredRow === null) return;
+        const previous = hoveredRow;
+        hoveredRow = null;
+        rawSend("leave", { type: "leave", row_id: previous });
+        return;
+      }
+      if (event === "brush_preview") return;
+      rawSend(event, payload);
+    },
+  };
+}
+
 export async function mount(el, data, host, options) {
   await ensure();
   if (options && options.table) {
@@ -1065,7 +1127,7 @@ export async function mount(el, data, host, options) {
       wrapper,
       table,
       controls,
-      host,
+      host: makeEventPublisher(host, options),
       rows: Array.isArray(source.rows) ? source.rows : [],
       selection: data && data.state && Array.isArray(data.state.selection) ? data.state.selection.slice() : [],
       shared_filter: data && data.state && data.state.shared_filter ? data.state.shared_filter : null,
@@ -1120,11 +1182,12 @@ export async function mount(el, data, host, options) {
       : null;
   tooltip.style.display = "none";
   const idRef = { value: null };
+  const publisher = makeEventPublisher(host, options);
   const forwardedHost = Object.assign({}, host || {}, {
     send(event, payload) {
       const state = idRef.value === null ? null : mounts.get(idRef.value);
       handleEvent(state, event, payload);
-      if (host && typeof host.send === "function") host.send(event, payload);
+      publisher.send(event, payload);
     },
   });
   let id;
