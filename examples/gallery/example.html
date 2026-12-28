@@ -191,6 +191,9 @@ function handleChartEvent(event, value) {
   } else if (event === "legend_toggle" && value && value.series) {
     reduceWorkspace({ toggle_series: { series: value.series } });
     syncChart();
+  } else if (event === "zoom" && value) {
+    reduceWorkspace({ set_zoom: { zoom: value.zoom === undefined ? null : value.zoom } });
+    syncChart();
   } else if (event === "control" && value) {
     if (value.control === "coordinate") {
       reduceWorkspace({ set_coordinate: { coordinate: value.value } });

@@ -22,9 +22,11 @@ web-sys = { version = "=0.3.107", features = [
     "EventTarget",
     "HtmlCanvasElement",
     "HtmlElement",
+    "AddEventListenerOptions",
     "MouseEvent",
     "Node",
     "PointerEvent",
+    "WheelEvent",
     "Window",
 ] }
 

@@ -16,13 +16,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 
 use fof::{
-    AxisPart, Data, DataDelta, Datum, Easing, Event, EventRow, Key, LayoutAxis, LegendOrientation,
-    LinkSlot, Margin, MorphTransition, PointerEvent, ReaderState, Scene, SceneError, Spec, Style,
-    TableViewState, TooltipSide, Transition, TransitionBaselines, TransitionTiming,
-    WorkspaceAction, WorkspaceState, build_scene_with, build_table_model, events, key_event,
-    link_slot_from_json, link_slot_from_selection, link_slot_to_json,
-    linked_rows as fof_linked_rows, state_with_link, toggle_legend, toggle_legend_wrapped,
-    tooltip_layout as fof_tooltip_layout,
+    AxisPart, Data, DataDelta, Datum, Easing, Event, EventRow, Key, LayoutAxis,
+    LegendOrientation, LinkSlot, Margin, MorphTransition, PointerEvent, ReaderState, Scene,
+    SceneError, Spec, Style, TableViewState, TooltipSide, Transition, TransitionBaselines,
+    TransitionTiming, WorkspaceAction, WorkspaceState, axis_at_pixel, build_scene_with,
+    build_table_model, events, key_event, link_slot_from_json, link_slot_from_selection,
+    link_slot_to_json, linked_rows as fof_linked_rows, reset_axis_zoom, state_with_link,
+    toggle_legend, toggle_legend_wrapped, tooltip_layout as fof_tooltip_layout,
+    zoom_axis_at_pixel,
 };
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -30,7 +31,8 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::*;
 use web_sys::{
-    CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement, PointerEvent as WebPointerEvent,
+    CanvasRenderingContext2d, HtmlCanvasElement, HtmlElement, MouseEvent as WebMouseEvent,
+    PointerEvent as WebPointerEvent, WheelEvent as WebWheelEvent,
 };
 
 thread_local! {
@@ -64,7 +66,10 @@ struct Context {
     scene: Scene,
     transition: Option<ActiveTransition>,
     drag_start: Option<(f64, f64)>,
+    hover_axis: Option<LayoutAxis>,
     _listeners: Vec<Closure<dyn FnMut(WebPointerEvent)>>,
+    _wheel_listeners: Vec<Closure<dyn FnMut(WebWheelEvent)>>,
+    _dblclick_listeners: Vec<Closure<dyn FnMut(WebMouseEvent)>>,
 }
 
 #[derive(Deserialize)]
@@ -338,7 +343,18 @@ fn paint_context(context: &Context) {
     let scale = device_scale();
     let _ = ctx.set_transform(scale, 0.0, 0.0, scale, 0.0, 0.0);
     ctx.clear_rect(0.0, 0.0, context.doc.width, context.doc.height);
-    for element in &scene.elements {
+    let mut clipped = false;
+    for (index, element) in scene.elements.iter().enumerate() {
+        if !clipped
+            && index == scene.first_mark_element
+            && let Some((left, top, right, bottom)) = scene.plot_clip
+        {
+            ctx.save();
+            ctx.begin_path();
+            ctx.rect(left, top, right - left, bottom - top);
+            ctx.clip();
+            clipped = true;
+        }
         match element {
             fof::Element::Rect {
                 x,
@@ -418,6 +434,49 @@ fn paint_context(context: &Context) {
                 ctx.set_text_baseline("middle");
                 let _ = ctx.fill_text(text, *x, *y);
             }
+        }
+    }
+    if clipped {
+        ctx.restore();
+    }
+    if let Some(axis) = context.hover_axis {
+        let channel = match axis {
+            LayoutAxis::X => "x",
+            LayoutAxis::Y => "y",
+        };
+        if let Some(info) = scene.axes.iter().find(|info| info.channel == channel) {
+            let ((x1, y1), (x2, y2)) = info.line;
+            ctx.begin_path();
+            ctx.move_to(x1, y1);
+            ctx.line_to(x2, y2);
+            ctx.set_stroke_style_str(&css_color(
+                style.hover_color.unwrap_or(style.axis_color),
+            ));
+            ctx.set_line_width((style.axis_width.max(1.0)) * 2.0);
+            ctx.set_line_cap("round");
+            ctx.stroke();
+        }
+    }
+}
+
+fn set_reader_state(context: &mut Context, next_state: ReaderState) -> bool {
+    if next_state == context.doc.state {
+        return false;
+    }
+    let previous = context.doc.state.clone();
+    context.doc.state = next_state;
+    match build(&context.doc) {
+        Ok(scene) => {
+            context.scene = scene;
+            context.transition = None;
+            clear_error(context);
+            paint_context(context);
+            true
+        }
+        Err(message) => {
+            context.doc.state = previous;
+            report_error(context, &message);
+            false
         }
     }
 }
@@ -554,6 +613,17 @@ fn event_payload(event: &Event) -> (&'static str, serde_json::Value) {
                 "series": series,
                 "hidden": hidden,
                 "hidden_series": hidden_series,
+            }),
+        ),
+        Event::Zoom { axis, zoom } => (
+            "zoom",
+            serde_json::json!({
+                "type": "zoom",
+                "axis": axis_json(*axis),
+                "zoom": zoom
+                    .as_ref()
+                    .and_then(|zoom| serde_json::to_value(zoom).ok())
+                    .unwrap_or(serde_json::Value::Null),
             }),
         ),
     }
@@ -832,6 +902,11 @@ pub fn mount(
         let x = f64::from(event.offset_x());
         let y = f64::from(event.offset_y());
         let events = with_context(id, |context| {
+            let next_axis = axis_at_pixel(&context.scene, x, y);
+            if context.hover_axis != next_axis {
+                context.hover_axis = next_axis;
+                paint_context(context);
+            }
             if let Some((start_x, start_y)) = context.drag_start
                 && context.scene.controls.interaction.brush.is_some()
                 && (x - start_x).hypot(y - start_y) >= 4.0
@@ -849,7 +924,13 @@ pub fn mount(
         dispatch_events(id, events.unwrap_or_default());
     });
     let leave_cb = Closure::<dyn FnMut(WebPointerEvent)>::new(move |_event: WebPointerEvent| {
-        let events = with_context(id, |context| pointer_input(context, PointerEvent::Leave));
+        let events = with_context(id, |context| {
+            if context.hover_axis.is_some() {
+                context.hover_axis = None;
+                paint_context(context);
+            }
+            pointer_input(context, PointerEvent::Leave)
+        });
         dispatch_events(id, events.unwrap_or_default());
     });
     let down_cb = Closure::<dyn FnMut(WebPointerEvent)>::new(move |event: WebPointerEvent| {
@@ -878,6 +959,47 @@ pub fn mount(
         });
         dispatch_events(id, events.unwrap_or_default());
     });
+    let wheel_cb = Closure::<dyn FnMut(WebWheelEvent)>::new(move |event: WebWheelEvent| {
+        let x = f64::from(event.offset_x());
+        let y = f64::from(event.offset_y());
+        let delta = event.delta_y();
+        if !delta.is_finite() || delta == 0.0 {
+            return;
+        }
+        let factor = (delta * 0.0015).exp().clamp(0.2, 5.0);
+        let result = with_context(id, |context| {
+            let axis = axis_at_pixel(&context.scene, x, y)?;
+            let pixel = match axis {
+                LayoutAxis::X => x,
+                LayoutAxis::Y => y,
+            };
+            let next = zoom_axis_at_pixel(&context.scene, &context.doc.state, axis, pixel, factor)?;
+            if !set_reader_state(context, next) {
+                return None;
+            }
+            event.prevent_default();
+            Some((axis, context.doc.state.zoom.clone()))
+        });
+        if let Some((axis, zoom)) = result.flatten() {
+            dispatch_events(id, vec![Event::Zoom { axis, zoom }]);
+        }
+    });
+    let dblclick_cb = Closure::<dyn FnMut(WebMouseEvent)>::new(move |event: WebMouseEvent| {
+        let x = f64::from(event.offset_x());
+        let y = f64::from(event.offset_y());
+        let result = with_context(id, |context| {
+            let axis = axis_at_pixel(&context.scene, x, y)?;
+            let next = reset_axis_zoom(&context.doc.state, axis);
+            if !set_reader_state(context, next) {
+                return None;
+            }
+            event.prevent_default();
+            Some((axis, context.doc.state.zoom.clone()))
+        });
+        if let Some((axis, zoom)) = result.flatten() {
+            dispatch_events(id, vec![Event::Zoom { axis, zoom }]);
+        }
+    });
     for (name, callback) in [
         (
             "pointermove",
@@ -900,6 +1022,24 @@ pub fn mount(
             .add_event_listener_with_callback(name, callback)
             .map_err(|_| err("fof: cannot wire pointer events"))?;
     }
+    let wheel_fn = wheel_cb.as_ref().unchecked_ref::<js_sys::Function>();
+    let wheel_options = web_sys::AddEventListenerOptions::new();
+    wheel_options.set_passive(false);
+    canvas
+        .add_event_listener_with_callback_and_add_event_listener_options(
+            "wheel",
+            wheel_fn,
+            &wheel_options,
+        )
+        .map_err(|_| err("fof: cannot wire wheel event"))?;
+    canvas
+        .add_event_listener_with_callback(
+            "dblclick",
+            dblclick_cb
+                .as_ref()
+                .unchecked_ref::<js_sys::Function>(),
+        )
+        .map_err(|_| err("fof: cannot wire dblclick event"))?;
     let context = Context {
         host: el,
         canvas,
@@ -909,7 +1049,10 @@ pub fn mount(
         scene,
         transition: None,
         drag_start: None,
+        hover_axis: None,
         _listeners: vec![move_cb, leave_cb, down_cb, up_cb],
+        _wheel_listeners: vec![wheel_cb],
+        _dblclick_listeners: vec![dblclick_cb],
     };
     paint_context(&context);
     CONTEXTS.with(|contexts| {
