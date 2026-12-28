@@ -121,32 +121,31 @@ impl LineStyle {
 }
 
 impl Mark {
-    /// Whether a fill option applies to this mark (bar/line/point/rect/text).
+    /// Whether a fill option applies to this mark (all current marks paint a fill).
     pub fn supports_fill(self) -> bool {
-        !matches!(self, Mark::Rule)
+        true
     }
 
-    /// Whether a stroke option applies to this mark (bar/line/rect/rule).
+    /// Whether a stroke option applies to this mark (bars and lines; rules are not marks).
     pub fn supports_stroke(self) -> bool {
-        matches!(self, Mark::Bar | Mark::Line | Mark::Rect | Mark::Rule)
+        matches!(self, Mark::Bar | Mark::Line)
     }
 }
 
 impl Spec {
     /// Default fill state for a mark before reader overrides: line uses `line.fill` in the spec;
-    /// bars, rects, points and text fill by default; rules do not fill.
+    /// bars, points and text fill by default.
     pub fn default_fill(&self, mark: Mark) -> bool {
         match mark {
             Mark::Line => self.line.fill,
-            Mark::Rule => false,
-            Mark::Bar | Mark::Point | Mark::Rect | Mark::Text => true,
+            Mark::Bar | Mark::Point | Mark::Text => true,
         }
     }
 
-    /// Default stroke state for a mark before reader overrides: lines and rules stroke by
-    /// default; bars/rects/points/text add a stroke only when explicitly requested.
+    /// Default stroke state for a mark before reader overrides: lines stroke by default;
+    /// bars add a stroke only when explicitly requested.
     pub fn default_stroke(&self, mark: Mark) -> bool {
-        matches!(mark, Mark::Line | Mark::Rule)
+        matches!(mark, Mark::Line)
     }
 }
 
@@ -169,8 +168,6 @@ pub enum Mark {
     Bar,
     Line,
     Point,
-    Rect,
-    Rule,
     Text,
 }
 

@@ -11,9 +11,10 @@ orthogonal.
 
 ## Decision
 
-- **Marks** are the common-sense set: `bar`, `line`, `area`, `point`, `rect`, `rule`, `text`. A
-  bar is a rect under a band scale; the mark vocabulary does not repeat scale or coordinate
-  concepts.
+- **Marks** are the common-sense set: `bar`, `line`, `area`, `point`, `text` (2D grammar; `area`
+  was later folded into `line.fill`, and `rect`/`rule` were removed from 2D marks by ADR 0111 —
+  heatmap waits for a 3D data mark and reference lines are annotations). A bar is a rect under a
+  band scale; the mark vocabulary does not repeat scale or coordinate concepts.
 - **Channels** are `x`, `y`, `color`, `size`, `shape`, `text`.
 - **Scale types**: `linear`, `log`, `time`, `band` and `point`.
 - **Coordinates**: `cartesian` first; `theta` and `polar` added in M6 (ADR 0012).

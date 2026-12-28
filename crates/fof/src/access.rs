@@ -39,8 +39,6 @@ fn mark_name(mark: Mark) -> &'static str {
         Mark::Bar => "bar",
         Mark::Line => "line",
         Mark::Point => "point",
-        Mark::Rect => "rect",
-        Mark::Rule => "rule",
         Mark::Text => "text",
     }
 }

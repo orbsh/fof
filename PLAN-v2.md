@@ -57,7 +57,7 @@ Two position axes, each with a role and transforms:
   - polar: x→angle (from top, clockwise), y→radius;
   - swapping axis roles/flipping orientation is an axis option, not a new coordinate or mark.
     Horizontal bars, horizontal dodge, rose↔stacked-bar-pie flips all fall out of the swap.
-- **Marks**: `bar`, `line`, `point`, `rect`, `rule`, `text`.
+- **Marks**: `bar`, `line`, `point`, `text`. (`rect`/`rule` removed from the 2D mark vocabulary by ADR 0111: heatmap is a 3D-data mark; reference lines are annotations.)
   - `bar`: interval on the category axis and value extent on the continuous axis; bar
     orientation follows the axes; under polar, category-angle + value-radius is a rose,
     category-angle weighted widths + unit radius is a pie (option B), value-angle + stack +
@@ -67,7 +67,7 @@ Two position axes, each with a role and transforms:
     combined with line fill when desired.
   - `point`: point glyph with optional size/shape/colour; size uses a scale transform
     (area rendering can use `sqrt`/area scale).
-  - `rect`, `rule`, `text` keep their geometric roles and gain a clear mark × coordinate
+  - `text` keeps its geometric role and gains a clear mark × coordinate
     support matrix; unsupported combinations fail validation, not mid-render.
 - **Stack** is a value-axis layout, not a data transform; **dodge** is a category-axis
   subdivision. Both are explicit axis-layout operations and are mutually exclusive on the same
@@ -229,13 +229,13 @@ Milestones:
    hover highlight, x-axis zoom anchor, clipping and double-click reset.
 
 Latest presentation polish: line fills paint translucent polygons (30% of the resolved colour
-alpha) with the full-colour line stroke on top; bars/rects use the same translucent fill; the
+alpha) with the full-colour line stroke on top; bars use the same translucent fill; the
 universal surface options (`ReaderState.fill`/`stroke`, `WorkspaceAction::SetFill`/`SetStroke`,
 `ChartControls.fill`/`stroke` and the Addon's fill/stroke pill group) follow mark defaults:
-bar/rect/point/text fill by default with optional stroke (bar/line/rect/rule), line strokes by
-default with optional fill, rule/line stroke by default; the Addon cross-fades every
-control/legend/category change over ~220ms (prefers-reduced-motion respected) and the settings
-panel closes on outside pointer-down, focus loss, or Escape.
+bar/point/text fill by default with optional stroke (bar/line), line strokes by default with
+optional fill; the Addon cross-fades every control/legend/category change over ~220ms
+(prefers-reduced-motion respected) and the settings panel closes on outside pointer-down,
+focus loss, or Escape.
 
 Known gaps:
 - No open core v2 gaps recorded. (Line-guide snapping, mark-geometry intersection points for

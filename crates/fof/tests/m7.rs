@@ -303,32 +303,6 @@ fn series_mark_overrides_render_mixed_marks() {
     assert_eq!(scene.marks[1].series.as_deref(), Some("highlight"));
     assert!(matches!(scene.marks[1].geometry, Geometry::Circle { .. }));
 
-    // An override that needs a scale shape the spec lacks is refused at its own path.
-    let linear = parse(json!({
-        "coordinate": "cartesian",
-        "data": {"rows": [
-            {"id": "r1", "fields": {"x": 1, "y": 1, "kind": "a"}},
-            {"id": "r2", "fields": {"x": 2, "y": 2, "kind": "b"}}
-        ]},
-        "series": {"field": "kind"},
-        "mark": "point",
-        "encoding": {
-            "x": {"field": "x", "scale": "linear"},
-            "y": {"field": "y", "scale": "linear"}
-        }
-    }));
-    let mut bad_state = ReaderState::default();
-    bad_state.overrides.push(SeriesOverride {
-        series: "b".to_string(),
-        color: None,
-        mark: Some(Mark::Rect),
-    });
-    assert!(matches!(
-        build_scene_with(&linear, &linear.data, &bad_state, &view(), &style()).unwrap_err(),
-        SceneError::Render { ref path, .. }
-            if path.to_string() == "state.overrides[0].mark"
-    ));
-
     // Stacking and mark overrides are mutually exclusive in this revision.
     let stacked = parse(json!({
         "coordinate": "cartesian",

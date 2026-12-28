@@ -202,8 +202,6 @@ impl ChartControls {
             (Mark::Bar, "Bar"),
             (Mark::Line, "Line"),
             (Mark::Point, "Point"),
-            (Mark::Rect, "Rect"),
-            (Mark::Rule, "Rule"),
             (Mark::Text, "Text"),
         ];
         let stack_options = [(StackMode::Off, "Off"), (StackMode::X, "X"), (StackMode::Y, "Y")];

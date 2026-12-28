@@ -176,14 +176,7 @@ fn mark_switch_is_universal_and_falls_back_without_rejecting_the_reader() {
     assert_eq!(scene.controls.mark, Mark::Point);
     assert_eq!(
         scene.controls.marks,
-        vec![
-            Mark::Bar,
-            Mark::Line,
-            Mark::Point,
-            Mark::Rect,
-            Mark::Rule,
-            Mark::Text
-        ]
+        vec![Mark::Bar, Mark::Line, Mark::Point, Mark::Text]
     );
 
     // Every reader mark is accepted; an incompatible one renders a supported fallback.
@@ -200,7 +193,7 @@ fn mark_switch_is_universal_and_falls_back_without_rejecting_the_reader() {
 fn universal_display_combinations_fall_back_instead_of_being_forbidden() {
     let spec = parse(include_str!("../../../examples/bar.json"));
     for coordinate in [fof::Coordinate::Cartesian, fof::Coordinate::Polar] {
-        for mark in [Mark::Bar, Mark::Line, Mark::Point, Mark::Rect, Mark::Rule, Mark::Text] {
+        for mark in [Mark::Bar, Mark::Line, Mark::Point, Mark::Text] {
             for stack in [StackMode::Off, StackMode::X, StackMode::Y] {
                 let state = ReaderState {
                     coordinate: Some(coordinate),
@@ -317,21 +310,6 @@ fn series_overrides_recolour_and_mark_override_is_refused() {
         .find(|entry| entry.series == "east")
         .unwrap();
     assert_eq!(east.color, Some(Color::rgb(1, 2, 3)));
-
-    let bad_mark = ReaderState {
-        overrides: vec![SeriesOverride {
-            series: "east".to_string(),
-            color: None,
-            mark: Some(Mark::Rect),
-        }],
-        ..ReaderState::default()
-    };
-    let error = build_scene_with(&spec, &spec.data, &bad_mark, &view(), &style()).unwrap_err();
-    assert!(matches!(
-        error,
-        SceneError::Render { ref path, .. }
-            if path.to_string() == "state.overrides[0].mark"
-    ));
 
     let unknown = ReaderState {
         overrides: vec![SeriesOverride {
@@ -496,7 +474,7 @@ fn controls_export_universal_display_choices_and_current_values() {
     let spec = parse(include_str!("../../../examples/bar.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     assert_eq!(scene.controls.coordinates, vec![fof::Coordinate::Cartesian, fof::Coordinate::Polar]);
-    assert_eq!(scene.controls.marks.len(), 6);
+    assert_eq!(scene.controls.marks.len(), 4);
     assert_eq!(scene.controls.stack, vec![StackMode::Off, StackMode::X, StackMode::Y]);
     assert_eq!(scene.controls.stack_mode, StackMode::Off);
     assert!(scene.controls.legend.is_empty());

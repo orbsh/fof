@@ -27,7 +27,7 @@ GoG 是启发，不是法律。FoF 在四处偏离：
 3. **展示轴与交互是 spec 里的数据。** 读者可以切换哪些坐标、mark、堆叠方式，mark 是否可选中、可刷选，都是声明出来的；引擎不自带这类默认。控制面也作为数据导出，宿主可以用自己的样式 token 画成 HTML，也可以画在 canvas 里。
 4. **不藏数据相关的默认。** 引擎推导出的任何东西，要么由契约里的固定规则决定，要么写进 readout——没有自动 legend、没有自动 tooltip、没有 spec 没要求的"贴心"行为。
 
-词汇遵循同样的立场：mark 用常识词（`bar`、`line`、`point`、`rect`、`rule`、`text`），不用 GoG 的字面名（`interval`…）；`area` 是 `line` 的显示风格（`line.fill`），不是独立 mark；通道是 `x`、`y`、`color`、`size`、`shape`、`text`；scale 为 `linear`、`log`、`sqrt`、`time`、`band`、`point`；坐标为 `cartesian`、`polar`；transform 是封闭小集合（`filter`、`sort`、`aggregate`，加上布局类的 `stack`、`dodge`、`smooth`）。v2（ADR 0110）把模型归到正交轴上：scale 变换（`sqrt`）、类别轴布局（`axis_layout.category_weights`/`unit_extent`）、显示风格（`line.fill`/`smooth`/`closed`）、唯一的 OKLCH `ColorScheme`（v1 调色板数组已删除，`Style.color_scheme` 默认 Morandi）、联动的 `TableModel`/`WorkspaceState`，以及 overlay/tooltip 导线原语。facet 与小多图一开始不是语法特性，而是几幅图在布局上的组合。
+词汇遵循同样的立场：mark 用常识词（`bar`、`line`、`point`、`text`），不用 GoG 的字面名（`interval`…）；`area` 是 `line` 的显示风格（`line.fill`），不是独立 mark；通道是 `x`、`y`、`color`、`size`、`shape`、`text`；scale 为 `linear`、`log`、`sqrt`、`time`、`band`、`point`；坐标为 `cartesian`、`polar`；transform 是封闭小集合（`filter`、`sort`、`aggregate`，加上布局类的 `stack`、`dodge`、`smooth`）。v2（ADR 0110）把模型归到正交轴上：scale 变换（`sqrt`）、类别轴布局（`axis_layout.category_weights`/`unit_extent`）、显示风格（`line.fill`/`smooth`/`closed`）、唯一的 OKLCH `ColorScheme`（v1 调色板数组已删除，`Style.color_scheme` 默认 Morandi）、联动的 `TableModel`/`WorkspaceState`，以及 overlay/tooltip 导线原语。facet 与小多图一开始不是语法特性，而是几幅图在布局上的组合。
 
 ## 外部接口：八条缝与三个纯函数
 
@@ -59,7 +59,7 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M6 已落地：acc 二进制载体（`acc-carrier`，`AccWire` 帧 + 开放行记录走 acc 值层）与 JSON 文本载体（`json`）；`theta`/`polar` 坐标（饼图/玫瑰柱、径向点/线/面积、wedge 几何与 hit testing）；smooth 移动平均、dodge、面积堆叠与负值柱堆叠；small multiples 组合与 `to_svg`/`to_png`（ADR 0012）。
 - M7 已落地：`log` scale（x/y/连续颜色，正值校验，十的幂刻度）、基于 `Style.series_colors` 的连续线形/对数颜色渐变、point 的 `shape` 通道（circle/square/triangle/diamond 映射，导出 `Scene.shapes`）、逐 series 混合 mark 覆盖与按 mark 的 scale 校验（ADR 0013）。
 - M8 已落地：笛卡尔网格（`Style.grid_color`/`grid_width`）、极坐标轴与网格装饰（外环、角向/径向刻度与标签、可选辐条/网格环、`Scene.polar_axes` 读数）、theta 的 `Style.donut_hole` 环形内径（ADR 0014）。
-- M9 已落地：`rect` 双 band 单元热力图 mark、`rule` 全图阈值线 mark、`text` mark 与 `text` 通道（`Geometry::Text`）（ADR 0015）。
+- M9 已落地：`text` mark 与 `text` 通道（`Geometry::Text`）（ADR 0015）；`rect`/`rule` 已由 ADR 0111 从 2D mark 词汇移除（热力图留给三维数据 mark；参考线属于标注层）。
 - M10 已落地：UTC 日期 `time` scale（ISO-8601 字符串或 epoch 毫秒；小时/日/月/年日历刻度；`scale_requires_time` 校验）（ADR 0016）。
 - M11 已落地：显式顺序色板 token（`Style.sequential_colors`）与极坐标标签防碰撞布局（按方向选 anchor、沿径向/射线推出、`PolarTick.label_at`/`label_anchor` 读数）（ADR 0017）。
 - M12 已落地：行驱动的 `Transition`/`TransitionTiming`/`Easing` 与调用方时钟（`Transition::at(elapsed_ms)`；数值行字段插值，duration 0 直接返回目标帧）（ADR 0018）。

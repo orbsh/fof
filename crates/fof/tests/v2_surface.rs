@@ -72,23 +72,6 @@ fn bar_spec() -> Spec {
     spec
 }
 
-fn rect_spec() -> Spec {
-    serde_json::from_value(json!({
-        "coordinate": "cartesian",
-        "data": {"rows": [
-            {"id": "r1", "fields": {"col": "A", "row": 1, "v": 0.2}},
-            {"id": "r2", "fields": {"col": "B", "row": 1, "v": 0.8}}
-        ]},
-        "mark": "rect",
-        "encoding": {
-            "x": {"field": "col", "scale": "band"},
-            "y": {"field": "row", "scale": "band"},
-            "color": {"field": "v", "scale": "linear"}
-        }
-    }))
-    .unwrap()
-}
-
 #[test]
 fn surface_controls_default_by_mark_and_accept_reader_overrides() {
     let scheme = ColorScheme::morandi();
@@ -108,14 +91,6 @@ fn surface_controls_default_by_mark_and_accept_reader_overrides() {
     let line = ChartControls::for_spec(&line_spec(), &overridden, &scheme).unwrap();
     assert_eq!(line.fill.as_ref().map(|toggle| toggle.value), Some(true));
     assert_eq!(line.stroke.as_ref().map(|toggle| toggle.value), Some(false));
-
-    let rule_state = ReaderState {
-        mark: Some(Mark::Rule),
-        ..ReaderState::default()
-    };
-    let rule = ChartControls::for_spec(&bar_spec(), &rule_state, &scheme).unwrap();
-    assert!(rule.fill.is_none());
-    assert_eq!(rule.stroke.as_ref().map(|toggle| toggle.value), Some(true));
 
     let point_state = ReaderState {
         mark: Some(Mark::Point),
@@ -218,50 +193,4 @@ fn bar_defaults_to_fill_only_and_stroke_is_optional() {
     assert_eq!(rect.0.map(|color| color.a), Some(77));
     assert_eq!(rect.1.map(|color| color.a), Some(255));
     assert_eq!(rect.2, 1.0);
-}
-
-#[test]
-fn rect_supports_fill_and_optional_stroke() {
-    let spec = rect_spec();
-    let scene = build_scene_with(&spec, &spec.data, &ReaderState::default(), &view(), &style())
-        .unwrap();
-    let fill = scene.elements.iter().find_map(|element| match element {
-        Element::Rect { fill, .. } => *fill,
-        _ => None,
-    });
-    assert_eq!(fill.map(|color| color.a), Some(77));
-    let outline = ReaderState {
-        stroke: Some(true),
-        ..ReaderState::default()
-    };
-    let scene = build_scene_with(&spec, &spec.data, &outline, &view(), &style()).unwrap();
-    assert!(scene.elements.iter().any(|element| matches!(
-        element,
-        Element::Rect { stroke: Some(_), stroke_width, .. } if *stroke_width == 1.0
-    )));
-}
-
-#[test]
-fn rule_is_stroke_only_and_can_turn_stroke_off() {
-    let mut spec = bar_spec();
-    spec.mark = Mark::Rule;
-    let scene = build_scene_with(&spec, &spec.data, &ReaderState::default(), &view(), &style())
-        .unwrap();
-    assert!(
-        scene
-            .elements
-            .iter()
-            .any(|element| matches!(element, Element::Polyline { .. }))
-    );
-    let off = ReaderState {
-        stroke: Some(false),
-        ..ReaderState::default()
-    };
-    let scene = build_scene_with(&spec, &spec.data, &off, &view(), &style()).unwrap();
-    assert!(
-        !scene
-            .elements
-            .iter()
-            .any(|element| matches!(element, Element::Polyline { .. }))
-    );
 }

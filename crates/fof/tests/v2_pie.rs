@@ -383,11 +383,13 @@ fn validation_rejects_unsupported_polar_combinations() {
         }))
         .unwrap()
     };
-    let rect = base("rect", "band", "linear");
-    let errors = fof::validate(&rect).unwrap_err();
-    assert_eq!(
-        errors.as_slice()[0].code,
-        fof::Code::UnsupportedCoordinateMark
+    let text = base("text", "band", "linear");
+    let errors = fof::validate(&text).unwrap_err();
+    assert!(
+        errors
+            .as_slice()
+            .iter()
+            .any(|diagnostic| diagnostic.code == fof::Code::UnsupportedCoordinateMark)
     );
     let linear_bar = base("bar", "linear", "linear");
     let errors = fof::validate(&linear_bar).unwrap_err();

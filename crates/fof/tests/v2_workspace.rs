@@ -898,7 +898,7 @@ fn controls_offer_universal_display_choices() {
             .iter()
             .any(|option| option.value == fof::Coordinate::Polar)
     );
-    assert_eq!(controls.mark.options.len(), 6);
+    assert_eq!(controls.mark.options.len(), 4);
     assert!(
         controls
             .mark
@@ -929,7 +929,7 @@ fn controls_offer_universal_display_choices() {
         .controls(&no_presentation, &fof::ReaderState::default())
         .unwrap();
     assert_eq!(bare.coordinate.options.len(), 2);
-    assert_eq!(bare.mark.options.len(), 6);
+    assert_eq!(bare.mark.options.len(), 4);
 }
 
 #[test]

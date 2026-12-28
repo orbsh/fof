@@ -2931,162 +2931,6 @@ fn render_path(
     Ok(())
 }
 
-fn render_rect(
-    ctx: &RenderCtx<'_>,
-    elements: &mut Vec<Element>,
-    marks: &mut Vec<MarkGeometry>,
-) -> Result<(), SceneError> {
-    let spec = ctx.spec;
-    let rows = ctx.rows;
-    let x_scale = ctx.x_scale;
-    let y_scale = ctx.y_scale;
-    let style = ctx.style;
-    let overrides = ctx.overrides;
-    let selection = ctx.selection;
-    let hover = ctx.hover;
-    let focus = ctx.focus;
-    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
-    let fill_ctx = FillCtx {
-        color_scale: ctx.color_scale,
-        color_field: color_field.as_deref(),
-        style,
-        overrides,
-        focus: ctx.focus,
-    };
-    for row in rows {
-        let series = series_label(spec.series.as_ref(), row)?;
-        let x_datum = field_required(
-            row,
-            &spec.encoding.x.field,
-            &encoding_path("x").field("field"),
-        )?;
-        let (x_a, x_b) = x_scale.band_edges(
-            x_datum,
-            &spec.encoding.x.field,
-            &encoding_path("x").field("field"),
-        )?;
-        let y_datum = field_required(
-            row,
-            &spec.encoding.y.field,
-            &encoding_path("y").field("field"),
-        )?;
-        let (y_a, y_b) = y_scale.band_edges(
-            y_datum,
-            &spec.encoding.y.field,
-            &encoding_path("y").field("field"),
-        )?;
-        let x = x_a.min(x_b);
-        let width = (x_b - x_a).abs();
-        let y = y_a.min(y_b);
-        let height = (y_b - y_a).abs();
-        let selected = selection.contains(&row.id);
-        let hovered = hover == Some(row.id.as_str());
-        let focused = focus == Some(row.id.as_str());
-        let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
-        elements.push(Element::Rect {
-            x,
-            y,
-            width,
-            height,
-            fill: ctx.fill.then(|| translucent_fill(fill)),
-            stroke: ctx.stroke.then_some(fill),
-            stroke_width: if ctx.stroke { BAR_STROKE_WIDTH } else { 0.0 },
-        });
-        marks.push(MarkGeometry {
-            mark: Mark::Rect,
-            rows: vec![row.id.clone()],
-            series,
-            geometry: Geometry::Rect {
-                x,
-                y,
-                width,
-                height,
-            },
-            selected,
-            hovered,
-            focused,
-        });
-    }
-    Ok(())
-}
-
-fn render_rule(
-    ctx: &RenderCtx<'_>,
-    elements: &mut Vec<Element>,
-    marks: &mut Vec<MarkGeometry>,
-) -> Result<(), SceneError> {
-    let spec = ctx.spec;
-    let rows = ctx.rows;
-    let x_scale = ctx.x_scale;
-    let y_scale = ctx.y_scale;
-    let style = ctx.style;
-    let overrides = ctx.overrides;
-    let selection = ctx.selection;
-    let hover = ctx.hover;
-    let focus = ctx.focus;
-    let horizontal = matches!(
-        y_scale,
-        BuiltScale::Linear(_) | BuiltScale::Log(_) | BuiltScale::Time(_)
-    ) && matches!(x_scale, BuiltScale::Band(_) | BuiltScale::Point(_));
-    let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
-    let fill_ctx = FillCtx {
-        color_scale: ctx.color_scale,
-        color_field: color_field.as_deref(),
-        style,
-        overrides,
-        focus: ctx.focus,
-    };
-    for row in rows {
-        let series = series_label(spec.series.as_ref(), row)?;
-        let points = if horizontal {
-            let y_datum = field_required(
-                row,
-                &spec.encoding.y.field,
-                &encoding_path("y").field("field"),
-            )?;
-            let y = y_scale.position(
-                y_datum,
-                &spec.encoding.y.field,
-                &encoding_path("y").field("field"),
-            )?;
-            vec![(ctx.plot.left, y), (ctx.plot.right, y)]
-        } else {
-            let x_datum = field_required(
-                row,
-                &spec.encoding.x.field,
-                &encoding_path("x").field("field"),
-            )?;
-            let x = x_scale.position(
-                x_datum,
-                &spec.encoding.x.field,
-                &encoding_path("x").field("field"),
-            )?;
-            vec![(x, ctx.plot.top), (x, ctx.plot.bottom)]
-        };
-        let selected = selection.contains(&row.id);
-        let hovered = hover == Some(row.id.as_str());
-        let focused = focus == Some(row.id.as_str());
-        let fill = mark_fill(spec, row, &fill_ctx, &series, selected, hovered)?;
-        if ctx.stroke {
-            elements.push(Element::Polyline {
-                points: points.clone(),
-                stroke: fill,
-                stroke_width: style.stroke_width,
-            });
-        }
-        marks.push(MarkGeometry {
-            mark: Mark::Rule,
-            rows: vec![row.id.clone()],
-            series,
-            geometry: Geometry::Polyline { points },
-            selected,
-            hovered,
-            focused,
-        });
-    }
-    Ok(())
-}
-
 fn render_text(
     ctx: &RenderCtx<'_>,
     elements: &mut Vec<Element>,
@@ -3941,34 +3785,6 @@ fn check_mark_compat(mark: Mark, spec: &Spec, path: Path) -> Result<(), SceneErr
             }
             check_series_color(spec)
         }
-        Mark::Rect => {
-            if spec.encoding.x.scale != ScaleType::Band || spec.encoding.y.scale != ScaleType::Band
-            {
-                return Err(render_error(
-                    path,
-                    "rect requires band scales on both x and y",
-                ));
-            }
-            Ok(())
-        }
-        Mark::Rule => {
-            let horizontal =
-                matches!(
-                    spec.encoding.y.scale,
-                    ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
-                ) && matches!(spec.encoding.x.scale, ScaleType::Band | ScaleType::Point);
-            let vertical = matches!(
-                spec.encoding.x.scale,
-                ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
-            ) && matches!(spec.encoding.y.scale, ScaleType::Band | ScaleType::Point);
-            if !horizontal && !vertical {
-                return Err(render_error(
-                    path,
-                    "rule requires one band or point axis and one linear, log or time value axis",
-                ));
-            }
-            Ok(())
-        }
         Mark::Text => Ok(()),
         Mark::Point => Ok(()),
     }
@@ -4004,23 +3820,12 @@ fn mark_compatible(mark: Mark, coordinate: Coordinate, spec: &Spec) -> bool {
                 y,
                 ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
             ),
-            Mark::Rect => x == ScaleType::Band && y == ScaleType::Band,
-            Mark::Rule => {
-                (matches!(
-                    y,
-                    ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
-                ) && matches!(x, ScaleType::Band | ScaleType::Point))
-                    || (matches!(
-                        x,
-                        ScaleType::Linear | ScaleType::Log | ScaleType::Sqrt | ScaleType::Time
-                    ) && matches!(y, ScaleType::Band | ScaleType::Point))
-            }
             Mark::Point | Mark::Text => true,
         },
         Coordinate::Polar => match mark {
             Mark::Bar => matches!(y, ScaleType::Linear | ScaleType::Sqrt),
             Mark::Line | Mark::Point => true,
-            Mark::Rect | Mark::Rule | Mark::Text => false,
+            Mark::Text => false,
         },
     }
 }
@@ -4031,14 +3836,11 @@ fn choose_mark(requested: Mark, coordinate: Coordinate, spec: &Spec) -> Mark {
     }
     let candidates: &[Mark] = match coordinate {
         Coordinate::Polar => match requested {
-            Mark::Rule => &[Mark::Line, Mark::Bar, Mark::Point],
             Mark::Text => &[Mark::Point, Mark::Line, Mark::Bar],
             _ => &[Mark::Bar, Mark::Line, Mark::Point],
         },
         Coordinate::Cartesian => match requested {
             Mark::Bar => &[Mark::Line, Mark::Point, Mark::Bar],
-            Mark::Rect => &[Mark::Bar, Mark::Line, Mark::Point],
-            Mark::Rule => &[Mark::Line, Mark::Point, Mark::Rule, Mark::Bar],
             Mark::Text => &[Mark::Point, Mark::Bar, Mark::Line],
             _ => &[Mark::Bar, Mark::Line, Mark::Point],
         },
@@ -4292,16 +4094,6 @@ fn build_scene_with_impl(
                 "dodge is only supported in cartesian coordinates in this revision",
             ));
         }
-        if matches!(effective.mark, Mark::Rect | Mark::Rule)
-            || mark_overrides
-                .values()
-                .any(|mark| matches!(mark, Mark::Rect | Mark::Rule))
-        {
-            return Err(render_error(
-                dodge_path,
-                "dodge is not supported for rect or rule marks",
-            ));
-        }
         if stack_mode != StackMode::Off {
             return Err(render_error(
                 dodge_path.clone(),
@@ -4458,12 +4250,6 @@ fn build_scene_with_impl(
                     ));
                 }
             }
-        }
-        Mark::Rect => {
-            check_mark_compat(Mark::Rect, &effective, Path::new().field("mark"))?;
-        }
-        Mark::Rule => {
-            check_mark_compat(Mark::Rule, &effective, Path::new().field("mark"))?;
         }
         Mark::Text => {}
         Mark::Point => {}
@@ -4834,8 +4620,6 @@ fn build_scene_with_impl(
                 Mark::Bar => render_bar(&render_ctx, &mut elements, &mut marks)?,
                 Mark::Point => render_point(&render_ctx, &mut elements, &mut marks)?,
                 Mark::Line => render_path(&render_ctx, &mut elements, &mut marks)?,
-                Mark::Rect => render_rect(&render_ctx, &mut elements, &mut marks)?,
-                Mark::Rule => render_rule(&render_ctx, &mut elements, &mut marks)?,
                 Mark::Text => render_text(&render_ctx, &mut elements, &mut marks)?,
             }
         } else {
@@ -4930,14 +4714,7 @@ fn build_scene_with_impl(
     let controls = Controls {
         coordinates: vec![Coordinate::Cartesian, Coordinate::Polar],
         coordinate: effective.coordinate,
-        marks: vec![
-            Mark::Bar,
-            Mark::Line,
-            Mark::Point,
-            Mark::Rect,
-            Mark::Rule,
-            Mark::Text,
-        ],
+        marks: vec![Mark::Bar, Mark::Line, Mark::Point, Mark::Text],
         mark: effective.mark,
         stack: vec![StackMode::Off, StackMode::X, StackMode::Y],
         stack_mode,

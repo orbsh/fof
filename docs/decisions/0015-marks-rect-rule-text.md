@@ -1,6 +1,6 @@
 # 0015 — Mark vocabulary completion: rect, rule, text and the text channel
 
-Status: **Accepted** (2026-12-24).
+Status: **Accepted** (2026-12-24); the `rect` and `rule` sections are **superseded by ADR 0111** (removed from the 2D mark vocabulary; the `text` mark and text channel stand).
 
 ## Context
 
