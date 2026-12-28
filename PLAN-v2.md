@@ -1,7 +1,7 @@
 # FoF v2 plan
 
-Status: in progress. v2 is a breaking rewrite of the grammar and the rendering model;
-the old v1 API stays on `main` until v2 lands. No compatibility shims are required.
+Status: landed on `main` (fast-forwarded from `v2`). v2 was a breaking rewrite of the grammar
+and the rendering model; the old v1 API is superseded and no compatibility shims are kept.
 
 ## Goal
 
