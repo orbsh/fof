@@ -1008,3 +1008,28 @@ fn table_page_scope_restricts_chart_to_current_page() {
     let ids: Vec<&str> = scoped.data.rows.iter().map(|row| row.id.as_str()).collect();
     assert_eq!(ids, vec!["a", "b"]);
 }
+
+#[test]
+fn table_model_marks_hovered_and_focused_rows() {
+    let mut state = WorkspaceState::new(data());
+    let update = state
+        .reduce(WorkspaceAction::SetHover {
+            id: Some("b".into()),
+        })
+        .unwrap();
+    assert_eq!(update.effects, vec![WorkspaceEffect::SelectionChanged]);
+    state = update.state;
+    let update = state
+        .reduce(WorkspaceAction::SetFocus {
+            id: Some("c".into()),
+        })
+        .unwrap();
+    assert_eq!(update.effects, vec![WorkspaceEffect::SelectionChanged]);
+    state = update.state;
+    let model = state.table_model();
+    let by_id = |id: &str| model.rows.iter().find(|row| row.id == id).unwrap();
+    assert!(by_id("b").hovered);
+    assert!(by_id("c").focused);
+    assert!(!by_id("a").hovered);
+    assert!(!by_id("a").focused);
+}
