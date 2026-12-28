@@ -26,6 +26,7 @@ fn reader_state_serializes_effective_fields_and_omits_defaults() {
         }),
         hidden_series: vec!["west".to_string()],
         overrides: Vec::new(),
+        zoom: None,
     };
     let value = serde_json::to_value(&state).unwrap();
     assert_eq!(

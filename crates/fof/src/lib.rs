@@ -125,8 +125,8 @@ pub use controls::{
 pub use curve::{CurveError, monotone_smooth};
 pub use data::{DataRow, Datum};
 pub use interact::{
-    Event, EventRow, HIT_TOLERANCE, Hit, Key, PointerEvent, events, key_event, toggle_legend,
-    toggle_legend_wrapped,
+    Event, EventRow, HIT_TOLERANCE, Hit, Key, PointerEvent, axis_at_pixel, events, key_event,
+    reset_axis_zoom, toggle_legend, toggle_legend_wrapped, zoom_axis_at_pixel,
 };
 pub use link::{LinkSlot, link_slot_from_selection, linked_rows, state_with_link};
 pub use overlay::{
@@ -149,7 +149,7 @@ pub use spec::{
     ScaleType, SelectMode, Series, SortKey, SortOrder, Spec, StackMode, Tooltip, Transform, Value,
     WindowAlign,
 };
-pub use state::{Brush, ReaderState, SeriesOverride};
+pub use state::{AxisRange, AxisZoom, Brush, ReaderState, SeriesOverride};
 pub use svg::{to_svg, to_svg_with_legend, to_svg_with_legend_wrapped};
 pub use table::{
     DatasetDelta, RowPage, TableModel, TableQuery, TableRow, TableSource, TableViewState,

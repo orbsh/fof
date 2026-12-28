@@ -523,6 +523,7 @@ fn reader_state_and_presentation_round_trip_json() {
             color: Some(Color::rgba(1, 2, 3, 200)),
             mark: None,
         }],
+        zoom: None,
     };
     let value = serde_json::to_value(&state).unwrap();
     let back: ReaderState = serde_json::from_value(value.clone()).unwrap();

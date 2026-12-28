@@ -9,7 +9,7 @@ use crate::data::{DataRow, Datum};
 use crate::scene::{Domain, Geometry, MarkGeometry, Scene, Style};
 use crate::scale::time_ms;
 use crate::spec::{Coordinate, LayoutAxis, ScaleType, SelectMode};
-use crate::state::{Brush, ReaderState};
+use crate::state::{AxisRange, AxisZoom, Brush, ReaderState};
 use std::collections::BTreeMap;
 
 /// Tolerance used by [`events`] when a pointer has no explicit radius.
@@ -124,6 +124,11 @@ pub enum Event {
         series: String,
         hidden: bool,
         hidden_series: Vec<String>,
+    },
+    /// The reader wheel-zoomed or reset one continuous axis; `zoom` is the whole axis-zoom state.
+    Zoom {
+        axis: LayoutAxis,
+        zoom: Option<AxisZoom>,
     },
 }
 
@@ -991,4 +996,125 @@ pub fn events(
         }
     }
     (next, out)
+}
+
+
+/// Which continuous cartesian axis the pointer is over, if any. A continuous axis owns the
+/// plot-projected strip outside the plot rectangle (the axis line, ticks and label margin): the
+/// bottom strip is the x axis and the left strip is the y axis. Band/point axes are not zoomable
+/// and return `None`; polar coordinates have no cartesian axis strip.
+pub fn axis_at_pixel(scene: &Scene, x: f64, y: f64) -> Option<LayoutAxis> {
+    if scene.coordinate != Coordinate::Cartesian {
+        return None;
+    }
+    let x_axis = scene.axes.iter().find(|axis| axis.channel == "x")?;
+    let y_axis = scene.axes.iter().find(|axis| axis.channel == "y")?;
+    let (left, bottom) = x_axis.line.0;
+    let (right, _) = x_axis.line.1;
+    let (_, top) = y_axis.line.1;
+    let x_lo = left.min(right);
+    let x_hi = left.max(right);
+    let y_lo = top.min(bottom);
+    let y_hi = top.max(bottom);
+    let x_continuous = scene.continuous_scale("x").is_some();
+    let y_continuous = scene.continuous_scale("y").is_some();
+    if x_continuous && x >= x_lo && x <= x_hi && y >= bottom && y <= scene.height {
+        return Some(LayoutAxis::X);
+    }
+    if y_continuous && y >= y_lo && y <= y_hi && x >= 0.0 && x <= left {
+        return Some(LayoutAxis::Y);
+    }
+    None
+}
+
+fn scale_value_at_fraction(
+    kind: ScaleType,
+    min: f64,
+    max: f64,
+    fraction: f64,
+) -> Option<f64> {
+    let value = match kind {
+        ScaleType::Log => min * (max / min).powf(fraction),
+        ScaleType::Sqrt => {
+            let root = min.sqrt() + fraction * (max.sqrt() - min.sqrt());
+            root.max(0.0).powi(2)
+        }
+        _ => min + fraction * (max - min),
+    };
+    value.is_finite().then_some(value)
+}
+
+/// Wheel-zoom one continuous cartesian axis around a pointer position.
+///
+/// `factor < 1` zooms in, `factor > 1` zooms out (or restores beyond the current domain); the
+/// pointer's data value stays at the same pixel because the new domain endpoints are sampled in
+/// transformed scale space through the current scale. Returns the next reader state, or `None`
+/// when the axis is not continuous or the result would be degenerate.
+pub fn zoom_axis_at_pixel(
+    scene: &Scene,
+    state: &ReaderState,
+    axis: LayoutAxis,
+    pixel: f64,
+    factor: f64,
+) -> Option<ReaderState> {
+    if !pixel.is_finite() || !factor.is_finite() || factor <= 0.0 {
+        return None;
+    }
+    let channel = match axis {
+        LayoutAxis::X => "x",
+        LayoutAxis::Y => "y",
+    };
+    let (kind, min, max, start, end) = scene.continuous_scale(channel)?;
+    if start == end {
+        return None;
+    }
+    let lo = start.min(end);
+    let hi = start.max(end);
+    let p = pixel.clamp(lo, hi);
+    let fraction = (p - start) / (end - start);
+    let lower_fraction = fraction - fraction * factor;
+    let upper_fraction = fraction + (1.0 - fraction) * factor;
+    let new_min = scale_value_at_fraction(kind, min, max, lower_fraction)?;
+    let new_max = scale_value_at_fraction(kind, min, max, upper_fraction)?;
+    if !new_min.is_finite()
+        || !new_max.is_finite()
+        || new_min >= new_max
+        || (kind == ScaleType::Log && new_min <= 0.0)
+    {
+        return None;
+    }
+    let mut next = state.clone();
+    let mut zoom = state.zoom.clone().unwrap_or_default();
+    let range = AxisRange {
+        min: new_min,
+        max: new_max,
+    };
+    match axis {
+        LayoutAxis::X => zoom.x = Some(range),
+        LayoutAxis::Y => zoom.y = Some(range),
+    }
+    if zoom.x.is_none() && zoom.y.is_none() {
+        next.zoom = None;
+    } else {
+        next.zoom = Some(zoom);
+    }
+    Some(next)
+}
+
+/// Clear the zoom on one axis, leaving any zoom on the other axis in place.
+pub fn reset_axis_zoom(state: &ReaderState, axis: LayoutAxis) -> ReaderState {
+    let Some(mut zoom) = state.zoom.clone() else {
+        return state.clone();
+    };
+    match axis {
+        LayoutAxis::X => zoom.x = None,
+        LayoutAxis::Y => zoom.y = None,
+    }
+    let mut next = state.clone();
+    next.zoom = if zoom.x.is_none() && zoom.y.is_none() {
+        None
+    } else {
+        Some(zoom)
+    };
+    next
 }

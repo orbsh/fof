@@ -14,7 +14,7 @@ use crate::spec::{
     Channel, Coordinate, Data, Encoding, Interaction, LayoutAxis, Mark, ScaleType, Spec, StackMode,
     Transform,
 };
-use crate::state::{Brush, ReaderState};
+use crate::state::{AxisRange, Brush, ReaderState};
 use crate::validate::{Path, ValidationErrors, validate};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -994,6 +994,13 @@ pub struct Scene {
     pub series_field: Option<String>,
     /// Effective coordinate system of the scene.
     pub coordinate: Coordinate,
+    /// Plot rectangle `(left, top, right, bottom)` used by canvas hosts to clip mark paint
+    /// elements (not serialized; chrome stays unclipped).
+    #[serde(skip)]
+    pub plot_clip: Option<(f64, f64, f64, f64)>,
+    /// Index into `elements` where mark paint starts (everything before it is chrome).
+    #[serde(skip)]
+    pub first_mark_element: usize,
 }
 
 impl Scene {
@@ -1067,6 +1074,8 @@ impl Scene {
             encoding: other.encoding.clone(),
             series_field: other.series_field.clone(),
             coordinate: other.coordinate,
+            plot_clip: other.plot_clip,
+            first_mark_element: other.first_mark_element,
         })
     }
 }
@@ -1382,6 +1391,32 @@ struct BandScaleOptions<'a> {
     intervals: Option<&'a [crate::spec::CategoryInterval]>,
 }
 
+fn zoom_domain(
+    zoom: Option<AxisRange>,
+    scale: ScaleType,
+    path: &Path,
+) -> Result<Option<(f64, f64)>, SceneError> {
+    let Some(zoom) = zoom else {
+        return Ok(None);
+    };
+    if !zoom.min.is_finite() || !zoom.max.is_finite() || zoom.min >= zoom.max {
+        return Err(render_error(path.clone(), "zoom domain must be finite and increasing"));
+    }
+    match scale {
+        ScaleType::Log if zoom.min <= 0.0 => {
+            return Err(render_error(path.clone(), "log zoom domain must be positive"));
+        }
+        ScaleType::Sqrt if zoom.min < 0.0 => {
+            return Err(render_error(
+                path.clone(),
+                "sqrt zoom domain must be non-negative",
+            ));
+        }
+        _ => {}
+    }
+    Ok(Some((zoom.min, zoom.max)))
+}
+
 fn build_scale(
     channel: &str,
     declared: &Channel,
@@ -1389,9 +1424,11 @@ fn build_scale(
     range: (f64, f64),
     include_zero: bool,
     options: BandScaleOptions<'_>,
+    zoom: Option<AxisRange>,
 ) -> Result<BuiltScale, SceneError> {
     let path = encoding_path(channel).field("field");
     let field = &declared.field;
+    let zoom_path = Path::new().field("state").field("zoom").field(channel);
     match declared.scale {
         ScaleType::Linear => {
             let mut min = f64::INFINITY;
@@ -1416,6 +1453,10 @@ fn build_scale(
             if include_zero {
                 min = min.min(0.0);
                 max = max.max(0.0);
+            }
+            if let Some((low, high)) = zoom_domain(zoom, ScaleType::Linear, &zoom_path)? {
+                min = low;
+                max = high;
             }
             Ok(BuiltScale::Linear(LinearScale::new(
                 min, max, range.0, range.1,
@@ -1446,6 +1487,10 @@ fn build_scale(
             if !seen {
                 min = 1.0;
                 max = 1.0;
+            }
+            if let Some((low, high)) = zoom_domain(zoom, ScaleType::Log, &zoom_path)? {
+                min = low;
+                max = high;
             }
             Ok(BuiltScale::Log(LogScale::new(min, max, range.0, range.1)))
         }
@@ -1479,6 +1524,10 @@ fn build_scale(
                 min = min.min(0.0);
                 max = max.max(0.0);
             }
+            if let Some((low, high)) = zoom_domain(zoom, ScaleType::Sqrt, &zoom_path)? {
+                min = low;
+                max = high;
+            }
             Ok(BuiltScale::Sqrt(SqrtScale::new(min, max, range.0, range.1)))
         }
         ScaleType::Time => {
@@ -1502,6 +1551,10 @@ fn build_scale(
             if !seen {
                 min = 0.0;
                 max = 0.0;
+            }
+            if let Some((low, high)) = zoom_domain(zoom, ScaleType::Time, &zoom_path)? {
+                min = low;
+                max = high;
             }
             Ok(BuiltScale::Time(TimeScale::new(min, max, range.0, range.1)))
         }
@@ -4432,6 +4485,7 @@ fn build_scene_with_impl(
         x_range,
         include_zero_x,
         scale_options,
+        state.zoom.as_ref().and_then(|zoom| zoom.x),
     )?;
     let y_scale = build_scale(
         "y",
@@ -4440,6 +4494,7 @@ fn build_scene_with_impl(
         y_range,
         include_zero_y,
         scale_options,
+        state.zoom.as_ref().and_then(|zoom| zoom.y),
     )?;
 
     let (x_scale, y_scale, stack_segments) = if stack_supported {
@@ -4673,6 +4728,7 @@ fn build_scene_with_impl(
         )
     };
 
+    let first_mark_element = elements.len();
     let mut marks = Vec::new();
     for (group_mark, group_rows) in &mark_groups {
         if group_rows.is_empty() {
@@ -4849,6 +4905,8 @@ fn build_scene_with_impl(
         coordinate: effective.coordinate,
         shapes: shape_entries,
         polar_axes,
+        plot_clip: Some((plot.left, plot.top, plot.right, plot.bottom)),
+        first_mark_element,
     })
 }
 

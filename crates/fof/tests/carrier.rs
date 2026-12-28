@@ -42,6 +42,10 @@ fn sample_state() -> ReaderState {
             color: Some(Color::rgba(1, 2, 3, 200)),
             mark: None,
         }],
+        zoom: Some(fof::AxisZoom {
+            x: Some(fof::AxisRange { min: 0.0, max: 5.0 }),
+            y: None,
+        }),
     }
 }
 

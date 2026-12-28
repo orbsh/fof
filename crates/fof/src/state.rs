@@ -41,6 +41,31 @@ pub struct ReaderState {
     /// Per-series presentation overrides; series are named by their label.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub overrides: Vec<SeriesOverride>,
+    /// Reader zoom on continuous position axes (wheel zoom, anchored at the cursor).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<AxisZoom>,
+}
+
+/// Reader zoom ranges on continuous position axes, in raw data units (screen `x`/`y`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct AxisZoom {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<AxisRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<AxisRange>,
+}
+
+/// One zoomed data domain on a continuous axis.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct AxisRange {
+    pub min: f64,
+    pub max: f64,
 }
 
 /// A range brush on one linear position axis, in data units (min <= max).

@@ -11,7 +11,7 @@ use crate::scene::{Color, Scene, SceneError, Style, View, build_scene_with};
 use crate::spec::{
     Coordinate, Data, DataDelta, Mark, Predicate, SortKey, Spec, StackMode, Transform, Value,
 };
-use crate::state::{Brush, ReaderState};
+use crate::state::{AxisZoom, Brush, ReaderState};
 use crate::table::{
     RowPage, TableModel, TableQuery, TableSource, TableViewState, build_table_model,
     first_appearance_columns, table_model_from_page,
@@ -70,6 +70,9 @@ pub struct WorkspaceState {
     /// Series labels hidden by legend toggles.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_series: Vec<String>,
+    /// Reader zoom on continuous chart axes (wheel zoom).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<AxisZoom>,
 }
 
 impl WorkspaceState {
@@ -88,6 +91,7 @@ impl WorkspaceState {
             stack: None,
             brush: None,
             hidden_series: Vec::new(),
+            zoom: None,
         }
     }
 
@@ -317,6 +321,7 @@ impl WorkspaceState {
                 self.hidden_series.clone()
             },
             overrides: base.overrides.clone(),
+            zoom: self.zoom.clone().or_else(|| base.zoom.clone()),
         }
     }
 
@@ -434,6 +439,12 @@ impl WorkspaceState {
                 if next.brush != brush {
                     next.brush = brush;
                     effects.push(WorkspaceEffect::BrushChanged);
+                }
+            }
+            WorkspaceAction::SetZoom { zoom } => {
+                if next.zoom != zoom {
+                    next.zoom = zoom;
+                    effects.push(WorkspaceEffect::PresentationChanged);
                 }
             }
             WorkspaceAction::ToggleSeries { series } => {
@@ -672,6 +683,9 @@ pub enum WorkspaceAction {
     },
     SetBrush {
         brush: Option<Brush>,
+    },
+    SetZoom {
+        zoom: Option<AxisZoom>,
     },
     ToggleSeries {
         series: String,

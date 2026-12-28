@@ -217,24 +217,27 @@ Milestones:
    reporting `legend_toggle`, other edits reporting `control`, and a colour reset),
    polar data↔pixel mapping (`polar_pixel_at`/`polar_pixel_at_label`, wasm exports), overlay slot
    payload builders and `OverlayPlacement` size constraints, host overlay events fed back into
-   the reducer (`WorkspaceAction::OverlayEvent`) and polar weighted donut walkthrough landed; parity rebuilt against wasm and passes 264/264 checks with zero errors.
+   host overlay events fed back into the reducer (`WorkspaceAction::OverlayEvent`) and polar weighted donut walkthrough landed; parity rebuilt against wasm and passes 264/264 checks with zero errors.
+6. **Continuous-axis wheel zoom** — landed: hovering a continuous cartesian axis highlights it (the
+   axis line thickens in the style's hover colour, falling back to the axis colour); the wheel
+   zooms that axis around the pointer position (cursor-anchored in transformed scale space, so
+   log/time/sqrt/linear all keep the pointer's data value fixed), double-click resets the hovered
+   axis, and marks are clipped to the plot rectangle while zooming. Zoom state lives in
+   `ReaderState.zoom` / `WorkspaceState.zoom` (`AxisZoom`, `SetZoom`), emits a `zoom` event, and
+   flow-through syncs with linked table hosts; the default state is unzoomed and keeps all data
+   inside the canvas. Core tests in `crates/fof/tests/v2_zoom.rs`; stage/Chromium verified the
+   hover highlight, x-axis zoom anchor, clipping and double-click reset.
 
 Known gaps:
 - No open core v2 gaps recorded. (Line-guide snapping, mark-geometry intersection points for
   cartesian and polar lines, bar-guide x-range gating and discrete-colour comparison labels have
   landed; stage visual review still recommended through examples 34 and 37–40.)
-- Next planned (not implemented): wheel zoom on continuous axes. Hovering a continuous axis
-  highlights that axis; wheeling over it zooms that axis around the pointer position (cursor-
-  anchored), and the default unzoomed view must keep all data inside the canvas. Line marks
-  default to smooth (`LineStyle.smooth` defaults true, falling back to straight segments when x
-  is not strictly increasing); guide lines support continuous/time x scales and follow the
-  rendered line geometry.
-- Smoothing quality review (recorded 2026-12-28 from visual review, not yet scheduled): the
-  current `monotone_smooth` PCHIP curve can put its largest curvature changes inside segments
-  rather than at the data points, which reads as an unnatural bend between samples. Revisit the
-  visual line interpolation (e.g. a curvature/tension-controlled spline or a scheme whose
-  curvature extrema are anchored at the data points) while keeping the no-invented-extrema
-  monotonicity guarantee and deterministic tests.
+- Next planned (not implemented): smoothing quality review (recorded 2026-12-28 from visual
+  review, not yet scheduled): the current `monotone_smooth` PCHIP curve can put its largest
+  curvature changes inside segments rather than at the data points, which reads as an unnatural
+  bend between samples. Revisit the visual line interpolation (e.g. a curvature/tension-controlled
+  spline or a scheme whose curvature extrema are anchored at the data points) while keeping the
+  no-invented-extrema monotonicity guarantee and deterministic tests.
 
 No v1 migration shims; `theta`, `area` and the legacy `series_colors`/`sequential_colors`
 palette arrays are deleted. `Style.color_scheme` is the only colour source (defaulting to Morandi
