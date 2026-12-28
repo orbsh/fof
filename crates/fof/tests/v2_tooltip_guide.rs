@@ -203,6 +203,44 @@ fn polar_line_guide_is_radial_and_compares_series() {
 }
 
 #[test]
+fn polar_closed_line_guide_follows_polygon_geometry() {
+    let spec: fof::Spec = serde_json::from_value(json!({
+        "coordinate": "polar",
+        "data": {"rows": [
+            {"id": "a1", "fields": {"dim": "A", "value": 10, "name": "s1"}},
+            {"id": "b1", "fields": {"dim": "A", "value": 6, "name": "s2"}},
+            {"id": "a2", "fields": {"dim": "B", "value": 8, "name": "s1"}},
+            {"id": "b2", "fields": {"dim": "B", "value": 9, "name": "s2"}},
+            {"id": "a3", "fields": {"dim": "C", "value": 7, "name": "s1"}},
+            {"id": "b3", "fields": {"dim": "C", "value": 11, "name": "s2"}}
+        ]},
+        "series": {"field": "name"},
+        "mark": "line",
+        "line": {"closed": true, "fill": true},
+        "encoding": {
+            "x": {"field": "dim", "scale": "band"},
+            "y": {"field": "value", "scale": "linear"},
+            "color": {"field": "name", "scale": "band"}
+        },
+        "interaction": {"hover": true, "tooltip": {"title": "dim", "fields": ["value"]}}
+    }))
+    .unwrap();
+    let scene = build_scene(&spec, &view(), &style()).unwrap();
+    let layout = tooltip_layout(&scene, &style(), "a1", (100.0, 80.0)).unwrap();
+    let guide = layout.guide.as_ref().unwrap();
+    let (cx, cy) = match &guide.shape {
+        fof::GuideShape::Radial { cx, cy, .. } => (*cx, *cy),
+        other => panic!("expected radial guide, got {other:?}"),
+    };
+    assert_eq!(guide.points.len(), 2);
+    assert!(guide.points.iter().all(|point| {
+        let radius = ((point.x - cx).powi(2) + (point.y - cy).powi(2)).sqrt();
+        radius.is_finite() && radius > 0.0
+    }));
+    assert!(layout.comparison.iter().all(|entry| entry.color.is_some()));
+}
+
+#[test]
 fn cartesian_line_guide_snaps_to_nearest_category_across_plot() {
     let spec: fof::Spec = serde_json::from_value(json!({
         "coordinate": "cartesian",
