@@ -1,0 +1,1274 @@
+// FoF Addon module entry (ADR 0011 / 0097 in FoF): the thin fluxen-side adaptor over the FoF wasm
+// carrier.
+//
+// `fof_wasm.js` / `fof_wasm_bg.wasm` are built from FoF's `crates/fof-wasm` and deployed next to
+// this file. This file translates fluxen's page tokens into FoF's style tokens and forwards the
+// Addon contract (mount/apply/update/resize/unmount). Interaction events are sent back through the
+// host's `send(event, value)` callback by the wasm side.
+//
+// Payload: `{ spec, data?, state? }` (FoF spec JSON, optional data table, optional reader state).
+// Options: optional `{ margin?, style? }` overrides; colours may be any CSS colour string or an
+// `{r,g,b,a}` object. Unspecified tokens come from the page (`--fg`, `--bg`, `--muted-fg`,
+// `--primary`, `--error`, `--warn`, `--border-color`) resolved by the browser, so the module follows
+// the page theme.
+//
+// Deltas (`apply`): any subset of `{ spec?, data?, row_delta?, state?, style?, color_scheme? }`.
+// `color_scheme` tunes the shared OKLCH scheme (or `null` disables it); `style` merges full style
+// overrides. The fluxen host feeds every row of an Addon `updates` list slot to `apply` as one
+// delta.
+import init, * as wasm from "./fof_wasm.js";
+
+let runtime = null;
+
+async function ensure() {
+  if (!runtime) runtime = init();
+  await runtime;
+}
+
+let probeContext = null;
+
+function toRgba(value, fallback) {
+  if (value === undefined) return toRgba(fallback);
+  if (value === null) return null;
+  if (typeof value === "object") {
+    return { r: value.r ?? 0, g: value.g ?? 0, b: value.b ?? 0, a: value.a ?? 255 };
+  }
+  if (!probeContext) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    probeContext = canvas.getContext("2d", { willReadFrequently: true });
+  }
+  probeContext.clearRect(0, 0, 1, 1);
+  probeContext.fillStyle = "#000000";
+  probeContext.fillStyle = value;
+  probeContext.fillRect(0, 0, 1, 1);
+  const data = probeContext.getImageData(0, 0, 1, 1).data;
+  return { r: data[0], g: data[1], b: data[2], a: data[3] };
+}
+
+function resolveToken(el, token, fallback) {
+  const raw = getComputedStyle(el).getPropertyValue(token).trim();
+  if (!raw) return fallback;
+  const probe = document.createElement("span");
+  probe.style.color = `var(${token})`;
+  probe.style.display = "none";
+  el.appendChild(probe);
+  const resolved = getComputedStyle(probe).color || fallback;
+  probe.remove();
+  return resolved;
+}
+
+const DEFAULT_COLOR_SCHEME = {
+  lightness: 0.68,
+  chroma: 0.06,
+  hue_range: { start: 0, end: 360 },
+  category: {},
+  data: {
+    low: { l: 0.84, c: 0.035, h: 230 },
+    high: { l: 0.48, c: 0.1, h: 280 },
+  },
+  overrides: {},
+  highlight: {
+    hover: { lightness: 0.08, chroma: 0.02 },
+    focus: { lightness: 0.12, chroma: 0.03 },
+    selected: { lightness: -0.1, chroma: -0.01 },
+  },
+};
+
+function colorSchemeFrom(given) {
+  if (given === null) return null;
+  const base = DEFAULT_COLOR_SCHEME;
+  if (!given || typeof given !== "object") return base;
+  const overrides = {};
+  if (given.overrides && typeof given.overrides === "object") {
+    for (const [key, value] of Object.entries(given.overrides)) {
+      overrides[key] = toRgba(value);
+    }
+  }
+  const highlight = given.highlight || {};
+  const data = given.data || {};
+  return {
+    lightness: given.lightness ?? base.lightness,
+    chroma: given.chroma ?? base.chroma,
+    hue_range: { ...base.hue_range, ...(given.hue_range || {}) },
+    category: { ...base.category, ...(given.category || {}) },
+    data: {
+      ...base.data,
+      ...data,
+      low: { ...base.data.low, ...(data.low || {}) },
+      high: { ...base.data.high, ...(data.high || {}) },
+    },
+    overrides,
+    highlight: {
+      hover: { ...base.highlight.hover, ...(highlight.hover || {}) },
+      focus: { ...base.highlight.focus, ...(highlight.focus || {}) },
+      selected: { ...base.highlight.selected, ...(highlight.selected || {}) },
+    },
+  };
+}
+
+function styleFrom(el, options) {
+  const given = options && options.style ? options.style : {};
+  const computed = getComputedStyle(el);
+  const foreground = resolveToken(el, "--fg", "#141414");
+  const background = resolveToken(el, "--bg", "#ffffff");
+  const muted = resolveToken(el, "--muted-fg", "#646464");
+  const accent = resolveToken(el, "--primary", "#1e50c8");
+  const error = resolveToken(el, "--error", "#c8501e");
+  const warn = resolveToken(el, "--warn", "#28a05a");
+  const boundary = resolveToken(el, "--border-color", "#d8d8d8");
+  const palette = Array.isArray(given.series_colors)
+    ? given.series_colors
+    : [accent, error, warn];
+  const scheme = colorSchemeFrom(given.color_scheme);
+  return {
+    font_family: given.font_family ?? (computed.fontFamily || "system-ui, sans-serif"),
+    font_size: given.font_size ?? 12,
+    text_color: toRgba(given.text_color, foreground),
+    axis_color: toRgba(given.axis_color, muted),
+    axis_width: given.axis_width ?? 1,
+    tick_length: given.tick_length ?? 4,
+    label_gap: given.label_gap ?? 5,
+    series_colors: palette.map((color) => toRgba(color)),
+    sequential_colors: Array.isArray(given.sequential_colors)
+      ? given.sequential_colors.map((color) => toRgba(color))
+      : null,
+    stroke_width: given.stroke_width ?? 2,
+    point_radius: given.point_radius ?? 4,
+    size_range: given.size_range ?? [3, 9],
+    grid_color: given.grid_color === null ? null : toRgba(given.grid_color, boundary),
+    grid_width: given.grid_width ?? 1,
+    donut_hole: given.donut_hole ?? 0,
+    background: given.background === null ? null : toRgba(given.background, background),
+    selection_color:
+      given.selection_color === null
+        ? null
+        : given.selection_color === undefined && scheme
+          ? null
+          : toRgba(given.selection_color, accent),
+    hover_color:
+      given.hover_color === null
+        ? null
+        : given.hover_color === undefined && scheme
+          ? null
+          : toRgba(given.hover_color, accent),
+    focus_color:
+      given.focus_color === null
+        ? null
+        : given.focus_color === undefined && scheme
+          ? null
+          : toRgba(given.focus_color, accent),
+    color_scheme: scheme,
+  };
+}
+
+function marginFrom(options) {
+  const margin = options && options.margin ? options.margin : {};
+  return {
+    top: margin.top ?? 20,
+    right: margin.right ?? 20,
+    bottom: margin.bottom ?? 40,
+    left: margin.left ?? 50,
+  };
+}
+
+const mounts = new Map();
+let tableSeq = 0;
+const LEGEND_INSET = 8;
+
+function formatCell(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function tableFilterPredicate(text, columns) {
+  const clauses = columns.map((field) => ({
+    op: "like",
+    field,
+    pattern: `*${text}*`,
+    ignore_case: true,
+  }));
+  if (text.trim() !== "") {
+    const numeric = Number(text);
+    if (Number.isFinite(numeric)) {
+      for (const field of columns) {
+        clauses.push({ op: "compare", field, cmp: "eq", value: numeric });
+      }
+    }
+  }
+  if (clauses.length === 0) return null;
+  return clauses.length === 1 ? clauses[0] : { op: "or", clauses };
+}
+
+function renderTable(state) {
+  const request = {
+    data: { rows: state.rows },
+    shared_filter: state.shared_filter ?? null,
+    view: state.view,
+    selection: state.selection,
+    hover: state.hover ?? null,
+    focus: state.focus ?? null,
+  };
+  let model;
+  try {
+    model = wasm.table_model(request);
+  } catch (error) {
+    state.table.textContent = `table error: ${error && error.message ? error.message : error}`;
+    state.controls.textContent = "";
+    return;
+  }
+  state.view.page = model.page;
+  state.view.page_size = model.page_size;
+  const doc = state.wrapper.ownerDocument;
+  const table = doc.createElement("table");
+  table.setAttribute("data-fof-table", "");
+  table.style.cssText =
+    "border-collapse:collapse;width:100%;font-size:12px;color:var(--fg, #141414);";
+  const thead = doc.createElement("thead");
+  const headRow = doc.createElement("tr");
+  for (const column of model.columns) {
+    const th = doc.createElement("th");
+    const active = (model.sort || []).find((key) => key.field === column);
+    th.textContent = active ? `${column} ${active.order === "asc" ? "▲" : "▼"}` : column;
+    th.style.cssText =
+      "text-align:left;padding:2px 6px;border-bottom:1px solid var(--border-color, #d8d8d8);font-weight:600;cursor:pointer;user-select:none;";
+    th.addEventListener("click", () => {
+      const nextOrder = !active ? "asc" : active.order === "asc" ? "desc" : null;
+      state.view.sort = nextOrder ? [{ field: column, order: nextOrder }] : [];
+      state.view.page = 0;
+      if (state.host && typeof state.host.send === "function") {
+        state.host.send("table_sort", { field: column, order: nextOrder });
+      }
+      renderTable(state);
+    });
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+  const tbody = doc.createElement("tbody");
+  if (model.rows.length === 0) {
+    const emptyRow = doc.createElement("tr");
+    const emptyCell = doc.createElement("td");
+    emptyCell.colSpan = Math.max(1, model.columns.length);
+    emptyCell.textContent = "No rows";
+    emptyCell.style.cssText =
+      "padding:6px;color:var(--muted-fg, #646464);font-style:italic;text-align:center;";
+    emptyRow.appendChild(emptyCell);
+    tbody.appendChild(emptyRow);
+  }
+  for (const row of model.rows) {
+    const tr = doc.createElement("tr");
+    tr.setAttribute("data-fof-table-row", row.id);
+    if (row.selected) tr.setAttribute("data-fof-table-selected", "");
+    if (row.hovered) tr.setAttribute("data-fof-table-hovered", "");
+    if (row.focused) tr.setAttribute("data-fof-table-focused", "");
+    const rowBackground = row.selected
+      ? "var(--primary-soft, #e8eefc)"
+      : row.hovered
+        ? "var(--hover-soft, rgba(74, 111, 165, 0.08))"
+        : row.focused
+          ? "var(--focus-soft, rgba(74, 111, 165, 0.12))"
+          : "transparent";
+    tr.style.cssText = `background:${rowBackground};cursor:pointer;${
+      row.focused ? "outline:1px solid var(--primary, #4a6fa5);outline-offset:-1px;" : ""
+    }`;
+    tr.addEventListener("mouseenter", () => {
+      if (!row.selected) tr.style.background = "var(--hover-soft, rgba(74, 111, 165, 0.08))";
+      if (state.hover === row.id) return;
+      state.hover = row.id;
+      if (state.host && typeof state.host.send === "function") {
+        state.host.send("table_hover", { row_id: row.id });
+      }
+    });
+    tr.addEventListener("mouseleave", () => {
+      if (!row.selected) tr.style.background = "transparent";
+      if (state.hover !== row.id) return;
+      state.hover = null;
+      if (state.host && typeof state.host.send === "function") {
+        state.host.send("table_hover", { row_id: null });
+      }
+    });
+    tr.addEventListener("click", () => {
+      const index = state.selection.indexOf(row.id);
+      if (index >= 0) state.selection.splice(index, 1);
+      else state.selection.push(row.id);
+      state.focus = row.id;
+      if (state.host && typeof state.host.send === "function") {
+        state.host.send("table_focus", { row_id: row.id });
+        state.host.send("table_select", { row_id: row.id, selected: index < 0 });
+      }
+      renderTable(state);
+    });
+    for (let cellIndex = 0; cellIndex < row.cells.length; cellIndex += 1) {
+      const cell = row.cells[cellIndex];
+      const td = doc.createElement("td");
+      td.textContent = formatCell(cell);
+      td.style.cssText = "padding:2px 6px;border-bottom:1px solid var(--border-color, #eeeeee);";
+      td.title = "double-click to edit";
+      td.addEventListener("dblclick", () => {
+        const column = model.columns[cellIndex];
+        if (!column) return;
+        const input = doc.createElement("input");
+        input.value = formatCell(cell);
+        input.style.cssText =
+          "width:100%;font:inherit;font-size:11px;padding:0 2px;background:var(--bg, #ffffff);color:var(--fg, #141414);border:1px solid var(--primary, #4a6fa5);";
+        input.addEventListener("click", (event) => event.stopPropagation());
+        td.replaceChildren(input);
+        input.focus();
+        input.select();
+        let done = false;
+        const commit = (save) => {
+          if (done) return;
+          done = true;
+          if (!save) {
+            td.textContent = formatCell(cell);
+            return;
+          }
+          const text = input.value;
+          let value = text;
+          if (typeof cell === "number" && text.trim() !== "" && Number.isFinite(Number(text))) {
+            value = Number(text);
+          } else if (typeof cell === "boolean" && (text === "true" || text === "false")) {
+            value = text === "true";
+          }
+          const target = state.rows.find((entry) => entry.id === row.id);
+          if (target && target.fields && typeof target.fields === "object") {
+            target.fields[column] = value;
+          }
+          if (state.host && typeof state.host.send === "function") {
+            state.host.send("table_edit", { row_id: row.id, field: column, value });
+          }
+          renderTable(state);
+        };
+        input.addEventListener("blur", () => commit(true));
+        input.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            input.blur();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            commit(false);
+          }
+        });
+      });
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  state.table.replaceChildren(table);
+  const total = model.total_rows;
+  const allPages = model.page_size === 0;
+  const first = total === 0 ? 0 : allPages ? 1 : model.page * model.page_size + 1;
+  const last = total === 0
+    ? 0
+    : allPages
+      ? total
+      : Math.min(total, (model.page + 1) * model.page_size);
+  state.controls.replaceChildren();
+  const label = doc.createElement("span");
+  label.textContent = `${first}-${last} / ${total} (page ${model.page + 1}/${model.total_pages})`;
+  label.style.cssText = "font-size:11px;color:var(--muted-fg, #646464);";
+  const prev = doc.createElement("button");
+  prev.textContent = "Prev";
+  prev.disabled = model.page === 0;
+  prev.addEventListener("click", () => {
+    state.view.page = Math.max(0, state.view.page - 1);
+    if (state.host && typeof state.host.send === "function") {
+      state.host.send("table_view", { page: state.view.page });
+    }
+    renderTable(state);
+  });
+  const next = doc.createElement("button");
+  next.textContent = "Next";
+  next.disabled = model.page + 1 >= model.total_pages;
+  next.addEventListener("click", () => {
+    state.view.page += 1;
+    if (state.host && typeof state.host.send === "function") {
+      state.host.send("table_view", { page: state.view.page });
+    }
+    renderTable(state);
+  });
+  state.controls.appendChild(prev);
+  state.controls.appendChild(label);
+  state.controls.appendChild(next);
+  const filter = doc.createElement("input");
+  filter.type = "search";
+  filter.setAttribute("data-fof-table-filter", "");
+  filter.placeholder = "Filter";
+  filter.value = state.filterText || "";
+  filter.style.cssText =
+    "width:110px;font-size:11px;padding:1px 4px;background:var(--bg, #ffffff);color:var(--fg, #141414);border:1px solid var(--border-color, #d8d8d8);border-radius:3px;";
+  filter.addEventListener("change", () => {
+    state.filterText = filter.value.trim();
+    state.view.local_filter = state.filterText
+      ? tableFilterPredicate(state.filterText, model.columns)
+      : null;
+    state.view.page = 0;
+    if (state.host && typeof state.host.send === "function") {
+      state.host.send("table_view", {
+        local_filter: state.view.local_filter,
+        page: 0,
+      });
+    }
+    renderTable(state);
+  });
+  state.controls.appendChild(filter);
+  const fields = [];
+  for (const row of state.rows) {
+    if (row.fields && typeof row.fields === "object") {
+      for (const key of Object.keys(row.fields)) {
+        if (!fields.includes(key)) fields.push(key);
+      }
+    }
+  }
+  const visibleFields = state.view.columns.length ? state.view.columns : fields.slice();
+  for (const field of fields) {
+    const wrap = doc.createElement("label");
+    wrap.style.cssText = "display:inline-flex;align-items:center;gap:2px;font-size:11px;";
+    const input = doc.createElement("input");
+    input.type = "checkbox";
+    input.checked = visibleFields.includes(field);
+    input.disabled = input.checked && visibleFields.length === 1;
+    input.setAttribute("data-fof-table-column", field);
+    input.addEventListener("change", () => {
+      const current = state.view.columns.length ? state.view.columns.slice() : fields.slice();
+      let next = input.checked
+        ? current.includes(field)
+          ? current
+          : current.concat(field)
+        : current.filter((name) => name !== field);
+      if (next.length === fields.length) next = [];
+      else if (next.length === 0) next = [field];
+      state.view.columns = next;
+      state.view.page = 0;
+      if (state.host && typeof state.host.send === "function") {
+        state.host.send("table_view", { columns: next, page: 0 });
+      }
+      renderTable(state);
+    });
+    const caption = doc.createElement("span");
+    caption.textContent = field;
+    wrap.appendChild(input);
+    wrap.appendChild(caption);
+    state.controls.appendChild(wrap);
+  }
+  const pageSize = doc.createElement("select");
+  pageSize.setAttribute("data-fof-table-page-size", "");
+  pageSize.style.cssText =
+    "font-size:11px;background:var(--bg, #ffffff);color:var(--fg, #141414);border:1px solid var(--border-color, #d8d8d8);border-radius:3px;";
+  const sizes = [
+    [10, "10 / page"],
+    [20, "20 / page"],
+    [50, "50 / page"],
+    [0, "All"],
+  ];
+  if (!sizes.some(([value]) => value === state.view.page_size)) {
+    sizes.push([state.view.page_size, `${state.view.page_size} / page`]);
+  }
+  for (const [value, text] of sizes) {
+    const option = doc.createElement("option");
+    option.value = String(value);
+    option.textContent = text;
+    if (value === state.view.page_size) option.selected = true;
+    pageSize.appendChild(option);
+  }
+  pageSize.addEventListener("change", () => {
+    state.view.page_size = Number(pageSize.value);
+    state.view.page = 0;
+    if (state.host && typeof state.host.send === "function") {
+      state.host.send("table_view", {
+        page_size: state.view.page_size,
+        page: 0,
+      });
+    }
+    renderTable(state);
+  });
+  state.controls.appendChild(pageSize);
+  const pageScopeWrap = doc.createElement("label");
+  pageScopeWrap.style.cssText = "display:inline-flex;align-items:center;gap:2px;font-size:11px;";
+  pageScopeWrap.title = "Restrict the linked chart to this table page";
+  const pageScope = doc.createElement("input");
+  pageScope.type = "checkbox";
+  pageScope.checked = Boolean(state.page_scope);
+  pageScope.setAttribute("data-fof-table-page-scope", "");
+  pageScope.addEventListener("change", () => {
+    state.page_scope = pageScope.checked;
+    if (state.host && typeof state.host.send === "function") {
+      state.host.send("table_view", { page_scope: state.page_scope });
+    }
+    renderTable(state);
+  });
+  const pageScopeCaption = doc.createElement("span");
+  pageScopeCaption.textContent = "page scope";
+  pageScopeWrap.appendChild(pageScope);
+  pageScopeWrap.appendChild(pageScopeCaption);
+  state.controls.appendChild(pageScopeWrap);
+}
+const LEGEND_ROW_GAP = 4;
+
+function colorCss(color) {
+  if (!color) return "transparent";
+  const alpha = color.a === undefined ? 255 : color.a;
+  return `rgba(${color.r}, ${color.g}, ${color.b}, ${alpha / 255})`;
+}
+
+function rgbToHex(color) {
+  const byte = (value) => Math.max(0, Math.min(255, Number(value) || 0)).toString(16).padStart(2, "0");
+  return `#${byte(color.r)}${byte(color.g)}${byte(color.b)}`;
+}
+
+function hexToRgba(hex) {
+  const text = String(hex).replace("#", "");
+  return {
+    r: Number.parseInt(text.slice(0, 2), 16) || 0,
+    g: Number.parseInt(text.slice(2, 4), 16) || 0,
+    b: Number.parseInt(text.slice(4, 6), 16) || 0,
+    a: 255,
+  };
+}
+
+function makeOverlay(wrapper, attr, css) {
+  const node = wrapper.ownerDocument.createElement("div");
+  node.setAttribute(attr, "");
+  node.style.cssText = css;
+  wrapper.appendChild(node);
+  return node;
+}
+
+function hideTooltip(state) {
+  state.tooltip.style.display = "none";
+  state.tooltip.textContent = "";
+  if (state.guides) {
+    state.guides.replaceChildren();
+    state.guides.style.display = "none";
+  }
+  state.hover = null;
+}
+
+function drawGuide(state, guide) {
+  const svg = state.guides;
+  if (!svg) return;
+  const doc = svg.ownerDocument;
+  const ns = "http://www.w3.org/2000/svg";
+  svg.replaceChildren();
+  if (!guide || !guide.shape) {
+    svg.style.display = "none";
+    return;
+  }
+  const shape = guide.shape;
+  const add = (name, attrs) => {
+    const element = doc.createElementNS(ns, name);
+    for (const [key, value] of Object.entries(attrs)) {
+      element.setAttribute(key, String(value));
+    }
+    svg.appendChild(element);
+    return element;
+  };
+  const lineStyle =
+    "stroke:var(--muted-fg, #9a9a9a);stroke-width:1;stroke-dasharray:4 3;fill:none;";
+  if (shape.kind === "vertical") {
+    add("line", { x1: shape.x, y1: shape.y0, x2: shape.x, y2: shape.y1, style: lineStyle });
+  } else if (shape.kind === "horizontal") {
+    add("line", { x1: shape.x0, y1: shape.y, x2: shape.x1, y2: shape.y, style: lineStyle });
+  } else if (shape.kind === "radial") {
+    add("line", {
+      x1: shape.cx,
+      y1: shape.cy,
+      x2: shape.x,
+      y2: shape.y,
+      style: lineStyle,
+    });
+  } else if (shape.kind === "ring") {
+    add("circle", {
+      cx: shape.cx,
+      cy: shape.cy,
+      r: shape.r,
+      style: lineStyle,
+    });
+  }
+  for (const point of guide.points || []) {
+    const color = point.color ? colorCss(point.color) : "var(--fg, #141414)";
+    add("circle", {
+      cx: point.x,
+      cy: point.y,
+      r: 3.2,
+      "data-fof-guide-point": point.row_id,
+      style: `stroke:${color};stroke-width:1.2;fill:${
+        point.hollow ? "var(--bg, #ffffff)" : color
+      };`,
+    });
+  }
+  svg.style.display = "block";
+}
+
+function showTooltip(state, layout) {
+  const node = state.tooltip;
+  drawGuide(state, layout.guide);
+  node.textContent = "";
+  if (layout.title) {
+    const title = node.ownerDocument.createElement("div");
+    title.className = "fof-tooltip-title";
+    title.style.fontWeight = "600";
+    title.textContent = layout.title.value;
+    node.appendChild(title);
+  }
+  const comparison = Array.isArray(layout.comparison) ? layout.comparison : [];
+  const rows = comparison.length
+    ? comparison.map((item) => ({
+        id: item.row_id,
+        label: item.series ?? item.row_id,
+        value: item.value,
+        color: item.color ?? null,
+      }))
+    : (layout.entries || []).map((entry) => ({
+        id: null,
+        label: entry.field,
+        value: entry.value,
+        color: null,
+      }));
+  for (const entry of rows) {
+    const line = node.ownerDocument.createElement("div");
+    line.className = "fof-tooltip-entry";
+    line.style.cssText = "display:flex;align-items:center;gap:4px;";
+    if (entry.color) {
+      const swatch = node.ownerDocument.createElement("span");
+      swatch.style.cssText = `display:inline-block;width:8px;height:8px;border-radius:2px;background:${colorCss(entry.color)};`;
+      line.appendChild(swatch);
+    }
+    const text = node.ownerDocument.createElement("span");
+    text.textContent = `${entry.label}: ${entry.value}`;
+    if (entry.id && entry.id === layout.row_id) text.style.fontWeight = "600";
+    line.appendChild(text);
+    node.appendChild(line);
+  }
+  node.style.left = `${layout.x}px`;
+  node.style.top = `${layout.y}px`;
+  node.style.display = "block";
+}
+
+function clearLegend(state) {
+  state.legend.textContent = "";
+}
+
+function refreshColorLegend(state) {
+  const node = state.colorLegend;
+  node.textContent = "";
+  let info = null;
+  try {
+    info = wasm.color_legend(state.id);
+  } catch (_error) {
+    info = null;
+  }
+  if (!info || !info.stops || info.stops.length < 2 || state.colorLegendEnabled === false) {
+    node.style.display = "none";
+    return;
+  }
+  const doc = node.ownerDocument;
+  const title = doc.createElement("div");
+  title.textContent = info.field;
+  title.style.cssText =
+    "font-size:10px;opacity:0.75;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;";
+  node.appendChild(title);
+  const bar = doc.createElement("div");
+  bar.setAttribute("data-fof-color-legend-bar", "");
+  const stops = info.stops
+    .map((stop) => `${colorCss(stop.color)} ${(stop.position * 100).toFixed(2)}%`)
+    .join(", ");
+  bar.style.cssText = `height:8px;border-radius:2px;background:linear-gradient(to right, ${stops});`;
+  node.appendChild(bar);
+  const ticks = doc.createElement("div");
+  ticks.style.cssText = "position:relative;height:12px;margin-top:1px;";
+  for (const tick of info.ticks || []) {
+    const label = doc.createElement("span");
+    label.textContent = tick.label;
+    label.style.cssText = `position:absolute;left:${(tick.position * 100).toFixed(2)}%;transform:translateX(-50%);white-space:nowrap;font-size:10px;`;
+    ticks.appendChild(label);
+  }
+  node.appendChild(ticks);
+  node.style.display = "block";
+}
+
+function refreshLegend(state) {
+  const wrapper = state.wrapper;
+  const width = wrapper.clientWidth;
+  const height = wrapper.clientHeight;
+  clearLegend(state);
+  refreshColorLegend(state);
+  if (width <= 0 || height <= 0 || state.legendEnabled === false) return;
+  let items = [];
+  let originX = LEGEND_INSET;
+  let originY = 0;
+  let maxWidth = Math.max(1, width - 2 * LEGEND_INSET);
+  try {
+    const probe = wasm.legend_layout_wrapped(state.id, 0, 0, maxWidth);
+    if (!probe || probe.length === 0) return;
+    let totalHeight = 0;
+    for (const item of probe) {
+      totalHeight = Math.max(totalHeight, item.y + item.height);
+    }
+    originY = Math.max(0, height - LEGEND_INSET - totalHeight);
+    items = wasm.legend_layout_wrapped(state.id, originX, originY, maxWidth);
+  } catch (_error) {
+    return;
+  }
+  state.legendOriginX = originX;
+  state.legendOriginY = originY;
+  state.legendMaxWidth = maxWidth;
+  for (const item of items) {
+    const entry = wrapper.ownerDocument.createElement("div");
+    entry.setAttribute("data-fof-legend-item", "");
+    entry.setAttribute("data-series", item.series);
+    entry.style.cssText = [
+      "position:absolute",
+      `left:${item.x}px`,
+      `top:${item.y}px`,
+      `width:${item.width}px`,
+      `height:${item.height}px`,
+      "display:flex",
+      "align-items:center",
+      `gap:${LEGEND_ROW_GAP}px`,
+      "box-sizing:border-box",
+      "overflow:hidden",
+      "pointer-events:auto",
+      "cursor:pointer",
+      "font-size:12px",
+      "line-height:1",
+      "color:var(--fg, #141414)",
+      item.hidden ? "opacity:0.45" : "",
+    ]
+      .filter(Boolean)
+      .join(";");
+    const swatch = wrapper.ownerDocument.createElement("span");
+    swatch.style.cssText = [
+      `width:${item.swatch_size}px`,
+      `height:${item.swatch_size}px`,
+      "flex:none",
+      "box-sizing:border-box",
+      "border-radius:2px",
+      `background:${item.hidden ? "transparent" : colorCss(item.color)}`,
+      `border:1px solid ${item.hidden ? colorCss(item.color) : "transparent"}`,
+    ].join(";");
+    const label = wrapper.ownerDocument.createElement("span");
+    label.textContent = item.series;
+    label.style.cssText =
+      "min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+    entry.appendChild(swatch);
+    entry.appendChild(label);
+    entry.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const rect = wrapper.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+      try {
+        wasm.legend_click_wrapped(
+          state.id,
+          x,
+          y,
+          state.legendOriginX,
+          state.legendOriginY,
+          state.legendMaxWidth,
+          0,
+        );
+      } catch (_error) {
+        // A stale context during teardown is harmless.
+      }
+      hideTooltip(state);
+      refreshLegend(state);
+      refreshControls(state);
+    });
+    state.legend.appendChild(entry);
+  }
+}
+
+function updateSchemeOverride(state, category, rgba) {
+  const current =
+    state.style.color_scheme && typeof state.style.color_scheme === "object"
+      ? state.style.color_scheme
+      : { ...DEFAULT_COLOR_SCHEME };
+  const overrides = { ...(current.overrides || {}) };
+  if (rgba) overrides[category] = rgba;
+  else delete overrides[category];
+  state.style = { ...state.style, color_scheme: { ...current, overrides } };
+}
+
+function refreshControls(state) {
+  const box = state.controls;
+  if (!box) return;
+  let model;
+  try {
+    model = wasm.context_controls(state.id);
+  } catch (_error) {
+    return;
+  }
+  if (!model) return;
+  const doc = box.ownerDocument;
+  box.replaceChildren();
+  const addSelect = (name, label, control, setter) => {
+    if (!control || !Array.isArray(control.options) || control.options.length <= 1) return;
+    const wrap = doc.createElement("label");
+    wrap.style.cssText = "display:inline-flex;align-items:center;gap:3px;";
+    const caption = doc.createElement("span");
+    caption.textContent = label;
+    const select = doc.createElement("select");
+    select.setAttribute("data-fof-control", name);
+    select.style.cssText =
+      "font-size:11px;background:var(--bg, #ffffff);color:var(--fg, #141414);border:1px solid var(--border-color, #d8d8d8);border-radius:3px;padding:0 2px;";
+    for (const option of control.options) {
+      const node = doc.createElement("option");
+      node.value = JSON.stringify(option.value);
+      node.textContent = option.label;
+      if (option.selected) node.selected = true;
+      select.appendChild(node);
+    }
+    select.addEventListener("change", () => {
+      let value = null;
+      let applied = false;
+      try {
+        value = JSON.parse(select.value);
+        setter(value);
+        applied = true;
+      } catch (_error) {
+        // Ignore rejected presentation switches (the state stays valid).
+      }
+      if (applied && state.host && typeof state.host.send === "function") {
+        state.host.send("control", { control: name, value });
+      }
+      hideTooltip(state);
+      refreshLegend(state);
+      refreshControls(state);
+    });
+    wrap.appendChild(caption);
+    wrap.appendChild(select);
+    box.appendChild(wrap);
+  };
+  addSelect("coordinate", "coord", model.coordinate, (value) =>
+    wasm.set_coordinate(state.id, value),
+  );
+  addSelect("mark", "mark", model.mark, (value) => wasm.set_mark(state.id, value));
+  addSelect("stack", "stack", model.stack, (value) => wasm.set_stack(state.id, value));
+  const addSlider = (name, label, slider) => {
+    if (!slider) return;
+    const wrap = doc.createElement("label");
+    wrap.style.cssText = "display:inline-flex;align-items:center;gap:3px;";
+    const caption = doc.createElement("span");
+    caption.textContent = label;
+    const input = doc.createElement("input");
+    input.type = "range";
+    input.setAttribute("data-fof-control", name);
+    input.min = String(slider.min);
+    input.max = String(slider.max);
+    input.step = String(slider.step);
+    input.value = String(slider.value);
+    input.style.cssText = "width:58px;";
+    const readout = doc.createElement("span");
+    readout.textContent = Number(slider.value).toFixed(2);
+    readout.style.cssText = "min-width:26px;color:var(--muted-fg, #646464);";
+    input.addEventListener("input", () => {
+      const scheme = {
+        ...DEFAULT_COLOR_SCHEME,
+        ...(state.style.color_scheme || {}),
+      };
+      scheme[name] = Number(input.value);
+      state.style = { ...state.style, color_scheme: scheme };
+      readout.textContent = Number(input.value).toFixed(2);
+      try {
+        wasm.apply(state.id, { style: state.style });
+      } catch (_error) {
+        // Keep the last valid style if apply rejects the scheme.
+      }
+      hideTooltip(state);
+      refreshLegend(state);
+    });
+    input.addEventListener("change", () => {
+      if (state.host && typeof state.host.send === "function") {
+        state.host.send("control", { control: name, value: Number(input.value) });
+      }
+      refreshControls(state);
+    });
+    wrap.appendChild(caption);
+    wrap.appendChild(input);
+    wrap.appendChild(readout);
+    box.appendChild(wrap);
+  };
+  addSlider("lightness", "L", model.lightness);
+  addSlider("chroma", "C", model.chroma);
+  for (const category of model.categories || []) {
+    const wrap = doc.createElement("label");
+    wrap.style.cssText = "display:inline-flex;align-items:center;gap:3px;";
+    const caption = doc.createElement("span");
+    caption.textContent = category.category;
+    const input = doc.createElement("input");
+    input.type = "color";
+    input.setAttribute("data-fof-control", `category:${category.category}`);
+    input.title = category.overridden ? "pinned colour" : "auto colour";
+    input.value = rgbToHex(category.color);
+    input.style.cssText = "width:20px;height:16px;padding:0;border:1px solid var(--border-color, #d8d8d8);border-radius:2px;background:none;";
+    input.addEventListener("change", () => {
+      const rgba = hexToRgba(input.value);
+      try {
+        wasm.set_category_color(state.id, category.category, rgba);
+        updateSchemeOverride(state, category.category, rgba);
+        if (state.host && typeof state.host.send === "function") {
+          state.host.send("control", {
+            control: "category_color",
+            category: category.category,
+            color: rgba,
+          });
+        }
+      } catch (_error) {
+        // Ignore invalid colours; the scheme stays unchanged.
+      }
+      hideTooltip(state);
+      refreshLegend(state);
+      refreshControls(state);
+    });
+    wrap.appendChild(caption);
+    wrap.appendChild(input);
+    if (category.overridden) {
+      const clear = doc.createElement("button");
+      clear.textContent = "×";
+      clear.title = "clear colour override";
+      clear.style.cssText = "font-size:11px;line-height:1;padding:0 2px;border:none;background:none;color:var(--muted-fg, #646464);cursor:pointer;";
+      clear.addEventListener("click", () => {
+        try {
+          wasm.set_category_color(state.id, category.category, null);
+          updateSchemeOverride(state, category.category, null);
+          if (state.host && typeof state.host.send === "function") {
+            state.host.send("control", {
+              control: "category_color",
+              category: category.category,
+              color: null,
+            });
+          }
+        } catch (_error) {
+          // Ignore clearing errors.
+        }
+        hideTooltip(state);
+        refreshLegend(state);
+        refreshControls(state);
+      });
+      wrap.appendChild(clear);
+    }
+    box.appendChild(wrap);
+  }
+  const reset = doc.createElement("button");
+  reset.type = "button";
+  reset.textContent = "reset colours";
+  reset.setAttribute("data-fof-control", "reset");
+  reset.style.cssText =
+    "font-size:11px;line-height:1.2;padding:1px 5px;border:1px solid var(--border-color, #d8d8d8);border-radius:3px;background:var(--bg, #ffffff);color:var(--fg, #141414);cursor:pointer;";
+  reset.addEventListener("click", () => {
+    const scheme = state.initialScheme ? JSON.parse(JSON.stringify(state.initialScheme)) : null;
+    state.style = { ...state.style, color_scheme: scheme };
+    try {
+      wasm.apply(state.id, { style: state.style });
+      if (state.host && typeof state.host.send === "function") {
+        state.host.send("control", { control: "reset", value: null });
+      }
+    } catch (_error) {
+      // Keep the current chart if reset rejects a style.
+    }
+    hideTooltip(state);
+    refreshLegend(state);
+    refreshControls(state);
+  });
+  box.appendChild(reset);
+  for (const entry of model.legend || []) {
+    const wrap = doc.createElement("label");
+    wrap.style.cssText = "display:inline-flex;align-items:center;gap:3px;";
+    const input = doc.createElement("input");
+    input.type = "checkbox";
+    input.checked = !entry.hidden;
+    input.setAttribute("data-fof-control", `legend:${entry.series}`);
+    input.addEventListener("change", () => {
+      try {
+        wasm.toggle_series(state.id, entry.series);
+      } catch (_error) {
+        // Ignore series toggle errors.
+      }
+      const hidden = !input.checked;
+      if (state.host && typeof state.host.send === "function") {
+        let hidden_series = [];
+        try {
+          const model = wasm.context_controls(state.id);
+          hidden_series = (model.legend || []).filter((item) => item.hidden).map((item) => item.series);
+        } catch (_error) {
+          // Fall back to a partial event when controls are unavailable.
+        }
+        state.host.send("legend_toggle", {
+          type: "legend_toggle",
+          series: entry.series,
+          hidden,
+          hidden_series,
+        });
+      }
+      hideTooltip(state);
+      refreshLegend(state);
+      refreshControls(state);
+    });
+    const caption = doc.createElement("span");
+    caption.textContent = entry.series;
+    wrap.appendChild(input);
+    wrap.appendChild(caption);
+    box.appendChild(wrap);
+  }
+}
+
+function handleEvent(state, event, payload) {
+  if (!state) return;
+  if (event === "hover") {
+    if (!payload || !payload.row) {
+      state.hover = null;
+      hideTooltip(state);
+      return;
+    }
+    state.hover = payload.row.id;
+    try {
+      const layout = wasm.tooltip(state.id, payload.row.id, payload.x, payload.y);
+      if (layout) showTooltip(state, layout);
+      else hideTooltip(state);
+    } catch (_error) {
+      hideTooltip(state);
+    }
+  } else if (event === "leave") {
+    state.hover = null;
+    hideTooltip(state);
+  } else if (event === "legend_toggle") {
+    hideTooltip(state);
+    refreshLegend(state);
+    refreshControls(state);
+  }
+}
+
+export async function mount(el, data, host, options) {
+  await ensure();
+  if (options && options.table) {
+    const wrapper = el.ownerDocument.createElement("div");
+    wrapper.setAttribute("data-fof-root", "");
+    wrapper.setAttribute("data-fof-table-root", "");
+    wrapper.style.cssText = "position:relative;width:100%;height:100%;overflow:auto;";
+    const controls = el.ownerDocument.createElement("div");
+    controls.style.cssText = "display:flex;gap:8px;align-items:center;margin-bottom:4px;";
+    const table = el.ownerDocument.createElement("div");
+    wrapper.appendChild(controls);
+    wrapper.appendChild(table);
+    el.appendChild(wrapper);
+    const id = `table-${++tableSeq}`;
+    const source = data && data.data ? data.data : data && data.spec && data.spec.data ? data.spec.data : { rows: [] };
+    const state = {
+      mode: "table",
+      id,
+      wrapper,
+      table,
+      controls,
+      host,
+      rows: Array.isArray(source.rows) ? source.rows : [],
+      selection: data && data.state && Array.isArray(data.state.selection) ? data.state.selection.slice() : [],
+      shared_filter: data && data.state && data.state.shared_filter ? data.state.shared_filter : null,
+      hover: data && data.state && data.state.hover ? data.state.hover : null,
+      focus: data && data.state && data.state.focus ? data.state.focus : null,
+      view: Object.assign(
+        { columns: [], sort: [], page: 0, page_size: 20, local_filter: null },
+        (options && options.view) || {},
+      ),
+      filterText: "",
+      page_scope: Boolean(
+        data && data.state && (data.state.page_scope ?? data.state.table_page_scope),
+      ),
+    };
+    mounts.set(id, state);
+    renderTable(state);
+    return id;
+  }
+  const style = styleFrom(el, options);
+  const margin = marginFrom(options);
+  const wrapper = el.ownerDocument.createElement("div");
+  wrapper.setAttribute("data-fof-root", "");
+  wrapper.style.cssText = "position:relative;width:100%;height:100%;";
+  el.appendChild(wrapper);
+  const tooltip = makeOverlay(
+    wrapper,
+    "data-fof-tooltip",
+    "position:absolute;z-index:3;display:none;pointer-events:none;box-sizing:border-box;padding:6px 8px;border-radius:6px;background:var(--bg, #ffffff);color:var(--fg, #141414);border:1px solid var(--border-color, #d8d8d8);box-shadow:0 2px 8px rgba(0,0,0,0.12);font-size:12px;line-height:1.4;white-space:nowrap;",
+  );
+  const guides = wrapper.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "svg");
+  guides.setAttribute("data-fof-guides", "");
+  guides.style.cssText =
+    "position:absolute;inset:0;width:100%;height:100%;z-index:1;display:none;pointer-events:none;overflow:visible;";
+  wrapper.appendChild(guides);
+  const legend = makeOverlay(
+    wrapper,
+    "data-fof-legend",
+    "position:absolute;inset:0;z-index:2;pointer-events:none;",
+  );
+  const colorLegend = makeOverlay(
+    wrapper,
+    "data-fof-color-legend",
+    "position:absolute;top:6px;right:8px;z-index:2;display:none;pointer-events:none;width:140px;box-sizing:border-box;font-size:10px;line-height:1.2;color:var(--fg, #141414);",
+  );
+  const controlsBox =
+    options && options.controls
+      ? makeOverlay(
+          wrapper,
+          "data-fof-controls",
+          "position:absolute;top:6px;left:8px;z-index:2;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 6px;border-radius:5px;background:var(--bg, #ffffff);border:1px solid var(--border-color, #d8d8d8);font-size:11px;line-height:1.2;color:var(--fg, #141414);pointer-events:auto;",
+        )
+      : null;
+  tooltip.style.display = "none";
+  const idRef = { value: null };
+  const forwardedHost = Object.assign({}, host || {}, {
+    send(event, payload) {
+      const state = idRef.value === null ? null : mounts.get(idRef.value);
+      handleEvent(state, event, payload);
+      if (host && typeof host.send === "function") host.send(event, payload);
+    },
+  });
+  let id;
+  try {
+    id = wasm.mount(wrapper, data, forwardedHost, { style, margin });
+  } catch (error) {
+    wrapper.remove();
+    throw error;
+  }
+  idRef.value = id;
+  const state = {
+    id,
+    wrapper,
+    tooltip,
+    guides,
+    style,
+    initialScheme: style.color_scheme ? JSON.parse(JSON.stringify(style.color_scheme)) : null,
+    controls: controlsBox,
+    legend,
+    colorLegend,
+    hover: null,
+    legendEnabled: !(options && options.legend === false),
+    colorLegendEnabled: !(options && options.color_legend === false),
+    legendOriginX: LEGEND_INSET,
+    legendOriginY: 0,
+    legendMaxWidth: 1,
+  };
+  mounts.set(id, state);
+  refreshLegend(state);
+  refreshControls(state);
+  return id;
+}
+
+export function update(id, data) {
+  const tableState = mounts.get(id);
+  if (tableState && tableState.mode === "table") {
+    const source = data && data.data ? data.data : data && data.spec && data.spec.data ? data.spec.data : { rows: [] };
+    tableState.rows = Array.isArray(source.rows) ? source.rows : [];
+    if (data && data.state) {
+      if (Array.isArray(data.state.selection)) tableState.selection = data.state.selection.slice();
+      if ("shared_filter" in data.state) tableState.shared_filter = data.state.shared_filter;
+      if ("hover" in data.state) tableState.hover = data.state.hover;
+      if ("focus" in data.state) tableState.focus = data.state.focus;
+      if ("page_scope" in data.state) tableState.page_scope = Boolean(data.state.page_scope);
+      if ("table_page_scope" in data.state) tableState.page_scope = Boolean(data.state.table_page_scope);
+    }
+    renderTable(tableState);
+    return null;
+  }
+  const result = wasm.update(id, data);
+  const state = mounts.get(id);
+  if (state) {
+    hideTooltip(state);
+    refreshLegend(state);
+    refreshControls(state);
+  }
+  return result;
+}
+
+export function apply(id, delta) {
+  const tableState = mounts.get(id);
+  if (tableState && tableState.mode === "table") {
+    if (delta && delta.view && typeof delta.view === "object") {
+      tableState.view = Object.assign({}, tableState.view, delta.view);
+      if ("local_filter" in delta.view && !delta.view.local_filter) {
+        tableState.filterText = "";
+      }
+    }
+    if (delta && delta.state) {
+      if (Array.isArray(delta.state.selection)) {
+        tableState.selection = delta.state.selection.slice();
+      }
+      if ("shared_filter" in delta.state) {
+        tableState.shared_filter = delta.state.shared_filter;
+      }
+      if ("hover" in delta.state) tableState.hover = delta.state.hover;
+      if ("focus" in delta.state) tableState.focus = delta.state.focus;
+      if ("page_scope" in delta.state) tableState.page_scope = Boolean(delta.state.page_scope);
+      if ("table_page_scope" in delta.state) tableState.page_scope = Boolean(delta.state.table_page_scope);
+    }
+    if (delta && delta.data && Array.isArray(delta.data.rows)) {
+      tableState.rows = delta.data.rows;
+    } else if (delta && delta.row_delta) {
+      const rowDelta = delta.row_delta;
+      if (Array.isArray(rowDelta.append)) tableState.rows.push(...rowDelta.append);
+      if (Array.isArray(rowDelta.update)) {
+        for (const row of rowDelta.update) {
+          const index = tableState.rows.findIndex((existing) => existing.id === row.id);
+          if (index >= 0) tableState.rows[index] = row;
+          else tableState.rows.push(row);
+        }
+      }
+      if (Array.isArray(rowDelta.remove)) {
+        tableState.rows = tableState.rows.filter((row) => !rowDelta.remove.includes(row.id));
+      }
+    }
+    renderTable(tableState);
+    return null;
+  }
+  const state = mounts.get(id);
+  let payload = delta;
+  if (state && state.style && delta && ("color_scheme" in delta || delta.style)) {
+    const nextStyle = { ...state.style };
+    if ("color_scheme" in delta) {
+      nextStyle.color_scheme = colorSchemeFrom(delta.color_scheme);
+    }
+    if (delta.style && typeof delta.style === "object") {
+      Object.assign(nextStyle, delta.style);
+    }
+    state.style = nextStyle;
+    payload = { ...delta, style: nextStyle };
+    delete payload.color_scheme;
+  }
+  const result = wasm.apply(id, payload);
+  if (state) {
+    hideTooltip(state);
+    refreshLegend(state);
+    refreshControls(state);
+  }
+  return result;
+}
+
+export function resize(id, width, height) {
+  const tableState = mounts.get(id);
+  if (tableState && tableState.mode === "table") return null;
+  const result = wasm.resize(id, width, height);
+  const state = mounts.get(id);
+  if (state) {
+    hideTooltip(state);
+    refreshLegend(state);
+  }
+  return result;
+}
+
+export function unmount(id) {
+  const state = mounts.get(id);
+  if (state && state.mode === "table") {
+    state.wrapper.remove();
+    mounts.delete(id);
+    return null;
+  }
+  if (state) {
+    state.wrapper.remove();
+    mounts.delete(id);
+  }
+  return wasm.unmount(id);
+}

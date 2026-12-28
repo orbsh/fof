@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FoF example</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #141414;
+    --muted-fg: #646464;
+    --border-color: #d8d8d8;
+    --primary: #4a6fa5;
+    --error: #c8501e;
+    --warn: #28a05a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }
+  header { padding: 14px 24px; border-bottom: 1px solid var(--border-color); display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+  header a { color: var(--primary); text-decoration: none; }
+  header h1 { font-size: 18px; margin: 0; }
+  .sub { color: var(--muted-fg); margin: 0 24px 12px; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; padding: 16px 24px 28px; max-width: 1220px; }
+  #figure { width: 100%; height: 540px; min-height: 300px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg); }
+  #error { display: none; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--error); border-radius: 6px; color: var(--error); white-space: pre-wrap; }
+  aside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  aside section { border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; }
+  aside h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted-fg); font-weight: 600; }
+  #events { margin: 0; max-height: 300px; overflow: auto; font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; }
+  #downloads { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  #downloads a { color: var(--primary); text-decoration: none; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">← All examples</a>
+  <h1 id="title">FoF example</h1>
+</header>
+<p class="sub" id="description"></p>
+<main>
+  <section>
+    <div id="figure"></div>
+    <pre id="error"></pre>
+  </section>
+  <aside>
+    <section>
+      <h2>Downloads</h2>
+      <div id="downloads"></div>
+    </section>
+    <section>
+      <h2>Events</h2>
+      <pre id="events">waiting for interaction…</pre>
+    </section>
+  </aside>
+</main>
+<script>window.__FOF_CASE = /*__CASE__*/null;</script>
+<script type="module">
+import init, * as wasm from "/assets/fof_wasm.js";
+import { mount } from "/assets/module.js";
+
+const CASE = window.__FOF_CASE;
+const figure = document.getElementById("figure");
+const errorBox = document.getElementById("error");
+const events = document.getElementById("events");
+const logLines = [];
+function showError(error) {
+  errorBox.style.display = "block";
+  errorBox.textContent = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+function log(event, value) {
+  const line = `<- ${event} ${JSON.stringify(value)}`;
+  logLines.push(line);
+  if (logLines.length > 60) logLines.shift();
+  events.textContent = logLines.join("\n");
+}
+async function bytes(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+function fillMeta() {
+  document.title = `${CASE.title} — FoF examples`;
+  document.getElementById("title").textContent = CASE.title;
+  document.getElementById("description").textContent = CASE.description || "";
+  const downloads = document.getElementById("downloads");
+  const links = [];
+  if (CASE.yaml_url) links.push(["YAML source", CASE.yaml_url]);
+  if (CASE.spec_acc) links.push(["spec.acc", CASE.spec_acc]);
+  if (CASE.data_acc) links.push(["data.acc", CASE.data_acc]);
+  if (CASE.state_acc) links.push(["state.acc", CASE.state_acc]);
+  for (const [label, url] of links) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.textContent = `${label} ↓`;
+    downloads.appendChild(a);
+  }
+  if (!links.length) downloads.textContent = "no downloads";
+}
+async function start() {
+  fillMeta();
+  if (!CASE) throw new Error("missing case metadata");
+  await init();
+  const options = CASE.options || {};
+  const payload = {};
+  if (CASE.mode === "table") {
+    options.table = true;
+    payload.data = wasm.decode_data_acc(await bytes(CASE.data_acc));
+  } else {
+    payload.spec = wasm.decode_spec_acc(await bytes(CASE.spec_acc));
+    if (CASE.data_acc) payload.data = wasm.decode_data_acc(await bytes(CASE.data_acc));
+  }
+  if (CASE.state_acc) payload.state = wasm.decode_state_acc(await bytes(CASE.state_acc));
+  const host = { send(event, value) { log(event, value); } };
+  const id = await mount(figure, payload, host, options);
+  window.__FOF_READY = { id, mode: CASE.mode, name: CASE.name };
+}
+start().catch((error) => {
+  showError(error);
+  window.__FOF_READY = { error: String(error) };
+});
+</script>
+</body>
+</html>

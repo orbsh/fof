@@ -1,0 +1,46 @@
+title: Aggregate bars
+description: Filter, aggregate and sort transforms preparing two monthly totals, from
+  examples/aggregate.json.
+mode: chart
+spec:
+  coordinate: cartesian
+  transforms:
+  - type: filter
+    predicate:
+      op: compare
+      field: sales
+      cmp: gt
+      value: 0
+  - type: aggregate
+    group_by:
+    - month
+    ops:
+    - op: sum
+      field: sales
+      as: total
+  - type: sort
+    keys:
+    - field: total
+      order: desc
+  mark: bar
+  encoding:
+    x:
+      field: month
+      scale: band
+    y:
+      field: total
+      scale: linear
+data:
+  rows:
+  - id: r1
+    fields:
+      month: Jan
+      sales: 12
+  - id: r2
+    fields:
+      month: Feb
+      sales: 18
+  - id: r3
+    fields:
+      month: Jan
+      sales: 8

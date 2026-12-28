@@ -15,7 +15,13 @@ tiny-skia = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true
+serde_yaml = "=0.9.34"
 tiny-skia.workspace = true
+
+[[example]]
+name = "gallery"
+path = "examples/gallery.rs"
+required-features = ["json", "acc-carrier"]
 
 [features]
 # JSON Schema export of the typed spec (`schemars`). Off by default so the core crate

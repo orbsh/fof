@@ -1,0 +1,70 @@
+title: Polar radar
+description: Closed filled line marks on a polar coordinate with radial guide lines
+  and per-series intersection dots.
+mode: chart
+options:
+  controls: true
+spec:
+  coordinate: polar
+  series:
+    field: region
+  presentation:
+    coordinates:
+    - polar
+    - cartesian
+    marks:
+    - line
+    - point
+  interaction:
+    hover: true
+    select: multi
+    tooltip:
+      title: metric
+      fields:
+      - score
+  mark: line
+  line:
+    closed: true
+    fill: true
+  encoding:
+    x:
+      field: metric
+      scale: band
+    y:
+      field: score
+      scale: linear
+    color:
+      field: region
+      scale: band
+data:
+  rows:
+  - id: e1
+    fields:
+      metric: Speed
+      score: 82
+      region: east
+  - id: e2
+    fields:
+      metric: Quality
+      score: 74
+      region: east
+  - id: e3
+    fields:
+      metric: Cost
+      score: 58
+      region: east
+  - id: w1
+    fields:
+      metric: Speed
+      score: 68
+      region: west
+  - id: w2
+    fields:
+      metric: Quality
+      score: 88
+      region: west
+  - id: w3
+    fields:
+      metric: Cost
+      score: 72
+      region: west

@@ -1,0 +1,23 @@
+title: Basic bar
+description: The minimal two-row bar spec from examples/bar.json, stored as YAML.
+mode: chart
+spec:
+  coordinate: cartesian
+  mark: bar
+  encoding:
+    x:
+      field: month
+      scale: band
+    y:
+      field: sales
+      scale: linear
+data:
+  rows:
+  - id: r1
+    fields:
+      month: Jan
+      sales: 12
+  - id: r2
+    fields:
+      month: Feb
+      sales: 18

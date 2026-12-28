@@ -2304,3 +2304,41 @@ pub fn unmount(id: u32) {
         contexts.borrow_mut().remove(&id);
     });
 }
+
+/// Decode a framed acc spec payload (`fof::encode_spec`) into the JSON-shaped spec value.
+#[wasm_bindgen]
+pub fn decode_spec_acc(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    let spec = fof::decode_spec(bytes).map_err(|error| err(format!("fof: spec acc: {error}")))?;
+    let value =
+        serde_json::to_value(&spec).map_err(|error| err(format!("fof: spec json: {error}")))?;
+    Ok(json_to_js(&value))
+}
+
+/// Decode a framed acc data payload (`fof::encode_data`) into the JSON-shaped data value.
+#[wasm_bindgen]
+pub fn decode_data_acc(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    let data = fof::decode_data(bytes).map_err(|error| err(format!("fof: data acc: {error}")))?;
+    let value =
+        serde_json::to_value(&data).map_err(|error| err(format!("fof: data json: {error}")))?;
+    Ok(json_to_js(&value))
+}
+
+/// Decode a framed acc reader-state payload (`fof::encode_state`) into its JSON-shaped value.
+#[wasm_bindgen]
+pub fn decode_state_acc(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    let state =
+        fof::decode_state(bytes).map_err(|error| err(format!("fof: state acc: {error}")))?;
+    let value =
+        serde_json::to_value(&state).map_err(|error| err(format!("fof: state json: {error}")))?;
+    Ok(json_to_js(&value))
+}
+
+/// Decode a framed acc row-delta payload (`fof::encode_delta`) into its JSON-shaped value.
+#[wasm_bindgen]
+pub fn decode_delta_acc(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    let delta =
+        fof::decode_delta(bytes).map_err(|error| err(format!("fof: delta acc: {error}")))?;
+    let value =
+        serde_json::to_value(&delta).map_err(|error| err(format!("fof: delta json: {error}")))?;
+    Ok(json_to_js(&value))
+}
