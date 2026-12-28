@@ -23,7 +23,7 @@ Open <http://127.0.0.1:3010/>: the index lists every case; each `/example/<name>
 - `data` — `{ rows: [...] }` (the server injects it into `spec.data` before encoding `spec.acc` and also serves it separately as `data.acc`)
 - `state` — optional `ReaderState` (selection/hover/focus/presentation overrides), served as `state.acc`
 
-The server validates every spec before serving a page. `examples/gallery/example.html` is the fixed page template, `index.html` is the index template, and `module.js` is the current FoF browser module snapshot (the fluxen Addon copy, pending a shared browser-module move).
+The server validates every spec before serving a page. Table cases that also carry a `spec` render a companion chart above the table, linked through `workspace_reduce` / `workspace_chart_view`: table filter, paging, page scope, selection, hover, focus and cell edits propagate to the chart, and chart hover/selection propagates back to the table. `examples/gallery/example.html` is the fixed page template, `index.html` is the index template, and `module.js` is the current FoF browser module snapshot (the fluxen Addon copy, pending a shared browser-module move).
 
 ## Browser acc decode
 

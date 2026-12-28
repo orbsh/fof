@@ -22,11 +22,12 @@
   .sub { color: var(--muted-fg); margin: 0 24px 12px; }
   main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; padding: 16px 24px 28px; max-width: 1220px; }
   #figure { width: 100%; height: 540px; min-height: 300px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg); }
+  #table-pane { display: none; width: 100%; height: 540px; min-height: 220px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg); overflow: auto; }
   #error { display: none; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--error); border-radius: 6px; color: var(--error); white-space: pre-wrap; }
   aside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   aside section { border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; }
   aside h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted-fg); font-weight: 600; }
-  #events { margin: 0; max-height: 300px; overflow: auto; font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; }
+  #events { margin: 0; max-height: 340px; overflow: auto; font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; }
   #downloads { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
   #downloads a { color: var(--primary); text-decoration: none; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
@@ -41,6 +42,7 @@
 <main>
   <section>
     <div id="figure"></div>
+    <div id="table-pane"><div id="table"></div></div>
     <pre id="error"></pre>
   </section>
   <aside>
@@ -57,16 +59,21 @@
 <script>window.__FOF_CASE = /*__CASE__*/null;</script>
 <script type="module">
 import init, * as wasm from "/assets/fof_wasm.js";
-import { mount } from "/assets/module.js";
+import { mount, apply as applyAddon } from "/assets/module.js";
 
 const CASE = window.__FOF_CASE;
 const figure = document.getElementById("figure");
+const tablePane = document.getElementById("table-pane");
+const tableHostEl = document.getElementById("table");
 const errorBox = document.getElementById("error");
 const events = document.getElementById("events");
 const logLines = [];
 function showError(error) {
   errorBox.style.display = "block";
   errorBox.textContent = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+}
+function errorText(error) {
+  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
 function log(event, value) {
   const line = `<- ${event} ${JSON.stringify(value)}`;
@@ -97,24 +104,171 @@ function fillMeta() {
   }
   if (!links.length) downloads.textContent = "no downloads";
 }
+
+const linked = {
+  workspace: null,
+  baseSpec: null,
+  baseReader: {},
+  chartId: null,
+  tableId: null,
+};
+
+function reduceWorkspace(action) {
+  if (!linked.workspace) return;
+  try {
+    const result = wasm.workspace_reduce(linked.workspace, action);
+    linked.workspace = result.state;
+  } catch (error) {
+    log("workspace error", { action, error: errorText(error) });
+  }
+}
+
+function syncChart() {
+  if (!linked.chartId || !linked.workspace || !linked.baseSpec) return;
+  try {
+    const view = wasm.workspace_chart_view(linked.workspace, linked.baseSpec, linked.baseReader);
+    applyAddon(linked.chartId, { spec: view.spec, data: view.spec.data, state: view.reader });
+  } catch (error) {
+    log("chart sync error", { error: errorText(error) });
+  }
+}
+
+function syncTableState() {
+  if (!linked.tableId || !linked.workspace) return;
+  const w = linked.workspace;
+  try {
+    applyAddon(linked.tableId, {
+      state: {
+        selection: w.selection,
+        hover: w.hover,
+        focus: w.focus,
+        shared_filter: w.shared_filter,
+        page_scope: w.table_page_scope,
+      },
+    });
+  } catch (error) {
+    log("table sync error", { error: errorText(error) });
+  }
+}
+
+function handleTableEvent(event, value) {
+  if (!linked.workspace) return;
+  if (event === "table_sort") {
+    const keys = value && value.order ? [{ field: value.field, order: value.order }] : [];
+    reduceWorkspace({ set_table_sort: { keys } });
+  } else if (event === "table_view") {
+    if (value && "local_filter" in value) {
+      const predicate = value.local_filter;
+      reduceWorkspace({ set_table_filter: { predicate } });
+      reduceWorkspace({ set_shared_filter: { predicate } });
+    }
+    if (value && "columns" in value) reduceWorkspace({ set_table_projection: { columns: value.columns } });
+    if (value && "page_size" in value) reduceWorkspace({ set_table_page_size: { page_size: value.page_size } });
+    if (value && "page" in value) reduceWorkspace({ set_table_page: { page: value.page } });
+    if (value && "page_scope" in value) reduceWorkspace({ set_table_page_scope: { enabled: Boolean(value.page_scope) } });
+  } else if (event === "table_select") {
+    reduceWorkspace({ select_rows: { ids: [value.row_id], mode: "toggle" } });
+  } else if (event === "table_hover") {
+    reduceWorkspace({ set_hover: { id: value && value.row_id ? value.row_id : null } });
+  } else if (event === "table_focus") {
+    reduceWorkspace({ set_focus: { id: value && value.row_id ? value.row_id : null } });
+  } else if (event === "table_edit") {
+    reduceWorkspace({ edit_cell: { row_id: value.row_id, field: value.field, value: value.value } });
+  }
+  syncChart();
+}
+
+function handleChartEvent(event, value) {
+  if (!linked.workspace) return;
+  if (event === "hover") {
+    const id = value && value.row && value.row.id ? value.row.id : null;
+    reduceWorkspace({ set_hover: { id } });
+  } else if (event === "leave") {
+    reduceWorkspace({ set_hover: { id: null } });
+  } else if (event === "select" || event === "activate") {
+    const ids = value && Array.isArray(value.selection) ? value.selection : [];
+    reduceWorkspace({ set_selection: { ids } });
+  }
+  syncTableState();
+}
+
+function initialWorkspace(data, state, view) {
+  const table = {
+    columns: view && Array.isArray(view.columns) ? view.columns : [],
+    sort: view && Array.isArray(view.sort) ? view.sort : [],
+    page: view && Number.isFinite(view.page) ? view.page : 0,
+    page_size: view && Number.isFinite(view.page_size) ? view.page_size : 20,
+    local_filter: view && view.local_filter !== undefined ? view.local_filter : null,
+  };
+  return {
+    data,
+    shared_filter: null,
+    selection: state && Array.isArray(state.selection) ? state.selection.slice() : [],
+    hover: state && state.hover ? state.hover : null,
+    focus: state && state.focus ? state.focus : null,
+    table,
+    table_page_scope: Boolean(view && view.page_scope),
+    hidden_series: state && Array.isArray(state.hidden_series) ? state.hidden_series.slice() : [],
+  };
+}
+
 async function start() {
   fillMeta();
   if (!CASE) throw new Error("missing case metadata");
   await init();
   const options = CASE.options || {};
-  const payload = {};
+  const decodedData = CASE.data_acc ? wasm.decode_data_acc(await bytes(CASE.data_acc)) : null;
+  const decodedState = CASE.state_acc ? wasm.decode_state_acc(await bytes(CASE.state_acc)) : {};
+  const decodedSpec = CASE.spec_acc ? wasm.decode_spec_acc(await bytes(CASE.spec_acc)) : null;
+  const ids = {};
+
   if (CASE.mode === "table") {
-    options.table = true;
-    payload.data = wasm.decode_data_acc(await bytes(CASE.data_acc));
+    tablePane.style.display = "block";
+    if (decodedSpec) {
+      figure.style.height = "360px";
+      figure.style.marginBottom = "12px";
+      tablePane.style.height = "300px";
+      linked.workspace = initialWorkspace(decodedData, decodedState, options.view);
+      linked.baseSpec = decodedSpec;
+      linked.baseReader = decodedState || {};
+      const chartOptions = { ...options };
+      delete chartOptions.table;
+      delete chartOptions.view;
+      const view0 = wasm.workspace_chart_view(linked.workspace, linked.baseSpec, linked.baseReader);
+      const chartHost = {
+        send(event, value) {
+          log(`chart:${event}`, value);
+          handleChartEvent(event, value);
+        },
+      };
+      linked.chartId = await mount(figure, { spec: view0.spec, data: view0.spec.data, state: view0.reader }, chartHost, chartOptions);
+      ids.chart = linked.chartId;
+      const tableHost = {
+        send(event, value) {
+          log(`table:${event}`, value);
+          handleTableEvent(event, value);
+        },
+      };
+      linked.tableId = await mount(tableHostEl, { data: decodedData, state: decodedState }, tableHost, { ...options, table: true });
+      ids.table = linked.tableId;
+    } else {
+      figure.style.display = "none";
+      const tableHost = { send(event, value) { log(`table:${event}`, value); } };
+      linked.tableId = await mount(tableHostEl, { data: decodedData, state: decodedState }, tableHost, { ...options, table: true });
+      ids.table = linked.tableId;
+    }
   } else {
-    payload.spec = wasm.decode_spec_acc(await bytes(CASE.spec_acc));
-    if (CASE.data_acc) payload.data = wasm.decode_data_acc(await bytes(CASE.data_acc));
+    tablePane.style.display = "none";
+    const payload = { spec: decodedSpec };
+    if (decodedData) payload.data = decodedData;
+    if (CASE.state_acc) payload.state = decodedState;
+    const host = { send(event, value) { log(event, value); } };
+    linked.chartId = await mount(figure, payload, host, options);
+    ids.chart = linked.chartId;
   }
-  if (CASE.state_acc) payload.state = wasm.decode_state_acc(await bytes(CASE.state_acc));
-  const host = { send(event, value) { log(event, value); } };
-  const id = await mount(figure, payload, host, options);
-  window.__FOF_READY = { id, mode: CASE.mode, name: CASE.name };
+  window.__FOF_READY = { ids, mode: CASE.mode, name: CASE.name };
 }
+
 start().catch((error) => {
   showError(error);
   window.__FOF_READY = { error: String(error) };

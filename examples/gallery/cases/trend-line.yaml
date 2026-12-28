@@ -1,6 +1,6 @@
 title: Trend line
-description: Fifteen days of three departments as a smooth filled line with multi-series
-  presentation switches, hover guide comparison, selection and y-axis brush.
+description: Fifteen days of three departments as three distinct lines with presentation
+  switches, hover guide comparison, selection and y-axis brush.
 mode: chart
 options:
   controls: true
@@ -25,9 +25,6 @@ spec:
       - dept
       - avg
   mark: line
-  line:
-    smooth: true
-    fill: true
   encoding:
     x:
       field: day

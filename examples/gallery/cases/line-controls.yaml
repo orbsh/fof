@@ -24,9 +24,6 @@ spec:
       fields:
       - sales
   mark: line
-  line:
-    smooth: true
-    fill: true
   encoding:
     x:
       field: month

@@ -1,6 +1,7 @@
-title: Trend table view
-description: 'The trend rows in FoF''s table display mode: sortable headers, cross-column
-  filter, paging, column visibility, inline editing and page scope.'
+title: Trend table with linked chart
+description: 'The trend rows in FoF''s table display mode with a linked chart: table
+  filter, paging, page scope, selection, hover and cell edits drive the chart through
+  a shared workspace state. The chart has no fill so the three series stay distinct.'
 mode: table
 options:
   table: true
@@ -239,3 +240,33 @@ data:
       day: '2026-12-15'
       avg: 3.71
       dept: Operations
+spec:
+  coordinate: cartesian
+  series:
+    field: dept
+  presentation:
+    marks:
+    - line
+    - point
+    stack:
+    - y
+    - 'off'
+  interaction:
+    hover: true
+    select: multi
+    tooltip:
+      title: day
+      fields:
+      - dept
+      - avg
+  mark: line
+  encoding:
+    x:
+      field: day
+      scale: time
+    y:
+      field: avg
+      scale: linear
+    color:
+      field: dept
+      scale: band
