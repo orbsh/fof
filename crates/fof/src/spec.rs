@@ -89,7 +89,8 @@ pub struct LineStyle {
     /// Fill the area between the line and its baseline/stack base/closed polygon.
     #[serde(default)]
     pub fill: bool,
-    /// Smooth the visual path with monotone cubic interpolation (data values stay unchanged).
+    /// Smooth the visual path with curvature-balanced monotone cubic interpolation (data values
+    /// stay unchanged; tangents are damped only where curvature would peak inside a segment).
     #[serde(default = "default_smooth")]
     pub smooth: bool,
     /// Close the path back to its first point (for example a radar outline).

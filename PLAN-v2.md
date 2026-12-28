@@ -232,16 +232,18 @@ Known gaps:
 - No open core v2 gaps recorded. (Line-guide snapping, mark-geometry intersection points for
   cartesian and polar lines, bar-guide x-range gating and discrete-colour comparison labels have
   landed; stage visual review still recommended through examples 34 and 37–40.)
-- Next planned (not implemented): smoothing quality review (recorded 2026-12-28 from visual
-  review, not yet scheduled): the current `monotone_smooth` PCHIP curve can put its largest
-  curvature changes inside segments rather than at the data points, which reads as an unnatural
-  bend between samples. Revisit the visual line interpolation (e.g. a curvature/tension-controlled
-  spline or a scheme whose curvature extrema are anchored at the data points) while keeping the
-  no-invented-extrema monotonicity guarantee and deterministic tests. Investigation so far:
-  PCHIP curvature maxima sit at knots for the trend-line series, but interior maxima appear on
-  steep/non-uniform segments; simply scaling all tangents downward moves the maxima to knots yet
-  turns straight linear runs into S-curves, so the fix needs a shape-preserving/adaptive scheme
-  rather than a global tension constant.
+- Stacking over continuous/time axes landed: line and bar stacks now group rows by the shared
+  category/position datum instead of requiring a band/point category scale; vertical bar
+  detection follows the renderer (`x band || y not band`), so time-x lines and bars stack on y
+  (`v2_stack_continuous` tests).
+- Smoothing quality review (recorded 2026-12-28 from visual review): PCHIP curvature maxima sit
+  at knots for the trend-line series, but interior maxima appear on steep/non-uniform segments,
+  which reads as an unnatural bend between samples. First improvement landed: `monotone_smooth`
+  now runs a shape-preserving curvature-balancing tangent pass (`balance_curvature`): segments
+  with interior curvature higher than both endpoints scale their tangents toward zero (never
+  reversing sign, so the PCHIP monotonicity/no-new-extrema guarantee holds; linear runs are
+  untouched), repeating a short bounded number of rounds. Tests cover the hard segment and linear
+  invariance; broader smoothing-scheme alternatives remain open for review.
 
 No v1 migration shims; `theta`, `area` and the legacy `series_colors`/`sequential_colors`
 palette arrays are deleted. `Style.color_scheme` is the only colour source (defaulting to Morandi

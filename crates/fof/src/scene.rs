@@ -3747,12 +3747,6 @@ fn compute_stack(
     vertical: bool,
     series_labels: &[String],
 ) -> Result<(StackSegments, f64, f64), SceneError> {
-    let Some(domain) = category_domain(category_scale) else {
-        return Err(render_error(
-            Path::new().field("state").field("stack"),
-            "stacked marks require a band or point category scale",
-        ));
-    };
     let (category_channel, value_channel) = if vertical { ("x", "y") } else { ("y", "x") };
     let category_field = if vertical {
         &spec.encoding.x.field
@@ -3768,6 +3762,19 @@ fn compute_stack(
     let value_path = encoding_path(value_channel).field("field");
     let series_field = spec.series.as_ref().map(|series| series.field.as_str());
     let series_path = Path::new().field("series").field("field");
+    let categories: Vec<Datum> = match category_domain(category_scale) {
+        Some(domain) => domain.to_vec(),
+        None => {
+            let mut seen: Vec<Datum> = Vec::new();
+            for row in rows {
+                let datum = field_required(row, category_field, &category_path)?.clone();
+                if !seen.contains(&datum) {
+                    seen.push(datum);
+                }
+            }
+            seen
+        }
+    };
     let keys: Vec<Option<&str>> = if series_field.is_some() {
         series_labels
             .iter()
@@ -3781,7 +3788,7 @@ fn compute_stack(
     let mut min = f64::INFINITY;
     let mut max = f64::NEG_INFINITY;
     let mut any = false;
-    for category in domain {
+    for category in &categories {
         let mut positive = 0.0;
         let mut negative = 0.0;
         for key in &keys {
@@ -4039,14 +4046,12 @@ fn build_scene_with_impl(
     let requested_stack = state.stack.unwrap_or(default_stack.mode);
     let stack_ok = match (effective.mark, requested_stack) {
         (Mark::Bar, stack) => {
-            let vertical = effective.encoding.x.scale == ScaleType::Band;
+            let vertical = effective.encoding.x.scale == ScaleType::Band
+                || effective.encoding.y.scale != ScaleType::Band;
             let expected = if vertical { StackMode::Y } else { StackMode::X };
             stack != StackMode::Off && stack == expected
         }
-        (Mark::Line, StackMode::Y) => matches!(
-            effective.encoding.x.scale,
-            ScaleType::Band | ScaleType::Point
-        ),
+        (Mark::Line, StackMode::Y) => true,
         (_, StackMode::Off) => true,
         _ => false,
     };
@@ -4309,7 +4314,8 @@ fn build_scene_with_impl(
         StackMode::Off => false,
         StackMode::X | StackMode::Y => match effective.mark {
             Mark::Bar => {
-                let vertical = effective.encoding.x.scale == ScaleType::Band;
+                let vertical = effective.encoding.x.scale == ScaleType::Band
+                    || effective.encoding.y.scale != ScaleType::Band;
                 let expected = if vertical { StackMode::Y } else { StackMode::X };
                 if stack_mode != expected {
                     return Err(render_error(
@@ -4326,15 +4332,6 @@ fn build_scene_with_impl(
                     return Err(render_error(
                         stack_path.clone(),
                         "stacked lines stack on the y axis",
-                    ));
-                }
-                if !matches!(
-                    effective.encoding.x.scale,
-                    ScaleType::Band | ScaleType::Point
-                ) {
-                    return Err(render_error(
-                        stack_path.clone(),
-                        "stacked lines require a band or point x scale",
                     ));
                 }
                 true
@@ -4498,8 +4495,9 @@ fn build_scene_with_impl(
     )?;
 
     let (x_scale, y_scale, stack_segments) = if stack_supported {
-        let vertical =
-            effective.mark == Mark::Line || effective.encoding.x.scale == ScaleType::Band;
+        let vertical = effective.mark == Mark::Line
+            || effective.encoding.x.scale == ScaleType::Band
+            || effective.encoding.y.scale != ScaleType::Band;
         let band_scale = if vertical { &x_scale } else { &y_scale };
         let (segments, min, max) = compute_stack(
             &effective,
