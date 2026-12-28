@@ -40,7 +40,7 @@ contract:
   data↔pixel mapping works in polar coordinates too (`polar_pixel_at`/`polar_pixel_at_label` with
   normalised angle/radius fractions); overlay events return through
   `WorkspaceAction::OverlayEvent` and update the same selection/hover/focus state;
-- chart-embedded control descriptors (`ChartControls`: coordinate/mark/stack selects, OKLCH
+- chart-embedded control descriptors (`ChartControls`: coordinate/mark/stack pill switches, OKLCH
   lightness/chroma sliders, category colour pins, legend visibility) are derived from the shared
   workspace state on each read, so hosts never keep a parallel palette or presentation copy;
   external action changes update the next control snapshot (`ChartControls::for_spec` and wasm

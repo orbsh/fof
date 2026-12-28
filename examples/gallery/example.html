@@ -188,6 +188,29 @@ function handleChartEvent(event, value) {
   } else if (event === "select" || event === "activate") {
     const ids = value && Array.isArray(value.selection) ? value.selection : [];
     reduceWorkspace({ set_selection: { ids } });
+  } else if (event === "legend_toggle" && value && value.series) {
+    reduceWorkspace({ toggle_series: { series: value.series } });
+    syncChart();
+  } else if (event === "control" && value) {
+    if (value.control === "coordinate") {
+      reduceWorkspace({ set_coordinate: { coordinate: value.value } });
+    } else if (value.control === "mark") {
+      reduceWorkspace({ set_mark: { mark: value.value } });
+    } else if (value.control === "stack") {
+      reduceWorkspace({ set_stack: { stack: value.value } });
+    } else if (value.control === "lightness") {
+      reduceWorkspace({ set_color_params: { lightness: value.value, chroma: null } });
+    } else if (value.control === "chroma") {
+      reduceWorkspace({ set_color_params: { lightness: null, chroma: value.value } });
+    } else if (value.control === "category_color") {
+      reduceWorkspace({
+        set_color_override: {
+          category: value.category,
+          color: value.color === undefined ? null : value.color,
+        },
+      });
+    }
+    syncChart();
   }
   syncTableState();
 }
