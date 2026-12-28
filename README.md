@@ -155,4 +155,4 @@ The project is in its founding phase; the ledger is [PLAN.md](PLAN.md) and the d
 - M102 landed: continuous colour legend data (`ColorLegend` on `Controls`, wasm `color_legend`) and a fluxen gradient legend overlay (ADR 0108).
 - M103 landed: `quantile` aggregate/window op with optional `q` and linear interpolation (parity 264 checks) (ADR 0109).
 
-Examples live in [examples/](examples/); the crate is `crates/fof`.
+Examples live in [examples/](examples/) and the fixed-layout acc gallery in [examples/gallery/](examples/gallery/); the crate is `crates/fof`.

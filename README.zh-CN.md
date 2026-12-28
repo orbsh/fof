@@ -155,4 +155,4 @@ FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit t
 - M102 已落地：连续颜色图例数据（`Controls` 上的 `ColorLegend`、wasm `color_legend`）与 fluxen 渐变图例浮层（ADR 0108）。
 - M103 已落地：`quantile` 聚合/窗口算子（可选 `q`、线性插值；parity 264 项）（ADR 0109）。
 
-示例在 [examples/](examples/)；crate 在 `crates/fof`。
+示例在 [examples/](examples/)，固定布局的 acc 画廊在 [examples/gallery/](examples/gallery/)；crate 在 `crates/fof`。

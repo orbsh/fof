@@ -196,7 +196,9 @@ Milestones:
    (`WorkspaceState::table_controls`, `WorkspaceSignal::table_controls`, wasm
    `workspace_table_controls`) describe column visibility, sort indicators, paging and local
    filter; explicit `SetTablePageScope` restricts `chart_spec` rows to the current table page
-   while capping/order otherwise remain view-local).
+   while capping/order otherwise remain view-local). `examples/gallery/` hosts the fixed-layout
+   acc example gallery (YAML cases → acc `spec/data/state` via a local HTTP server; wasm
+   `decode_*_acc` exports; generated index + per-case fixed HTML pages).
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, guide-based tooltips (vertical x guides for cartesian
    lines with intersection dots and cross-series comparison, horizontal bar-top guides with L/C
