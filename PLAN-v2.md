@@ -239,7 +239,10 @@ literal opening L/C/H sliders with numeric boxes and colour bars, converted to t
 (prefers-reduced-motion respected) and the settings panel closes on outside pointer-down,
 focus loss, or Escape; canvas marks are clipped to the plot rectangle only while an axis zoom is
 active (non-zoomed line/point strokes are not cut at the domain edge), and the Addon legend and
-gear sit in an expanded top margin.
+gear sit in an expanded top margin. Non-active hover events (`hover`, `leave`, `table_hover`)
+pass through a trailing debounce (default 100 ms, `options.hover_debounce_ms`; row dedupe keeps
+one event per entered row), while click/keyboard events stay immediate; raw `events: "all"`
+telemetry bypasses the debounce.
 
 Known gaps:
 - No open core v2 gaps recorded. (Line-guide snapping, mark-geometry intersection points for
