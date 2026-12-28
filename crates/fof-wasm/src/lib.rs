@@ -347,6 +347,7 @@ fn paint_context(context: &Context) {
     for (index, element) in scene.elements.iter().enumerate() {
         if !clipped
             && index == scene.first_mark_element
+            && context.doc.state.zoom.is_some()
             && let Some((left, top, right, bottom)) = scene.plot_clip
         {
             ctx.save();

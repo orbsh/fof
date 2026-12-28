@@ -237,7 +237,9 @@ optional fill; category colour pickers are the fluxen-style OKLCH field (swatch 
 literal opening L/C/H sliders with numeric boxes and colour bars, converted to the FoF sRGB
 `Color` token); the Addon cross-fades every control/legend/category change over ~220ms
 (prefers-reduced-motion respected) and the settings panel closes on outside pointer-down,
-focus loss, or Escape.
+focus loss, or Escape; canvas marks are clipped to the plot rectangle only while an axis zoom is
+active (non-zoomed line/point strokes are not cut at the domain edge), and the Addon legend and
+gear sit in an expanded top margin.
 
 Known gaps:
 - No open core v2 gaps recorded. (Line-guide snapping, mark-geometry intersection points for
