@@ -229,6 +229,12 @@ Known gaps:
   default to smooth (`LineStyle.smooth` defaults true, falling back to straight segments when x
   is not strictly increasing); guide lines support continuous/time x scales and follow the
   rendered line geometry.
+- Smoothing quality review (recorded 2026-12-28 from visual review, not yet scheduled): the
+  current `monotone_smooth` PCHIP curve can put its largest curvature changes inside segments
+  rather than at the data points, which reads as an unnatural bend between samples. Revisit the
+  visual line interpolation (e.g. a curvature/tension-controlled spline or a scheme whose
+  curvature extrema are anchored at the data points) while keeping the no-invented-extrema
+  monotonicity guarantee and deterministic tests.
 
 No v1 migration shims; `theta`, `area` and the legacy `series_colors`/`sequential_colors`
 palette arrays are deleted. `Style.color_scheme` is the only colour source (defaulting to Morandi
