@@ -204,14 +204,19 @@ Milestones:
    layout row identity and full-row payload for host-rendered overlays, workspace exports
    (`workspace_reduce`, `workspace_table_model`, `workspace_chart_view`), optional `fof-leptos`
    `WorkspaceSignal` adapter, fluxen Addon guide lines,
-   fluxen Addon table display mode (`options.table`, `table_model`, paging/selection/events),
+   fluxen Addon table display mode (`options.table`, `table_model`, sortable headers, cross-column
+   local filter with numeric equality, page-size selector, column visibility, inline cell edit,
+   row hover/selection/page events), chart built-in controls overlay (`options.controls`,
+   coordinate/mark/stack switches, OKLCH lightness/chroma, category colours, legend toggles
+   reporting `legend_toggle`),
    polar data↔pixel mapping (`polar_pixel_at`/`polar_pixel_at_label`, wasm exports), overlay slot
    payload builders and `OverlayPlacement` size constraints, host overlay events fed back into
    the reducer (`WorkspaceAction::OverlayEvent`) and polar weighted donut walkthrough landed; parity rebuilt against wasm and passes 264/264 checks with zero errors.
 
 Known gaps:
-- No open core v2 gaps recorded. (Line-guide snapping and mark-geometry intersection points
-  landed 2026-12-27; stage visual review still recommended.)
+- No open core v2 gaps recorded. (Line-guide snapping, mark-geometry intersection points for
+  cartesian and polar lines, bar-guide x-range gating and discrete-colour comparison labels have
+  landed; stage visual review still recommended through examples 34 and 37–40.)
 
 No v1 migration shims; `theta` and `area` are deleted. `series_colors`/`sequential_colors` remain
 as a JSON-compatible fallback for styles without `color_scheme`, while `color_scheme` is the v2
