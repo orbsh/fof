@@ -219,6 +219,34 @@ fn universal_display_combinations_fall_back_instead_of_being_forbidden() {
 }
 
 #[test]
+fn bar_mark_renders_on_a_time_axis() {
+    let spec: Spec = serde_json::from_value(json!({
+        "coordinate": "cartesian",
+        "data": {"rows": [
+            {"id": "r1", "fields": {"day": "2026-12-01", "value": 3.6}},
+            {"id": "r2", "fields": {"day": "2026-12-02", "value": 3.8}},
+            {"id": "r3", "fields": {"day": "2026-12-03", "value": 3.7}}
+        ]},
+        "mark": "line",
+        "encoding": {
+            "x": {"field": "day", "scale": "time"},
+            "y": {"field": "value", "scale": "linear"}
+        }
+    }))
+    .unwrap();
+    let state = ReaderState {
+        mark: Some(Mark::Bar),
+        ..ReaderState::default()
+    };
+    let scene = build_scene_with(&spec, &spec.data, &state, &view(), &style()).unwrap();
+    assert_eq!(scene.marks.len(), 3);
+    assert!(scene.marks.iter().all(|mark| mark.mark == Mark::Bar));
+    assert!(scene.marks.iter().all(|mark| {
+        matches!(mark.geometry, Geometry::Rect { width, .. } if width > 0.0)
+    }));
+}
+
+#[test]
 fn hidden_series_are_skipped_while_legend_and_palette_stay_stable() {
     let spec = parse(include_str!("../../../examples/line-series.json"));
     let state = ReaderState {
@@ -294,7 +322,7 @@ fn series_overrides_recolour_and_mark_override_is_refused() {
         overrides: vec![SeriesOverride {
             series: "east".to_string(),
             color: None,
-            mark: Some(Mark::Bar),
+            mark: Some(Mark::Rect),
         }],
         ..ReaderState::default()
     };

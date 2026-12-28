@@ -2221,6 +2221,37 @@ struct RenderCtx<'a> {
     plot: Plot,
 }
 
+fn continuous_bar_width(
+    rows: &[DataRow],
+    field: &str,
+    scale: &BuiltScale,
+    path: &Path,
+    fallback_span: f64,
+) -> Result<f64, SceneError> {
+    let mut positions = Vec::with_capacity(rows.len());
+    for row in rows {
+        let datum = field_required(row, field, path)?;
+        let position = scale.position(datum, field, path)?;
+        if position.is_finite() {
+            positions.push(position);
+        }
+    }
+    positions.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    positions.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    let gap = positions
+        .windows(2)
+        .filter_map(|pair| {
+            let diff = pair[1] - pair[0];
+            (diff > 1e-6).then_some(diff)
+        })
+        .fold(f64::INFINITY, f64::min);
+    if gap.is_finite() {
+        Ok(gap * 0.8)
+    } else {
+        Ok(fallback_span * 0.08)
+    }
+}
+
 fn render_bar(
     ctx: &RenderCtx<'_>,
     elements: &mut Vec<Element>,
@@ -2237,7 +2268,19 @@ fn render_bar(
     let hover = ctx.hover;
     let focus = ctx.focus;
     let dodge = ctx.dodge;
-    let vertical = spec.encoding.x.scale == ScaleType::Band;
+    let vertical = spec.encoding.x.scale == ScaleType::Band
+        || spec.encoding.y.scale != ScaleType::Band;
+    let continuous_x_width = if vertical && spec.encoding.x.scale != ScaleType::Band {
+        Some(continuous_bar_width(
+            rows,
+            &spec.encoding.x.field,
+            x_scale,
+            &encoding_path("x").field("field"),
+            ctx.plot.right - ctx.plot.left,
+        )?)
+    } else {
+        None
+    };
     let color_scale = ctx.color_scale;
     let color_field = color_field_and_continuity(spec).map(|(field, _)| field);
 
@@ -2271,11 +2314,20 @@ fn render_bar(
                 &spec.encoding.x.field,
                 &encoding_path("x").field("field"),
             )?;
-            let (a, b) = x_scale.band_edges(
-                x_datum,
-                &spec.encoding.x.field,
-                &encoding_path("x").field("field"),
-            )?;
+            let (a, b) = if let Some(width) = continuous_x_width {
+                let center = x_scale.position(
+                    x_datum,
+                    &spec.encoding.x.field,
+                    &encoding_path("x").field("field"),
+                )?;
+                (center - width / 2.0, center + width / 2.0)
+            } else {
+                x_scale.band_edges(
+                    x_datum,
+                    &spec.encoding.x.field,
+                    &encoding_path("x").field("field"),
+                )?
+            };
             let mut x = a.min(b);
             let mut width = (b - a).abs();
             if let Some((LayoutAxis::X, slot, count)) = dodge_entry(dodge, &row.id)
@@ -3149,6 +3201,17 @@ fn render_polar_bar(
         overrides,
         focus: ctx.focus,
     };
+    let continuous_x_width = if spec.encoding.x.scale != ScaleType::Band {
+        Some(continuous_bar_width(
+            rows,
+            &spec.encoding.x.field,
+            x_scale,
+            &encoding_path("x").field("field"),
+            1.0,
+        )?)
+    } else {
+        None
+    };
     let unit_extent = spec
         .axis_layout
         .as_ref()
@@ -3181,11 +3244,20 @@ fn render_polar_bar(
             &spec.encoding.x.field,
             &encoding_path("x").field("field"),
         )?;
-        let (a, b) = x_scale.band_edges(
-            x_datum,
-            &spec.encoding.x.field,
-            &encoding_path("x").field("field"),
-        )?;
+        let (a, b) = if let Some(width) = continuous_x_width {
+            let center = x_scale.position(
+                x_datum,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?;
+            (center - width / 2.0, center + width / 2.0)
+        } else {
+            x_scale.band_edges(
+                x_datum,
+                &spec.encoding.x.field,
+                &encoding_path("x").field("field"),
+            )?
+        };
         let (angle_start, angle_end) = (polar_angle(a.min(b)), polar_angle(a.max(b)));
         let (base, top) = match stack.and_then(|segments| segments.get(&row.id).copied()) {
             Some(segment) => segment,
@@ -3709,8 +3781,10 @@ fn compute_stack(
 fn check_mark_compat(mark: Mark, spec: &Spec, path: Path) -> Result<(), SceneError> {
     match mark {
         Mark::Bar => {
-            let vertical = spec.encoding.x.scale == ScaleType::Band
-                && matches!(spec.encoding.y.scale, ScaleType::Linear | ScaleType::Sqrt);
+            let vertical = matches!(
+                spec.encoding.y.scale,
+                ScaleType::Linear | ScaleType::Sqrt
+            );
             let horizontal = matches!(spec.encoding.x.scale, ScaleType::Linear | ScaleType::Sqrt)
                 && spec.encoding.y.scale == ScaleType::Band;
             if !vertical && !horizontal {
@@ -3794,7 +3868,7 @@ fn mark_compatible(mark: Mark, coordinate: Coordinate, spec: &Spec) -> bool {
     match coordinate {
         Coordinate::Cartesian => match mark {
             Mark::Bar => {
-                (x == ScaleType::Band && matches!(y, ScaleType::Linear | ScaleType::Sqrt))
+                matches!(y, ScaleType::Linear | ScaleType::Sqrt)
                     || (matches!(x, ScaleType::Linear | ScaleType::Sqrt)
                         && y == ScaleType::Band)
             }
@@ -3816,9 +3890,7 @@ fn mark_compatible(mark: Mark, coordinate: Coordinate, spec: &Spec) -> bool {
             Mark::Point | Mark::Text => true,
         },
         Coordinate::Polar => match mark {
-            Mark::Bar => {
-                x == ScaleType::Band && matches!(y, ScaleType::Linear | ScaleType::Sqrt)
-            }
+            Mark::Bar => matches!(y, ScaleType::Linear | ScaleType::Sqrt),
             Mark::Line | Mark::Point => true,
             Mark::Rect | Mark::Rule | Mark::Text => false,
         },
@@ -4225,11 +4297,10 @@ fn build_scene_with_impl(
 
     match effective.mark {
         Mark::Bar => {
-            let vertical = effective.encoding.x.scale == ScaleType::Band
-                && matches!(
-                    effective.encoding.y.scale,
-                    ScaleType::Linear | ScaleType::Sqrt
-                );
+            let vertical = matches!(
+                effective.encoding.y.scale,
+                ScaleType::Linear | ScaleType::Sqrt
+            );
             let horizontal = matches!(
                 effective.encoding.x.scale,
                 ScaleType::Linear | ScaleType::Sqrt
@@ -4294,15 +4365,6 @@ fn build_scene_with_impl(
     }
 
     let cartesian = effective.coordinate == Coordinate::Cartesian;
-    if !cartesian
-        && effective.mark == Mark::Bar
-        && effective.encoding.x.scale != ScaleType::Band
-    {
-        return Err(render_error(
-            Path::new().field("mark"),
-            "polar bar requires a band x scale",
-        ));
-    }
 
     let has_bar =
         effective.mark == Mark::Bar || mark_overrides.values().any(|mark| *mark == Mark::Bar);
@@ -4310,7 +4372,6 @@ fn build_scene_with_impl(
     let include_zero_y = !cartesian
         || has_line_fill
         || (has_bar
-            && effective.encoding.x.scale == ScaleType::Band
             && matches!(
                 effective.encoding.y.scale,
                 ScaleType::Linear | ScaleType::Sqrt

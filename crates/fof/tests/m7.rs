@@ -321,7 +321,7 @@ fn series_mark_overrides_render_mixed_marks() {
     bad_state.overrides.push(SeriesOverride {
         series: "b".to_string(),
         color: None,
-        mark: Some(Mark::Bar),
+        mark: Some(Mark::Rect),
     });
     assert!(matches!(
         build_scene_with(&linear, &linear.data, &bad_state, &view(), &style()).unwrap_err(),
