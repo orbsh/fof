@@ -147,16 +147,30 @@ pub fn tooltip_layout(
     } else {
         12.0
     };
-    let mut max_chars = title
+    let (guide, comparison) = guide_for_row(scene, row, row_id).unwrap_or((None, Vec::new()));
+    // The box covers every line the host draws: title value, declared entries, and the
+    // cross-series comparison lines (which carry a swatch offset when coloured).
+    let mut content_width = title
         .as_ref()
-        .map(|entry| entry.value.chars().count())
-        .unwrap_or(0);
+        .map(|entry| entry.value.chars().count() as f64 * CHAR_WIDTH_FACTOR * font_size)
+        .unwrap_or(0.0);
     for entry in &entries {
-        let width = entry.field.chars().count() + 2 + entry.value.chars().count();
-        max_chars = max_chars.max(width);
+        let chars = entry.field.chars().count() + 2 + entry.value.chars().count();
+        content_width = content_width.max(chars as f64 * CHAR_WIDTH_FACTOR * font_size);
     }
-    let line_count = usize::from(title.is_some()) + entries.len();
-    let width = max_chars as f64 * CHAR_WIDTH_FACTOR * font_size + 2.0 * PADDING;
+    for row in &comparison {
+        let label = match &row.series {
+            Some(series) => format!("{series} · {}: {}", row.field, row.value),
+            None => format!("{}: {}", row.field, row.value),
+        };
+        let mut line = label.chars().count() as f64 * CHAR_WIDTH_FACTOR * font_size;
+        if row.color.is_some() {
+            line += font_size * 1.1;
+        }
+        content_width = content_width.max(line);
+    }
+    let line_count = usize::from(title.is_some()) + entries.len() + comparison.len();
+    let width = content_width + 2.0 * PADDING;
     let height = line_count as f64 * LINE_HEIGHT_FACTOR * font_size + 2.0 * PADDING;
     let max_x = (scene.width - width).max(0.0);
     let max_y = (scene.height - height).max(0.0);
@@ -176,7 +190,6 @@ pub fn tooltip_layout(
             y = above;
         }
     }
-    let (guide, comparison) = guide_for_row(scene, row, row_id).unwrap_or((None, Vec::new()));
     Some(TooltipLayout {
         title,
         entries,

@@ -200,6 +200,12 @@ fn cartesian_line_guide_hovers_between_series_and_compares_all_series() {
     assert_eq!(layout.comparison.len(), 2);
     assert!(layout.comparison.iter().all(|entry| entry.color.is_some()));
     assert_eq!(guide.points.iter().filter(|point| point.hollow).count(), 1);
+    // Title + one entry + two comparison lines: the box must contain every drawn line.
+    let expected_height = 4.0 * 1.4 * 12.0 + 16.0;
+    assert!((layout.height - expected_height).abs() < 1e-6, "height {}", layout.height);
+    // Longest line is the coloured comparison "east · sales: 10": 16 chars + swatch offset.
+    let expected_width = 16.0 * 0.6 * 12.0 + 12.0 * 1.1 + 16.0;
+    assert!((layout.width - expected_width).abs() < 1e-6, "width {}", layout.width);
 }
 
 #[test]

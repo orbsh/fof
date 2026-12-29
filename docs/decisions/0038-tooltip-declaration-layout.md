@@ -27,7 +27,9 @@ tooltip the spec did not declare. M32 adds an explicit tooltip declaration under
     evaluated row are skipped;
   - fixed metrics from `style.font_size` (fallback 12 if non-finite/non-positive): padding `8`,
     line height `font_size * 1.4`, char width `font_size * 0.6`; entry width measures
-    `"field: value"`, title measures its value; height is `line_count * line_height + 2*8`;
+    `"field: value"`, title measures its value; when guide comparison entries exist they add one
+    line each and widen the box for their `"series · field: value"` label plus the swatch offset;
+    height is `line_count * line_height + 2*8`;
   - placement: offset `12`; prefer right of anchor, flip left when right overflows and left fits;
     prefer below, flip above when below overflows and above fits; clamp top-left to the scene
     bounds; expose `side` (`right`/`left`), `anchor`, `x`, `y`, `width`, `height`.
