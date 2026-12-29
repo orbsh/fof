@@ -10,7 +10,7 @@ The two carriers also had no declared preference: `json` and `acc-carrier` were 
 
 ## Decision
 
-Make acc the preferred carrier and make JSON the optional fallback, with both carriers columnar at the data layer.
+Make acc the preferred carrier and make JSON the optional fallback. Core `Data` and acc `TypedRecords` stay row-oriented: `TypedRecords` is a schema header plus row struct documents. JSON is the only columnar carrier.
 
 ### acc
 
@@ -39,3 +39,4 @@ Make acc the preferred carrier and make JSON the optional fallback, with both ca
 - `acc_typed_spec()` describes the columnar JSON shape so the acc JSON bridge stays in sync with what `spec_to_json` / `data_to_json` emit. The actual acc data wire is validated by the `TypedRecords` schema itself.
 - The Addon table view receives columnar JSON data from the host; the browser module converts it to its internal row list at the mount/update boundary.
 - The `json` feature remains an optional compatibility/debugging carrier; acc is the default runtime form.
+- The core row model matches `TypedRecords` row orientation; only JSON performs the row-to-column transpose at its carrier boundary.

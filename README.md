@@ -43,7 +43,7 @@ Orthogonality: data, encoding, scale, mark, coordinate, transform, layout, prese
 
 ## Carriers and kernels
 
-The core works on typed Rust values and stays `serde_json`-free. acc is the preferred wire carrier and is enabled by default (`acc-carrier`): the closed spec and reader state use the schema-driven typed layer (`AccWire`), and `Data` is a schema-bearing `TypedRecords` batch whose header carries the field names and column types once. JSON text is an optional carrier behind FoF's own `json` feature — the LLM-facing form, examples, golden tests and schema — and serializes `Data` in a compact columnar shape instead of one object per row. The JSON Schema is generated from the same type declaration.
+The core works on typed Rust values and stays `serde_json`-free. acc is the preferred wire carrier and is enabled by default (`acc-carrier`): the closed spec and reader state use the schema-driven typed layer (`AccWire`), and `Data` is a schema-bearing, row-wise `TypedRecords` batch whose header carries the field names and column types once. JSON text is an optional carrier behind FoF's own `json` feature — the LLM-facing form, examples, golden tests and schema — and serializes `Data` in a compact columnar shape instead of one object per row. The JSON Schema is generated from the same type declaration.
 
 FoF owns the model — scale and tick algorithms, layout, mark geometry, hit testing, the state machine, the scene graph, the schema. It borrows low-level kernels: `kurbo`/`peniko` for paths and colour, `tiny-skia` for CPU rasterization, `ab_glyph` for glyph rasterization (and `cosmic-text` later if complex shaping is needed), `image`/`png` for PNG output. Fonts and text measurement enter through the paint seam so headless and server rendering work.
 

@@ -43,7 +43,7 @@ FoF 暴露八条缝，每条都是一份纯数据契约：spec 入；data 入（
 
 ## 载体与 kernel
 
-核心工作在类型化 Rust 值上，不依赖 `serde_json`。acc 是首选的线上载体，默认开启（`acc-carrier`）：闭合的 spec 和 reader state 走 schema 引导的类型化层（`AccWire`），`Data` 是一批自带 schema 的 `TypedRecords`，字段名和列类型只在批头写一次。JSON 文本是可选载体，放在 FoF 自己的 `json` feature 里——LLM 面向的形态、示例、golden 测试与 schema——它把 `Data` 序列化成紧凑的列式形态，而不是每行一个对象。JSON Schema 由同一份类型声明生成。
+核心工作在类型化 Rust 值上，不依赖 `serde_json`。acc 是首选的线上载体，默认开启（`acc-carrier`）：闭合的 spec 和 reader state 走 schema 引导的类型化层（`AccWire`），`Data` 是一批自带 schema 的行式 `TypedRecords`，字段名和列类型只在批头写一次。JSON 文本是可选载体，放在 FoF 自己的 `json` feature 里——LLM 面向的形态、示例、golden 测试与 schema——它把 `Data` 序列化成紧凑的列式形态，而不是每行一个对象。JSON Schema 由同一份类型声明生成。
 
 FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit testing、状态机、scene graph、schema。底层 kernel 借用：`kurbo`/`peniko` 管路径与颜色，`tiny-skia` 做 CPU 光栅，`ab_glyph` 做字形光栅（以后复杂整形需要时再用 `cosmic-text`），`image`/`png` 管 PNG 输出。字体与文字度量通过 paint 缝进入，因此 headless 与服务器端渲染都成立。
 
