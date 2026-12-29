@@ -453,10 +453,19 @@ name = "fof-wasm"
 version = "0.3.0"
 dependencies = [
  "fof",
+ "fof-web",
  "js-sys",
  "serde",
  "serde_json",
  "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "fof-web"
+version = "0.3.0"
+dependencies = [
+ "fof",
  "web-sys",
 ]
 
