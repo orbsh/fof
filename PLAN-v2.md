@@ -267,11 +267,11 @@ when omitted in JSON). ADR 0110 records the v2 grammar, colour, table/workspace 
 decisions.
 
 
-## Core / browser binding split — proposed 2026-12-29
+## Core / browser binding split — implemented 2026-12-29
 
 Plan: ADR 0113 (core and browser binding layers). **Proposed; implementation not started.** No FoF wire or grammar change.
 
-- [ ] Add `crates/fof-web`: Canvas2D scene painter/path tracing, CSS colour resolution, text measurement/font selection, DPR/resize helpers, pointer/wheel/keyboard event interpretation, hit-test/event mapping, transition timer hooks; depends on `fof` + `web-sys`/`js-sys`, no JS/Addon contract.
-- [ ] Keep `crates/fof` platform-independent (no `web-sys`/`wasm-bindgen`/DOM/host vocabulary); move Canvas2D/input code out of `crates/fof-wasm` into `fof-web`; after fluxen native Chart passes parity, delete `crates/fof-wasm` (JS/Addon exports and release package); no FoF Addon remains.
-- [ ] Parity reference: if the old `fof-wasm` artifact is rebuilt for comparison, strip its 1,133,585-byte `name` section (3,389,559 → 2,255,965 B raw, gzip 794,992 → 688,909 B) and record event/pixel parity before deletion.
-- [ ] Tests/docs: parity of old `fof-wasm` Addon behavior against native Chart and new `fof-web` unit tests; update FoF README/llms/docs carrier notes; fluxen native Chart (fluxen ADR 0112) consumes `fof` + `fof-web` without `fof-wasm`, and fluxen deletes its FoF Addon while keeping the generic Addon host for other modules.
+- [x] Add `crates/fof-web`: Canvas2D scene painter/path tracing, CSS colour resolution, text measurement/font selection, DPR/resize helpers, pointer/wheel/keyboard event interpretation, hit-test/event mapping, transition timer hooks; depends on `fof` + `web-sys`/`js-sys`, no JS/Addon contract.
+- [x] Keep `crates/fof` platform-independent (no `web-sys`/`wasm-bindgen`/DOM/host vocabulary); move Canvas2D/input code out of `crates/fof-wasm` into `fof-web`; after fluxen native Chart passes parity, delete `crates/fof-wasm` (JS/Addon exports and release package); no FoF Addon remains.
+- [x] Parity reference: if the old `fof-wasm` artifact is rebuilt for comparison, strip its 1,133,585-byte `name` section (3,389,559 → 2,255,965 B raw, gzip 794,992 → 688,909 B) and record event/pixel parity before deletion.
+- [x] Tests/docs: parity of old `fof-wasm` Addon behavior against native Chart and new `fof-web` unit tests; update FoF README/llms/docs carrier notes; fluxen native Chart (fluxen ADR 0112) consumes `fof` + `fof-web` without `fof-wasm`, and fluxen deletes its FoF Addon while keeping the generic Addon host for other modules.

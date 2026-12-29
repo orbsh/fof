@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "fof"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ab_glyph",
  "acc",
@@ -442,28 +442,15 @@ dependencies = [
 
 [[package]]
 name = "fof-leptos"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "fof",
  "leptos",
 ]
 
 [[package]]
-name = "fof-wasm"
-version = "0.3.0"
-dependencies = [
- "fof",
- "fof-web",
- "js-sys",
- "serde",
- "serde_json",
- "wasm-bindgen",
- "web-sys",
-]
-
-[[package]]
 name = "fof-web"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "fof",
  "web-sys",

@@ -81,26 +81,13 @@ JSON 的 `Data` 是列式：`ids` 固定行顺序，每个 `columns[field]` 数�
 
 可选 `schema` feature 下，`spec_schema()` 和 `state_schema()` 导出闭合语法和 reader state 的 JSON Schema。acc JSON 桥函数是 `acc_json_spec_from_descriptor`、`acc_json_spec`、`acc_json_state_spec` 以及 `style_to_json` / `style_from_json`，它们描述供 acc 直转 JSON 文本转换器使用的 JSON 形态。acc 二进制 `Data` wire 是 `TypedRecords` 批；JSON 是列式。运行时/wire 优先 acc，示例、调试和 LLM 文本用 JSON。
 
-## 7. 浏览器 Addon 与 wasm 接口面
+## 7. 浏览器层与 fluxen 原生 chart
 
-浏览器模块遵循 Addon 契约：`mount(el, data, host, options) -> ctx`、`update(ctx, data)`、`apply(ctx, delta)`、`resize(ctx, w, h)`、`unmount(ctx)`。`apply` 应用行增量；`update` 替换完整图表状态。
-
-`fof-wasm` 导出：
-
-- **Hit testing**：`mark_hit`、`mark_hits`、`axis_hit`、`legend_hit`、`legend_hit_wrapped`、`legend_click`、`legend_click_wrapped`。
-- **数据 ↔ 像素**：`pixel_at_value`、`value_at_pixel`、`pixel_at_label`、`polar_pixel_at`、`polar_pixel_at_label`、`label_at_pixel`。
-- **内省**：`scene_json`、`state_json`、`color_legend`、`context_controls`、`overlay_slots`、`tooltip`。
-- **过渡**：`transition_start`、`transition_delta`、`morph_transition_start`、`transition_at`、`transition_cancel`（JS 的 `playTransition` 提供 promise/取消/超时/强制完成）。
-- **静态与辅助输出**：`svg`、`png`、`png_scaled`、`markdown`、`html`、`csv`、`accessible_table`；PNG 文字使用调用方提供的字体数据。
-- **表格/workspace/联动**：`workspace_reduce`、`workspace_table_model`、`workspace_chart_view`、`workspace_controls`、`workspace_table_controls`、`table_model`、`link_slot`、`link_slot_text`、`link_parse`、`link_rows`、`apply_link`。
-
-`AccessibleTable` 是 scene 与交互状态的纯 readout（列、行、id、选中/悬停/焦点标记、摘要和标量标签）；`to_csv`、`to_markdown`、`to_html` 包含转义。键盘 `key` 事件在行间移动焦点和选中，并更新 `ReaderState.focus`。静态 SVG 辅助有 `to_svg`、`to_svg_with_legend`、`to_svg_with_legend_wrapped`；PNG 辅助有 `to_png`、`to_png_scaled` 及 legend 换行变体。
-
-Addon 的设置面板在右上角齿轮后（系列图例在左上角）；通用坐标/mark/堆叠与 fill/stroke 开关、OKLCH 颜色选择器和图例开关见 §4。hover 防抖和事件级别（`off`、`deterministic`、`all`）是 mount 选项。
+`fof-web` 提供共享浏览器层：Canvas2D 场景绘制、CSS 颜色解析、按当前 DPR 设置 canvas 尺寸、文字/字体 helper；没有 JS/Addon 契约。fluxen 原生 `chart` 组件（fluxen ADR 0112）依赖 `fof` core（`default-features = false`，feature `acc-carrier`）+ `fof-web`；旧的 `fof-wasm` Addon 绑定已退役（FoF ADR 0113）。core 拥有场景构建（`build_scene_with`）、`ReaderState`/`WorkspaceState`、过渡、导出与校验；fluxen 把 CSS token（`--fg`、`--bg`、`--muted-fg`、`--border-color`）映射到 `fof::Style`，从 `data` 槽挂载载荷，把 `updates` 列表行作为增量应用，并把交互事件发到 `sink`。
 
 ## 8. 去哪里看
 
 - spec/data 示例：`examples/*.json`、`examples/gallery/cases/*.yaml`（固定布局 gallery）和 `examples/gallery/README.md`。
 - 架构决策：`docs/decisions/`（尤其 0111：二维 mark 去掉 `rect`/`rule`；0112：acc `TypedRecords` 数据与列式 JSON）。
-- 构建/测试：`cargo test -p fof --features schema,png,acc-carrier,json`；wasm 在 `crates/fof-wasm`。
+- 构建/测试：`cargo test -p fof --features schema,png,acc-carrier,json`。
 - 在 fluxen 中，FoF Addon（`assets/modules/fof/`）从数据槽挂载图表，从 updates 列表槽应用行增量；宿主交互事件路由到 sink。

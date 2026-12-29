@@ -16,7 +16,7 @@ AI 改变了经济学。胶水代码的成本塌陷，变得稀缺的是"每根�
 
 复用现成引擎的门槛不是宽度不够：fluxen 里实际用到的封闭表面只有四种 mark、三种坐标，G2 的大部分能力根本没用上。缺的是可寻址性、带 schema 与大声校验的类型化 spec，以及把状态当数据。把模型握在自己手里，只借底层的像素与文字 kernel，得到的东西比包裹一个模型陌生的引擎更小也更完整。
 
-所以 FoF 不是预设图表库，不是 3D / 力导向 / GIS 渲染器，也不是对 fluxen `g2chart` 模块的改造（那个模块原样保留、继续可用；集成以后通过一个薄 wasm Addon 模块来做）。
+所以 FoF 不是预设图表库，不是 3D / 力导向 / GIS 渲染器。它以 fluxen 原生 `chart` 组件的形式内置（fluxen ADR 0112）：core 进程内构建场景，共享浏览器层 `fof-web` 提供 Canvas2D 绘制与输入 helper。旧的 JS Addon 绑定（`fof-wasm`）已退役（FoF ADR 0113）。
 
 ## Grammar of Graphics 的启发，以及 FoF 的偏离
 
@@ -81,7 +81,7 @@ JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数�
 - **transform**：一组封闭的数据变换在编码前按顺序执行（`filter`、`sort`、`aggregate`、`bin`、`fold`、`window`、累积运算、`normalize`、`rank`、`zscore` 等）。`stack` 和 `dodge` 是轴布局操作，不是数据变换，且同一根轴上互斥。统计平滑是 transform，视觉平滑是 `line.smooth`。
 - **展示和交互是数据**：`series` 显式声明分组；`presentation` 声明读者可以切换哪些坐标、mark 和堆叠方式；`interaction` 声明 select、hover、brush 和 tooltip。spec 里的初始选择只是推荐值，读者可以尝试其他组合，读者侧不相容的组合会回退到可绘制的 mark，而不是被当成非法数据拒绝。
 - **填充与描边**是通用 surface 选项（`ReaderState.fill`/`stroke`、`WorkspaceAction::SetFill`/`SetStroke`、`ChartControls.fill`/`stroke`），带按 mark 的默认值：bar、point、text 默认填充；line 默认描边；bar 和 line 支持可选描边；line 的填充就是可选的面积风格。Addon 把它们放在当前 mark 的一个 `surface` 胶囊组里。
-- **输出**：`build_scene_with` 生成包含 mark、scale、刻度、轴、controls、图例、hit testing、无障碍表格和数据↔像素映射的 scene。Rust 后端可以输出 SVG 或 PNG；`fof-wasm` 在浏览器里挂载 canvas 2D 图，`fof-leptos` 提供薄信号适配器。`examples/` 里有 JSON 例子；`examples/gallery/` 是固定布局的 YAML 画廊，带可直接打开的页面（bar、line、polar、radar、donut、aggregate 以及联动表格案例）。运行方式见 [examples/gallery/README.md](examples/gallery/README.md)。
+- **输出**：`build_scene_with` 生成包含 mark、scale、刻度、轴、controls、图例、hit testing、无障碍表格和数据↔像素映射的 scene。Rust 后端可以输出 SVG 或 PNG；`fof-web` 在浏览器里绘制 Canvas2D，`fof-leptos` 提供薄信号适配器。`examples/` 里有 JSON 例子；`examples/gallery/` 是固定布局的 YAML 画廊，带可直接打开的页面（bar、line、polar、radar、donut、aggregate 以及联动表格案例）。运行方式见 [examples/gallery/README.md](examples/gallery/README.md)。
 
 ## 数据变换
 
@@ -103,20 +103,20 @@ JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数�
 - 连续数据颜色在 OKLCH 里从 `low` 插值到 `high`，超出 sRGB 时只降低 chroma 做 gamut mapping，并保留 alpha。
 - 交互高亮色（hover、focus、selected）由基础 OKLCH 颜色按配置的亮度/彩度增量生成；显式的 style 高亮 token 仍然优先。
 - 图例色块、mark 和宿主浮层使用同一份解析后的颜色。离散颜色通道即使没有声明 `series` 也会生成离散图例项；连续颜色导出 `ColorLegend` 数据。
-- `WorkspaceState.color_scheme` 由 chart、controls 和图例共享；`SetColorScheme`、`SetColorOverride` 和 `SetColorParams` 更新它，`chart_style` 把它应用到图上。浏览器 Addon 的类别颜色选择器采用 fluxen 风格的 OKLCH 输入（色块加 `oklch(L C H)` 字面量，展开成 L/C/H 滑块和数值框）；宿主代码在边界处转换到 FoF 的 sRGB `Color` token。
+- `WorkspaceState.color_scheme` 由 chart、controls 和图例共享；`SetColorScheme`、`SetColorOverride` 和 `SetColorParams` 更新它，`chart_style` 把它应用到图上。浏览器侧类别颜色选择器采用 fluxen 风格的 OKLCH 输入（色块加 `oklch(L C H)` 字面量，展开成 L/C/H 滑块和数值框）；宿主代码在边界处转换到 FoF 的 sRGB `Color` token。
 
 ## 样式 token
 
-`Style` 是宿主控制的主题值：字体族/字号、文字/轴/网格/背景颜色、轴/描边/网格宽度、刻度长度和标签间距、点半径与 `size` 通道范围、环形图空心比例、选中/悬停/焦点高亮颜色，以及 OKLCH `ColorScheme`。`View`（宽、高和 `Margin` 四边）与字体从 paint 缝进入；核心不携带字体文件，也不做系统字体查找。Addon 把 CSS token（`--fg`、`--bg`、`--primary`、`--border-color` 等）映射进这组样式，`Style` 可以通过 JSON carrier 的 `style_to_json` / `style_from_json` 往返。
+`Style` 是宿主控制的主题值：字体族/字号、文字/轴/网格/背景颜色、轴/描边/网格宽度、刻度长度和标签间距、点半径与 `size` 通道范围、环形图空心比例、选中/悬停/焦点高亮颜色，以及 OKLCH `ColorScheme`。`View`（宽、高和 `Margin` 四边）与字体从 paint 缝进入；核心不携带字体文件，也不做系统字体查找。fluxen 原生 chart 把 CSS token（`--fg`、`--bg`、`--muted-fg`、`--border-color` 等）映射进这组样式，`Style` 可以通过 JSON carrier 的 `style_to_json` / `style_from_json` 往返。
 
 ## 动态调整与交互
 
 状态是值。一次更新替换完整的 `ReaderState` 或 `WorkspaceState`（或对 `WorkspaceAction` 做归约）；没有 options-patch 树，删掉的键不会残留。引擎内部做差分，返回新的 scene 和 control readout。`ReaderState` 覆盖坐标、mark、stack、隐藏 series、逐 series 颜色覆盖、fill/stroke、缩放、选中、悬停、刷选和键盘焦点。`controls` / `ChartControls` 报告可用的切换项、当前值、图例和颜色图例，宿主可以据此用 HTML 画控件，或把它们绑定到同一份状态。
 
-- **内置浏览器控件**：每个 Addon 图表都在右上角齿轮后面挂设置面板（系列图例在顶部留白中的左上角）。面板从右侧滑出，集中放置通用的坐标/mark/stack 和 fill/stroke 切换、OKLCH 亮度/彩度、类别颜色选择器以及图例开关；点击面板外、失焦或按 Escape 会关闭面板。控件、图例和类别颜色变化时 canvas 做约 220ms 的交叉淡入（reduced motion 下跳过）。
+- **内置浏览器控件**：每个 fluxen 原生图表都在右上角齿轮后面挂设置面板（系列图例在顶部留白中的左上角）。面板从右侧滑出，集中放置通用的坐标/mark/stack 和 fill/stroke 切换、OKLCH 亮度/彩度、类别颜色选择器以及图例开关；点击面板外、失焦或按 Escape 会关闭面板。控件、图例和类别颜色变化时 canvas 做约 220ms 的交叉淡入（reduced motion 下跳过）。
 - **事件**：`events: "deterministic"`（默认）只发布离散事件——select/activate、focus、提交后的 brush、legend_toggle、control 和表格事件——以及每次进入一行时的单个 `hover`；`events: "all"` 转发所有原始 wasm 事件，包括逐次 pointermove 的 hover 坐标和刷选预览；`off` 关闭宿主事件。`hover`、`leave` 和 `table_hover` 默认走 trailing debounce（100ms，可用 `options.hover_debounce_ms` 调整；行去重仍保持每个进入行只发一次；设为 `0` 关闭）；点击和键盘事件从不延迟。
 - **缩放**：悬停连续笛卡尔轴时轴会高亮；滚轮以指针所在的数据值为锚点，在变换后的 scale 空间里缩放该轴（linear、log、sqrt、time 都保持锚点值不动）；双击重置悬停的轴。缩放状态在 `ReaderState.zoom` / `WorkspaceState.zoom`（`AxisZoom`、`SetZoom`），并发出 `zoom` 事件；只有缩放激活时 mark 才被裁剪到绘图区矩形内。
-- **过渡**：图表通过行驱动的 `Transition`/`TransitionTiming`/`Easing` 和调用方提供的时钟（`Transition::at(elapsed_ms)`）让数据变化产生动画，支持进入/退出行和逐字段基线；`Transition::from_delta` 包装行增量；`MorphTransition` 在不同 spec 之间做几何变形。`fof-wasm` 暴露 `transition_*`/`morph_transition_*` 以及 JS 的 `playTransition`（promise、cancel、timeout、force-finish）；其他变更会取消活动过渡，过渡本身不发事件。
+- **过渡**：图表通过行驱动的 `Transition`/`TransitionTiming`/`Easing` 和调用方提供的时钟（`Transition::at(elapsed_ms)`）让数据变化产生动画，支持进入/退出行和逐字段基线；`Transition::from_delta` 包装行增量；`MorphTransition` 在不同 spec 之间做几何变形。浏览器层把这些 transition API 提供給宿主；其他变更会取消活动过渡，过渡本身不发事件。
 - **引导线与 tooltip**：tooltip 面向 guide 对象而不是 mark：笛卡尔 line/point 的 guide 横跨绘图区，带空心交点和跨系列对比项；bar 的 guide 延伸顶边，并用 OKLCH 高亮悬停的柱块；极坐标用径向类别 guide 或同心环。`TooltipLayout` 携带 guide 几何和对比数据供宿主渲染浮层；`OverlaySlot`/`OverlayEvent` 允许宿主在数据锚点挂载外部内容。
 
 ## 表格联动与工作区
@@ -126,7 +126,7 @@ JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数�
 - 共享操作同时驱动两个视图：共享过滤、按 row id 的选中/悬停/焦点（选中跨分页保留）、单元格编辑（`EditCell`）写入共享数据集并被 chart 和 table 同时观察，`ApplyDelta`/`SetData` 原子更新数据集并裁剪已删除的选中项。
 - 表格排序、列投影和分页默认是视图局部的：表格排序不会改变 line 的路径顺序，分页也不会截断图表。打开 `table_page_scope`（`SetTablePageScope`）才会显式把图表限制在当前表格页。
 - `WorkspaceState::reduce(action)` 返回下一个状态加 effects；辅助方法 `chart_spec`、`chart_style`、`chart_reader_state`、`chart_scene`、`chart_view`、`overlay_slots`、`controls` 和 `table_controls` 从同一份状态推导两个视图。`fof-leptos` 把它包成 `WorkspaceSignal`；wasm 暴露 `workspace_reduce`、`workspace_table_model`、`workspace_chart_view`、`workspace_controls`、`workspace_table_controls` 和 `table_model`。
-- 浏览器 Addon 里，`options.table` 打开表格显示模式：可排序表头、跨列局部过滤（数值按相等比较）、分页大小选择、列可见性、内联单元格编辑、行悬停/选中/翻页事件以及 page-scope 开关。一个案例可以在表格上方渲染配套图表；表格的过滤/分页/page-scope/选中/悬停/编辑事件和图表悬停/选中都通过共享 workspace 流转（见 `trend-table` 画廊案例）。
+- fluxen 中表格显示由 `tiles` 表格承担（ADR 0108）；旧 FoF Addon 的 `options.table` 模式已退役：可排序表头、跨列局部过滤（数值按相等比较）、分页大小选择、列可见性、内联单元格编辑、行悬停/选中/翻页事件以及 page-scope 开关。一个案例可以在表格上方渲染配套图表；表格的过滤/分页/page-scope/选中/悬停/编辑事件和图表悬停/选中都通过共享 workspace 流转（见 `trend-table` 画廊案例）。
 
 ## 无障碍与静态导出
 
@@ -140,9 +140,9 @@ JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数�
 
 `validate(&Spec)` 返回由 `Diagnostic { path, code, message }` 组成的 `ValidationErrors`；路径是可读位置（如 `data.rows[0].fields.sales`、`encoding.y.field`），`Code` 是稳定的 `snake_case` 词表，覆盖空/重复 row id、非 map/非标量行字段、非有限数字、未知/缺失/null 字段、scale 兼容性、transform 要求和交互约束。wasm 的 `validate` 导出返回同样的 JSON 诊断。可选 `schema` feature 下，`spec_schema()` 和 `state_schema()` 导出闭合语法和 reader state 的 JSON Schema（wasm 也暴露）；`acc_json_spec` 桥描述列式 JSON 形态，供使用 acc 直转 JSON 文本转换器的宿主使用。
 
-## 浏览器 Addon 与 wasm 接口面
+## 浏览器层（`fof-web`）与迁移说明
 
-浏览器模块遵循 Addon 契约 `mount(el, data, host, options) -> ctx`、`update(ctx, data)`、`apply(ctx, delta)`、`resize(ctx, w, h)`、`unmount(ctx)`。除渲染外，`fof-wasm` 还导出 hit testing（`mark_hit`、`mark_hits`、`axis_hit`、`legend_hit`、`legend_hit_wrapped`、`legend_click`、`legend_click_wrapped`）、数据↔像素查询（`pixel_at_value`、`value_at_pixel`、`pixel_at_label`、`polar_pixel_at`、`polar_pixel_at_label`、`label_at_pixel`）、内省（`scene_json`、`state_json`、`color_legend`、`context_controls`、`overlay_slots`、`tooltip`）、过渡（`transition_start`、`transition_delta`、`morph_transition_start`、`transition_at`、`transition_cancel` 以及 JS 的 `playTransition`）、静态导出（`svg`、`png`、`png_scaled`、`markdown`、`html`、`csv`）、表格/workspace 视图和上面的 link 辅助函数。事件发布级别（`off`、`deterministic`、`all`）和 hover debounce 在 Addon mount 时配置。
+`fof-web` 是平台无关 core 之上的共享浏览器层：Canvas2D 场景绘制、CSS 颜色解析、按当前 DPR 设置 canvas 尺寸，以及文字/字体 helper；它不携带任何 JS 模块/Addon 契约。fluxen 原生 `chart` 组件（ADR 0112）直接依赖 `fof` + `fof-web`；旧的 `fof-wasm` JS/Addon 绑定 crate 在一致性验证后已退役（FoF ADR 0113）。core 仍然拥有全部场景/状态/过渡/导出逻辑（`build_scene_with`、`WorkspaceState`、`ReaderState`、`transition_*`、`svg`/`png`/`markdown`/`html`/`csv` 导出）；未来独立浏览器宿主可以直接依赖 `fof-web`，无需 Addon 边界。
 
 ## 状态与历史
 

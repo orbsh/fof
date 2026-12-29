@@ -81,26 +81,13 @@ Colour has one source: the OKLCH `ColorScheme` in `Style.color_scheme` (default 
 
 Behind the optional `schema` feature, `spec_schema()` and `state_schema()` export JSON Schema for the closed grammar and reader state. The acc JSON bridge functions are `acc_json_spec_from_descriptor`, `acc_json_spec`, `acc_json_state_spec` and `style_to_json` / `style_from_json`; they describe the JSON shapes for hosts using acc's direct JSON text converters. The acc binary `Data` wire is a `TypedRecords` batch; JSON is columnar. Prefer acc for runtime/wire and JSON for examples, debugging and LLM text.
 
-## 7. Browser Addon and wasm surface
+## 7. Browser layer and fluxen native chart
 
-The browser module follows the Addon contract: `mount(el, data, host, options) -> ctx`, `update(ctx, data)`, `apply(ctx, delta)`, `resize(ctx, w, h)`, `unmount(ctx)`. `apply` applies a row delta; `update` replaces the whole chart state.
-
-`fof-wasm` exports:
-
-- **Hit testing**: `mark_hit`, `mark_hits`, `axis_hit`, `legend_hit`, `legend_hit_wrapped`, `legend_click`, `legend_click_wrapped`.
-- **Data ↔ pixel**: `pixel_at_value`, `value_at_pixel`, `pixel_at_label`, `polar_pixel_at`, `polar_pixel_at_label`, `label_at_pixel`.
-- **Introspection**: `scene_json`, `state_json`, `color_legend`, `context_controls`, `overlay_slots`, `tooltip`.
-- **Transitions**: `transition_start`, `transition_delta`, `morph_transition_start`, `transition_at`, `transition_cancel` (JS `playTransition` offers promise/cancel/timeout/force-finish).
-- **Static and assistive output**: `svg`, `png`, `png_scaled`, `markdown`, `html`, `csv`, `accessible_table`; PNG text uses caller-supplied font data.
-- **Tables/workspaces/links**: `workspace_reduce`, `workspace_table_model`, `workspace_chart_view`, `workspace_controls`, `workspace_table_controls`, `table_model`, `link_slot`, `link_slot_text`, `link_parse`, `link_rows`, `apply_link`.
-
-`AccessibleTable` is a pure readout of scene and interaction state (columns, rows, ids, selection/hover/focus flags, summary and scalar labels); `to_csv`, `to_markdown` and `to_html` include escaping. Keyboard `key` events move focus and selection through rows and update `ReaderState.focus`. Static SVG helpers include `to_svg`, `to_svg_with_legend`, `to_svg_with_legend_wrapped`; PNG helpers include `to_png`, `to_png_scaled` and legend-wrapped variants.
-
-The Addon settings panel sits behind the top-right gear (series legend top-left); its universal coordinate/mark/stack and fill/stroke switches, OKLCH colour pickers and legend toggles are described in §4. Hover debounce and event levels (`off`, `deterministic`, `all`) are mount options.
+`fof-web` supplies the shared browser layer: Canvas2D scene painting, CSS colour parsing, canvas sizing at the current DPR, and text/font helpers. It has no JS/Addon contract. Fluxen's native `chart` component (fluxen ADR 0112) depends on `fof` core (`default-features = false`, feature `acc-carrier`) + `fof-web`; the old `fof-wasm` Addon binding was retired (FoF ADR 0113). The core owns scene building (`build_scene_with`), `ReaderState`/`WorkspaceState`, transitions, exports and validation; fluxen maps CSS tokens (`--fg`, `--bg`, `--muted-fg`, `--border-color`) to `fof::Style`, mounts the payload from a `data` slot, applies `updates` list rows as deltas, and emits interaction events to `sink`.
 
 ## 8. Where to look
 
 - Spec/data examples: `examples/*.json`, `examples/gallery/cases/*.yaml` (fixed-layout gallery) and `examples/gallery/README.md`.
 - Architecture decisions: `docs/decisions/` (especially 0111: no `rect`/`rule` 2D marks; 0112: acc `TypedRecords` data and columnar JSON).
-- Build/test: `cargo test -p fof --features schema,png,acc-carrier,json`; wasm from `crates/fof-wasm`.
+- Build/test: `cargo test -p fof --features schema,png,acc-carrier,json`.
 - In fluxen, the FoF Addon (`assets/modules/fof/`) mounts a chart from a data slot and applies row deltas from an updates list slot; host interaction events route to a sink.
