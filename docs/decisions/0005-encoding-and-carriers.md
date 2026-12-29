@@ -16,7 +16,7 @@ converters already convert directly between text and bytes without an intermedia
   through acc's optional serde bridge). acc's direct JSON text converter
   (`encode_json_with_spec` / `decode_json_with_spec`, ADR-0017 and ADR-0018 in acc) consumes the
   `typed::Spec` layer; the descriptor→typed-spec bridge landed in M23 (ADR 0029:
-  `acc_typed_spec` / `acc_typed_state_spec` under `acc-carrier`).
+  `acc_json_spec` / `acc_json_state_spec` under `acc-carrier`).
 - **acc binary** is an optional feature, carrying the world's wire, snapshots and replay. acc's
   two layers match FoF's two kinds of data:
   - the closed spec uses the schema-driven typed layer (`#[derive(AccWire)]` beside the serde

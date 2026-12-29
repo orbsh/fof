@@ -342,8 +342,8 @@ The core works on typed Rust values; serialization lives outside the core.
   in UTC milliseconds and emit canonical `...T..:..:..Z` mid-frames, endpoints exact, offsets
   normalised, other non-numeric mismatches still refused — ADR 0028. Still open: automatic
   baseline inference, geometry path morphing, acc direct text bridge, fluxen wasm build step.
-- **M23** — acc direct JSON text bridge: `acc_typed_from_descriptor`, `acc_typed_spec`,
-  `acc_typed_state_spec` under `acc-carrier`; struct/scalar/list/map/optional mapping, enums
+- **M23** — acc direct JSON text bridge: `acc_json_spec_from_descriptor`, `acc_json_spec`,
+  `acc_json_state_spec` under `acc-carrier`; struct/scalar/list/map/optional mapping, enums
   and tuples as `Variant`, depth/field-count fallbacks; `tests/m23.rs` round trips through
   acc's direct JSON converters — ADR 0029. Still open: automatic baseline inference, geometry
   path morphing, fluxen wasm build step.

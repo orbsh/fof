@@ -13,7 +13,7 @@ implements the bridge on the FoF side.
 
 Under the `acc-carrier` feature (the descriptor requires the `AccWire` derive):
 
-- `acc_typed_from_descriptor(&acc::TypeDesc) -> acc::Spec` walks any Fluxen descriptor into an
+- `acc_json_spec_from_descriptor(&acc::TypeDesc) -> acc::Spec` walks any Fluxen descriptor into an
   `acc::typed::Spec`:
   - struct descriptors become closed acc structs with fields in declaration order, names and
     optional flags preserved;
@@ -26,8 +26,8 @@ Under the `acc-carrier` feature (the descriptor requires the `AccWire` derive):
     `acc::typed::Spec` has no enum, tuple or schema-reference kind;
   - recursion is cut at depth 64 to `Variant`; structs with zero or more than 64 fields fall
     back to `Variant`.
-- `acc_typed_spec()` returns the bridged spec for FoF's `Spec` descriptor;
-  `acc_typed_state_spec()` returns the same for `ReaderState`.
+- `acc_json_spec()` returns the bridged spec for FoF's `Spec` descriptor;
+  `acc_json_state_spec()` returns the same for `ReaderState`.
 - The bridge does not change FoF's human/LLM-facing JSON carrier (`json` feature, `serde_json`
   typed serialization, ADR 0012) and does not change the acc binary frame carrier; it makes the
   acc direct JSON text converters usable with FoF's closed grammar for callers that want variant
@@ -35,7 +35,7 @@ Under the `acc-carrier` feature (the descriptor requires the `AccWire` derive):
 
 ## Consequences
 
-- Hosts can call `acc::encode_json_with_spec(&acc_typed_spec(), json, None)` and
+- Hosts can call `acc::encode_json_with_spec(&acc_json_spec(), json, None)` and
   `acc::decode_json_with_spec(...)` on FoF spec/state JSON; the bridged structs enforce required
   fields, optional field handling and scalar field types, while enum/tuple/value regions travel
   as opaque self-describing variants.

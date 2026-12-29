@@ -24,7 +24,7 @@ as composition of figures rather than a grammar feature.
   and serialize through acc's optional serde bridge.
 - acc's direct JSON text converter (`encode_json_with_spec` / `decode_json_with_spec`) consumes
   `acc::typed::Spec`; the bridge from FoF's `AccWire` descriptor landed in M23 (ADR 0029:
-  `acc_typed_from_descriptor` / `acc_typed_spec` / `acc_typed_state_spec`; enums, tuples and
+  `acc_json_spec_from_descriptor` / `acc_json_spec` / `acc_json_state_spec`; enums, tuples and
   open values map to `variant`). JSON text still serializes the typed values directly with
   `serde_json`; the acc binary frame remains the canonical wire.
 

@@ -26,6 +26,10 @@ enum Kind {
 }
 
 impl Kind {
+    fn is_numeric(self) -> bool {
+        matches!(self, Self::Int | Self::Uint | Self::Float)
+    }
+
     fn of(value: &Value) -> Result<Option<Self>, acc::Error> {
         Ok(match value {
             Value::Null => None,
@@ -55,19 +59,32 @@ impl Kind {
 
 struct Column {
     name: String,
-    kind: Option<Kind>,
+    kinds: Vec<Kind>,
     missing: bool,
-    mixed: bool,
     has_null: bool,
 }
 
 impl Column {
     fn schema(&self) -> AccSpec {
-        if self.has_null || self.mixed {
-            AccSpec::Variant
-        } else {
-            self.kind.map_or(AccSpec::Variant, Kind::schema)
+        if self.has_null {
+            return AccSpec::Variant;
         }
+        let Some(first) = self.kinds.first().copied() else {
+            return AccSpec::Variant;
+        };
+        if self.kinds.iter().all(|kind| *kind == first) {
+            first.schema()
+        } else if self.kinds.iter().all(|kind| kind.is_numeric()) {
+            AccSpec::F64
+        } else {
+            AccSpec::Variant
+        }
+    }
+
+    fn coerces_to_f64(&self) -> bool {
+        !self.has_null
+            && self.kinds.len() > 1
+            && self.kinds.iter().all(|kind| kind.is_numeric())
     }
 }
 
@@ -78,16 +95,15 @@ fn map_pairs<'a>(value: &'a Value, what: &str) -> Result<&'a [(String, Value)], 
     }
 }
 
-fn data_schema(data: &Data) -> Result<AccSpec, acc::Error> {
+fn data_schema(data: &Data) -> Result<(AccSpec, Vec<Column>), acc::Error> {
     let mut columns: Vec<Column> = Vec::new();
     for row in &data.rows {
         for (key, _) in map_pairs(&row.fields, "row fields")? {
             if !columns.iter().any(|column| column.name == *key) {
                 columns.push(Column {
                     name: key.clone(),
-                    kind: None,
+                    kinds: Vec::new(),
                     missing: false,
-                    mixed: false,
                     has_null: false,
                 });
             }
@@ -104,11 +120,11 @@ fn data_schema(data: &Data) -> Result<AccSpec, acc::Error> {
             present[index] = true;
             let column = &mut columns[index];
             match Kind::of(value)? {
-                Some(kind) => match column.kind {
-                    None => column.kind = Some(kind),
-                    Some(previous) if previous != kind => column.mixed = true,
-                    Some(_) => {}
-                },
+                Some(kind) => {
+                    if !column.kinds.contains(&kind) {
+                        column.kinds.push(kind);
+                    }
+                }
                 None => column.has_null = true,
             }
         }
@@ -129,7 +145,7 @@ fn data_schema(data: &Data) -> Result<AccSpec, acc::Error> {
             .collect(),
         open: false,
     };
-    Ok(AccSpec::Struct {
+    let schema = AccSpec::Struct {
         fields: vec![
             Field {
                 name: "id".to_string(),
@@ -143,18 +159,34 @@ fn data_schema(data: &Data) -> Result<AccSpec, acc::Error> {
             },
         ],
         open: false,
-    })
+    };
+    Ok((schema, columns))
 }
 
 impl Encode for Data {
     fn encode(&self, w: &mut acc::Writer) -> Result<(), acc::Error> {
-        let schema = data_schema(self)?;
+        let (schema, columns) = data_schema(self)?;
         let mut rows = Vec::with_capacity(self.rows.len());
         for row in &self.rows {
             let pairs = map_pairs(&row.fields, "row fields")?;
+            let coerced = pairs
+                .iter()
+                .map(|(key, value)| {
+                    let column = columns.iter().find(|column| column.name == *key);
+                    let value = match (column, value) {
+                        (Some(column), _) if column.coerces_to_f64() => match value {
+                            Value::Int(number) => Value::Float(*number as f64),
+                            Value::Uint(number) => Value::Float(*number as f64),
+                            other => other.clone(),
+                        },
+                        (_, value) => value.clone(),
+                    };
+                    (key.clone(), value)
+                })
+                .collect();
             rows.push(Value::Map(vec![
                 ("id".to_string(), Value::Str(row.id.clone())),
-                ("fields".to_string(), Value::Map(pairs.to_vec())),
+                ("fields".to_string(), Value::Map(coerced)),
             ]));
         }
         let records = TypedRecords { schema, rows };
@@ -230,7 +262,7 @@ impl Decode for Data {
 }
 
 /// Static descriptor for the columnar JSON form of `Data` used by the closed-grammar bridge
-/// (`acc_typed_spec`). The actual acc data wire is a dynamic `TypedRecords` batch (ADR 0112).
+/// (`acc_json_spec`). The actual acc data wire is a dynamic `TypedRecords` batch (ADR 0112).
 impl Schema for Data {
     fn desc() -> &'static TypeDesc {
         static FIELDS: &[acc::FieldDesc] = &[
@@ -244,6 +276,12 @@ impl Schema for Data {
                 name: "columns",
                 ty: "BTreeMap<String, Vec<Value>>",
                 optional: false,
+                child: None,
+            },
+            acc::FieldDesc {
+                name: "missing",
+                ty: "BTreeMap<String, Vec<usize>>",
+                optional: true,
                 child: None,
             },
         ];

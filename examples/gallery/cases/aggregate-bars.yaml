@@ -31,16 +31,16 @@ spec:
       field: total
       scale: linear
 data:
-  rows:
-  - id: r1
-    fields:
-      month: Jan
-      sales: 12
-  - id: r2
-    fields:
-      month: Feb
-      sales: 18
-  - id: r3
-    fields:
-      month: Jan
-      sales: 8
+  ids:
+  - r1
+  - r2
+  - r3
+  columns:
+    month:
+    - Jan
+    - Feb
+    - Jan
+    sales:
+    - 12
+    - 18
+    - 8

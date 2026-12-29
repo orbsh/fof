@@ -709,16 +709,12 @@ pub enum StackMode {
 /// `append` adds new rows, `update` replaces an existing row's fields in place, `remove`
 /// drops rows by id. A delta is applied atomically: any invalid reference leaves the table
 /// unchanged.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default)]
 #[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
 #[cfg_attr(feature = "schema", derive(JsonSchema))]
-#[serde(deny_unknown_fields)]
 pub struct DataDelta {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub append: Vec<Row>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub update: Vec<Row>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub remove: Vec<String>,
 }
 

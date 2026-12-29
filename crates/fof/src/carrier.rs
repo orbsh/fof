@@ -180,27 +180,29 @@ mod acc_carrier {
         acc::Spec::structure(fields)
     }
 
-    /// Bridge a Fluxen descriptor (`acc::TypeDesc`) to `acc::typed::Spec` for use with acc's
-    /// direct JSON text converters. Enums, tuples and open value fields map to `variant` because
-    /// `acc::typed::Spec` has no enum/tuple schema kinds; recursive types are cut at depth 64.
-    pub fn acc_typed_from_descriptor(desc: &acc::TypeDesc) -> acc::Spec {
+    /// Bridge a descriptor (`acc::TypeDesc`) to `acc::typed::Spec` for use with acc's direct
+    /// JSON text converters (not the FoF acc binary wire). Enums, tuples and open value fields
+    /// map to `variant` because `acc::typed::Spec` has no enum/tuple schema kinds; recursive
+    /// types are cut at depth 64.
+    pub fn acc_json_spec_from_descriptor(desc: &acc::TypeDesc) -> acc::Spec {
         convert_desc(desc, 0)
     }
 
-    /// `acc::typed::Spec` for FoF's closed `Spec` grammar, derived from its `AccWire` descriptor.
-    pub fn acc_typed_spec() -> acc::Spec {
-        acc_typed_from_descriptor(<Spec as acc::Schema>::desc())
+    /// `acc::typed::Spec` describing FoF's columnar JSON text form of `Spec` (derived from the
+    /// `AccWire` descriptor; the acc binary data wire is a dynamic `TypedRecords` batch instead).
+    pub fn acc_json_spec() -> acc::Spec {
+        acc_json_spec_from_descriptor(<Spec as acc::Schema>::desc())
     }
 
-    /// `acc::typed::Spec` for FoF's closed `ReaderState` grammar.
-    pub fn acc_typed_state_spec() -> acc::Spec {
-        acc_typed_from_descriptor(<ReaderState as acc::Schema>::desc())
+    /// `acc::typed::Spec` describing FoF's JSON text form of `ReaderState`.
+    pub fn acc_json_state_spec() -> acc::Spec {
+        acc_json_spec_from_descriptor(<ReaderState as acc::Schema>::desc())
     }
 }
 
 #[cfg(feature = "acc-carrier")]
 pub use acc_carrier::{
-    acc_typed_from_descriptor, acc_typed_spec, acc_typed_state_spec, decode_color, decode_data,
+    acc_json_spec, acc_json_spec_from_descriptor, acc_json_state_spec, decode_color, decode_data,
     decode_delta, decode_spec, decode_state, encode_color, encode_data, encode_delta, encode_spec,
     encode_state,
 };

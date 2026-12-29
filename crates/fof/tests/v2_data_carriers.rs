@@ -51,19 +51,8 @@ fn json_data_is_columnar_and_accepts_legacy_rows() {
     assert!(text.contains("\"ids\":[\"r1\",\"r2\",\"r3\"]"), "{text}");
     assert!(text.contains("\"columns\":{"), "{text}");
     assert!(!text.contains("\"rows\""), "{text}");
-    let mut round_tripped = fof::data_from_json(&text).unwrap();
-    assert_eq!(round_tripped.rows[0].id, data.rows[0].id);
-    assert_eq!(round_tripped.rows[1], data.rows[1]);
-    assert_eq!(round_tripped.rows[2], data.rows[2]);
-    // Columnar JSON uses null for both absent cells and explicit nulls.
-    if let fof::Value::Map(pairs) = &mut round_tripped.rows[0].fields {
-        assert_eq!(
-            pairs.iter().find(|(key, _)| key == "note").map(|(_, value)| value),
-            Some(&fof::Value::Null)
-        );
-        pairs.retain(|(key, _)| key != "note");
-    }
-    assert_eq!(round_tripped, data);
+    assert!(text.contains("\"missing\":{\"note\":[0]}"), "{text}");
+    assert_eq!(fof::data_from_json(&text).unwrap(), data);
 
     let legacy = json!({
         "rows": [
@@ -77,6 +66,22 @@ fn json_data_is_columnar_and_accepts_legacy_rows() {
 
     let bad = json!({"ids": ["r1"], "columns": {"month": ["Jan", "Feb"]}});
     assert!(serde_json::from_value::<Data>(bad).is_err());
+
+    let delta = fof::DataDelta {
+        append: vec![data.rows[0].clone()],
+        update: vec![data.rows[1].clone()],
+        remove: vec!["r9".to_string()],
+    };
+    let text = fof::delta_to_json(&delta).unwrap();
+    assert!(text.contains("\"append\":{\"ids\":"), "{text}");
+    assert!(text.contains("\"update\":{\"ids\":"), "{text}");
+    assert_eq!(fof::delta_from_json(&text).unwrap(), delta);
+    let legacy_delta: fof::DataDelta = serde_json::from_value(json!({
+        "append": [{"id": "r9", "fields": {"month": "Mar", "sales": 5}}],
+        "remove": ["r1"]
+    }))
+    .unwrap();
+    assert_eq!(legacy_delta.append.len(), 1);
 }
 
 #[cfg(feature = "acc-carrier")]
@@ -123,4 +128,32 @@ fn acc_data_is_schema_bearing_typed_records() {
     };
     let bytes = fof::encode_spec(&spec).unwrap();
     assert_eq!(fof::decode_spec(&bytes).unwrap(), spec);
+}
+
+#[cfg(feature = "acc-carrier")]
+#[test]
+fn acc_mixed_numeric_column_coerces_to_f64() {
+    let data = Data {
+        rows: vec![
+            Row {
+                id: "r1".to_string(),
+                fields: fof::Value::Map(vec![("value".to_string(), fof::Value::Int(1))]),
+            },
+            Row {
+                id: "r2".to_string(),
+                fields: fof::Value::Map(vec![("value".to_string(), fof::Value::Float(2.5))]),
+            },
+        ],
+    };
+    let bytes = fof::encode_data(&data).unwrap();
+    let back = fof::decode_data(&bytes).unwrap();
+    for row in &back.rows {
+        let fof::Value::Map(pairs) = &row.fields else {
+            panic!("fields must be a map");
+        };
+        assert!(matches!(
+            pairs.iter().find(|(key, _)| key == "value").map(|(_, value)| value),
+            Some(fof::Value::Float(_))
+        ));
+    }
 }

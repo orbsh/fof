@@ -1,19 +1,21 @@
-//! Columnar JSON form of [`Data`] (ADR 0112).
+//! Columnar JSON form of [`Data`] and [`DataDelta`] (ADR 0112).
 //!
-//! Serialization writes `{ "ids": [...], "columns": { "field": [values...] } }`: field names
-//! appear once per column and row values stay parallel to `ids`. The decoder also accepts the
-//! legacy row-shaped `{ "rows": [{ "id": ..., "fields": {...} }] }` form so existing payloads
-//! can migrate without a flag day. Missing cells and explicit nulls both serialize as JSON null.
+//! Serialization writes `{ "ids": [...], "columns": { "field": [values...] } }` and, only when
+//! some cells are missing rather than explicitly null, `"missing": { "field": [row indices] }`.
+//! Field names appear once per column and row values stay parallel to `ids`. The decoder also
+//! accepts the legacy row-shaped `{ "rows": [{ "id": ..., "fields": {...} }] }` form so existing
+//! payloads can migrate without a flag day. `DataDelta` uses the same columnar object for its
+//! `append` and `update` row sets; `remove` stays a row-id list.
 
-use crate::spec::{Data, Row, Value};
+use crate::spec::{Data, DataDelta, Row, Value};
 use serde::de::{self, MapAccess, Visitor};
-use serde::ser::{Serialize, SerializeMap, SerializeStruct, Serializer};
+use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde::{Deserialize, Deserializer};
 use std::fmt;
 
-fn column_names(data: &Data) -> Result<Vec<String>, String> {
+fn column_names(rows: &[Row]) -> Result<Vec<String>, String> {
     let mut names: Vec<String> = Vec::new();
-    for row in &data.rows {
+    for row in rows {
         let Value::Map(pairs) = &row.fields else {
             return Err(format!("row {:?} fields must be a map", row.id));
         };
@@ -38,33 +40,58 @@ impl Serialize for ColumnsSer<'_> {
     }
 }
 
+struct MissingSer<'a>(&'a [(String, Vec<usize>)]);
+
+impl Serialize for MissingSer<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.0.len()))?;
+        for (name, indices) in self.0 {
+            map.serialize_entry(name, indices)?;
+        }
+        map.end()
+    }
+}
+
+fn serialize_rows<S: Serializer>(rows: &[Row], serializer: S) -> Result<S::Ok, S::Error> {
+    let names = column_names(rows).map_err(serde::ser::Error::custom)?;
+    let mut columns = Vec::with_capacity(names.len());
+    let mut missing: Vec<(String, Vec<usize>)> = Vec::new();
+    for name in names {
+        let mut values = Vec::with_capacity(rows.len());
+        let mut absent = Vec::new();
+        for (index, row) in rows.iter().enumerate() {
+            let Value::Map(pairs) = &row.fields else {
+                return Err(serde::ser::Error::custom(format!(
+                    "row {:?} fields must be a map",
+                    row.id
+                )));
+            };
+            match pairs.iter().find(|(key, _)| key == &name) {
+                Some((_, value)) => values.push(Some(value)),
+                None => {
+                    values.push(None);
+                    absent.push(index);
+                }
+            }
+        }
+        if !absent.is_empty() {
+            missing.push((name.clone(), absent));
+        }
+        columns.push((name, values));
+    }
+    let mut map = serializer.serialize_map(Some(if missing.is_empty() { 2 } else { 3 }))?;
+    let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+    map.serialize_entry("ids", &ids)?;
+    map.serialize_entry("columns", &ColumnsSer(columns))?;
+    if !missing.is_empty() {
+        map.serialize_entry("missing", &MissingSer(&missing))?;
+    }
+    map.end()
+}
+
 impl Serialize for Data {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let names = column_names(self).map_err(serde::ser::Error::custom)?;
-        let mut columns = Vec::with_capacity(names.len());
-        for name in names {
-            let mut values = Vec::with_capacity(self.rows.len());
-            for row in &self.rows {
-                let Value::Map(pairs) = &row.fields else {
-                    return Err(serde::ser::Error::custom(format!(
-                        "row {:?} fields must be a map",
-                        row.id
-                    )));
-                };
-                values.push(
-                    pairs
-                        .iter()
-                        .find(|(key, _)| key == &name)
-                        .map(|(_, value)| value),
-                );
-            }
-            columns.push((name, values));
-        }
-        let mut state = serializer.serialize_struct("Data", 2)?;
-        let ids: Vec<&str> = self.rows.iter().map(|row| row.id.as_str()).collect();
-        state.serialize_field("ids", &ids)?;
-        state.serialize_field("columns", &ColumnsSer(columns))?;
-        state.end()
+        serialize_rows(&self.rows, serializer)
     }
 }
 
@@ -100,18 +127,102 @@ impl<'de> Deserialize<'de> for Columns {
     }
 }
 
+struct MissingColumns(Vec<(String, Vec<usize>)>);
+
+impl<'de> Deserialize<'de> for MissingColumns {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct MissingVisitor;
+
+        impl<'de> Visitor<'de> for MissingVisitor {
+            type Value = MissingColumns;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("an object mapping field names to row index arrays")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut missing: Vec<(String, Vec<usize>)> = Vec::new();
+                let mut seen: Vec<String> = Vec::new();
+                while let Some(name) = map.next_key::<String>()? {
+                    if seen.iter().any(|existing| existing == &name) {
+                        return Err(de::Error::duplicate_field("missing column"));
+                    }
+                    seen.push(name.clone());
+                    missing.push((name, map.next_value()?));
+                }
+                Ok(MissingColumns(missing))
+            }
+        }
+
+        deserializer.deserialize_map(MissingVisitor)
+    }
+}
+
+fn build_columnar(
+    ids: Vec<String>,
+    columns: Vec<(String, Vec<Value>)>,
+    missing: Vec<(String, Vec<usize>)>,
+) -> Result<Data, String> {
+    let count = ids.len();
+    for (name, values) in &columns {
+        if values.len() != count {
+            return Err(format!(
+                "column {name:?} has {} values, expected {count}",
+                values.len()
+            ));
+        }
+    }
+    for (name, indices) in &missing {
+        if !columns.iter().any(|(column, _)| column == name) {
+            return Err(format!("missing refers to unknown column {name:?}"));
+        }
+        let mut seen = Vec::with_capacity(indices.len());
+        for &index in indices {
+            if index >= count {
+                return Err(format!(
+                    "missing index {index} for column {name:?} is out of range"
+                ));
+            }
+            if seen.contains(&index) {
+                return Err(format!(
+                    "missing index {index} for column {name:?} repeats"
+                ));
+            }
+            seen.push(index);
+        }
+    }
+    let mut rows = Vec::with_capacity(count);
+    for (index, id) in ids.into_iter().enumerate() {
+        let fields = columns
+            .iter()
+            .filter(|(name, _)| {
+                !missing
+                    .iter()
+                    .any(|(missing_name, indices)| missing_name == name && indices.contains(&index))
+            })
+            .map(|(name, values)| (name.clone(), values[index].clone()))
+            .collect();
+        rows.push(Row {
+            id,
+            fields: Value::Map(fields),
+        });
+    }
+    Ok(Data { rows })
+}
+
 struct DataVisitor;
 
 impl<'de> Visitor<'de> for DataVisitor {
     type Value = Data;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("data as { ids, columns } or legacy { rows }")
+        formatter.write_str("data as { ids, columns [, missing] } or legacy { rows }")
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
         let mut ids: Option<Vec<String>> = None;
         let mut columns: Option<Columns> = None;
+        let mut missing: Option<MissingColumns> = None;
         let mut rows: Option<Vec<Row>> = None;
         while let Some(key) = map.next_key::<String>()? {
             match key.as_str() {
@@ -127,6 +238,12 @@ impl<'de> Visitor<'de> for DataVisitor {
                     }
                     columns = Some(map.next_value()?);
                 }
+                "missing" => {
+                    if missing.is_some() {
+                        return Err(de::Error::duplicate_field("missing"));
+                    }
+                    missing = Some(map.next_value()?);
+                }
                 "rows" => {
                     if rows.is_some() {
                         return Err(de::Error::duplicate_field("rows"));
@@ -134,37 +251,23 @@ impl<'de> Visitor<'de> for DataVisitor {
                     rows = Some(map.next_value()?);
                 }
                 other => {
-                    return Err(de::Error::unknown_field(other, &["ids", "columns", "rows"]));
+                    return Err(de::Error::unknown_field(
+                        other,
+                        &["ids", "columns", "missing", "rows"],
+                    ));
                 }
             }
         }
-        match (ids, columns, rows) {
-            (None, None, Some(rows)) => Ok(Data { rows }),
-            (Some(ids), Some(Columns(columns)), None) => {
-                let count = ids.len();
-                for (name, values) in &columns {
-                    if values.len() != count {
-                        return Err(de::Error::custom(format!(
-                            "column {name:?} has {} values, expected {count}",
-                            values.len()
-                        )));
-                    }
-                }
-                let mut rows = Vec::with_capacity(count);
-                for (index, id) in ids.into_iter().enumerate() {
-                    let fields = columns
-                        .iter()
-                        .map(|(name, values)| (name.clone(), values[index].clone()))
-                        .collect();
-                    rows.push(Row {
-                        id,
-                        fields: Value::Map(fields),
-                    });
-                }
-                Ok(Data { rows })
+        match (ids, columns, missing, rows) {
+            (None, None, None, Some(rows)) => Ok(Data { rows }),
+            (Some(ids), Some(Columns(columns)), missing, None) => {
+                let missing = missing
+                    .map(|MissingColumns(entries)| entries)
+                    .unwrap_or_default();
+                build_columnar(ids, columns, missing).map_err(de::Error::custom)
             }
             _ => Err(de::Error::custom(
-                "data must be either columnar { ids, columns } or legacy { rows }",
+                "data must be either columnar { ids, columns [, missing] } or legacy { rows }",
             )),
         }
     }
@@ -176,6 +279,104 @@ impl<'de> Deserialize<'de> for Data {
     }
 }
 
+struct DeltaRows(Vec<Row>);
+
+impl<'de> Deserialize<'de> for DeltaRows {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Input {
+            Columnar(Data),
+            Legacy(Vec<Row>),
+        }
+        Ok(match Input::deserialize(deserializer)? {
+            Input::Columnar(data) => DeltaRows(data.rows),
+            Input::Legacy(rows) => DeltaRows(rows),
+        })
+    }
+}
+
+struct ColumnarDeltaRows<'a>(&'a [Row]);
+
+impl Serialize for ColumnarDeltaRows<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serialize_rows(self.0, serializer)
+    }
+}
+
+impl Serialize for DataDelta {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let fields = usize::from(!self.append.is_empty())
+            + usize::from(!self.update.is_empty())
+            + usize::from(!self.remove.is_empty());
+        let mut map = serializer.serialize_map(Some(fields))?;
+        if !self.append.is_empty() {
+            map.serialize_entry("append", &ColumnarDeltaRows(&self.append))?;
+        }
+        if !self.update.is_empty() {
+            map.serialize_entry("update", &ColumnarDeltaRows(&self.update))?;
+        }
+        if !self.remove.is_empty() {
+            map.serialize_entry("remove", &self.remove)?;
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for DataDelta {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct DeltaVisitor;
+
+        impl<'de> Visitor<'de> for DeltaVisitor {
+            type Value = DataDelta;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a delta with append, update and/or remove")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let mut append: Option<DeltaRows> = None;
+                let mut update: Option<DeltaRows> = None;
+                let mut remove: Option<Vec<String>> = None;
+                while let Some(key) = map.next_key::<String>()? {
+                    match key.as_str() {
+                        "append" => {
+                            if append.is_some() {
+                                return Err(de::Error::duplicate_field("append"));
+                            }
+                            append = Some(map.next_value()?);
+                        }
+                        "update" => {
+                            if update.is_some() {
+                                return Err(de::Error::duplicate_field("update"));
+                            }
+                            update = Some(map.next_value()?);
+                        }
+                        "remove" => {
+                            if remove.is_some() {
+                                return Err(de::Error::duplicate_field("remove"));
+                            }
+                            remove = Some(map.next_value()?);
+                        }
+                        other => {
+                            return Err(de::Error::unknown_field(
+                                other,
+                                &["append", "update", "remove"],
+                            ));
+                        }
+                    }
+                }
+                Ok(DataDelta {
+                    append: append.map(|rows| rows.0).unwrap_or_default(),
+                    update: update.map(|rows| rows.0).unwrap_or_default(),
+                    remove: remove.unwrap_or_default(),
+                })
+            }
+        }
+
+        deserializer.deserialize_map(DeltaVisitor)
+    }
+}
 
 #[cfg(feature = "schema")]
 impl schemars::JsonSchema for Data {
@@ -200,6 +401,13 @@ impl schemars::JsonSchema for Data {
                     "additionalProperties": {
                         "type": "array",
                         "items": {}
+                    }
+                },
+                "missing": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": { "type": "integer", "minimum": 0 }
                     }
                 }
             },

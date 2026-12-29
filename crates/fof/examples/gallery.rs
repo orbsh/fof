@@ -114,7 +114,7 @@ impl Gallery {
         {
             object.insert(
                 "data".to_string(),
-                data_value.clone().unwrap_or_else(|| json!({"rows": []})),
+                data_value.clone().unwrap_or_else(|| json!({"ids": [], "columns": {}})),
             );
         }
         let spec_bytes = match spec_value {

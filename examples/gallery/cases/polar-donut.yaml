@@ -49,16 +49,16 @@ spec:
     field: total
     as: share
 data:
-  rows:
-  - id: rd
-    fields:
-      dept: R&D
-      score: 3.9
-  - id: mkt
-    fields:
-      dept: Marketing
-      score: 4.1
-  - id: ops
-    fields:
-      dept: Operations
-      score: 3.7
+  ids:
+  - rd
+  - mkt
+  - ops
+  columns:
+    dept:
+    - R&D
+    - Marketing
+    - Operations
+    score:
+    - 3.9
+    - 4.1
+    - 3.7

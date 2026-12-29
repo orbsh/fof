@@ -69,7 +69,7 @@ FoF 把类型化的 spec、数据和 reader state 变成 scene，再通过载体
 }
 ```
 
-JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数组与它并行；字段名每个列头只出现一次，而不是每行重复，传输更小。缺失的格子和显式 null 在 JSON 里都写成 `null`；解码器仍接受旧的 `{ "rows": [...] }` 形态作为迁移输入。在 acc 里同一份数据是一批 `TypedRecords`，schema 头是 `struct { id: str, fields: struct { <column>: <type>, ... } }`：行 id 留在字段命名空间之外（所以数据字段本身可以叫 `id`），列名和列类型只写一次，行是位置化的 struct document，没有逐格字段名和类型 tag。同种标量类型的列用 `bool`/`i64`/`u64`/`f64`/`str`；混合类型或含显式 null 的列退回 `variant`，缺失的格子把字段标成 optional。acc 是首选运行载体，JSON 仍作为可选的 `json` feature 提供。
+JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数组与它并行；字段名每个列头只出现一次，而不是每行重复，传输更小。缺失的格子先放 `null` 占位，并在可选的 `missing` 映射（`列名 -> 行索引`）里列出，从而和显式 null 保持区别；解码器仍接受旧的 `{ "rows": [...] }` 形态作为迁移输入。`DataDelta` 的 `append`/`update` 使用同一列式对象，`remove` 仍是行 id 列表。在 acc 里同一份数据是一批行式 `TypedRecords`，schema 头是 `struct { id: str, fields: struct { <column>: <type>, ... } }`：行 id 留在字段命名空间之外（所以数据字段本身可以叫 `id`），列名和列类型只写一次，行是位置化的 struct document，没有逐格字段名和类型 tag。同种标量类型的列用 `bool`/`i64`/`u64`/`f64`/`str`；混合数字列统一转成 `f64`，非数字混合或含显式 null 的列退回 `variant`，缺失的格子把字段标成 optional。acc 是首选运行载体，JSON 仍作为可选的 `json` feature 提供。
 
 一幅图由正交的部件组合出来，不存在图表类型枚举：
 

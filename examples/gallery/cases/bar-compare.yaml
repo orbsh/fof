@@ -33,34 +33,32 @@ spec:
       field: region
       scale: band
 data:
-  rows:
-  - id: r1
-    fields:
-      quarter: Q1
-      sales: 12
-      region: east
-  - id: r2
-    fields:
-      quarter: Q1
-      sales: 16
-      region: west
-  - id: r3
-    fields:
-      quarter: Q2
-      sales: 18
-      region: east
-  - id: r4
-    fields:
-      quarter: Q2
-      sales: 22
-      region: west
-  - id: r5
-    fields:
-      quarter: Q3
-      sales: 21
-      region: east
-  - id: r6
-    fields:
-      quarter: Q3
-      sales: 26
-      region: west
+  ids:
+  - r1
+  - r2
+  - r3
+  - r4
+  - r5
+  - r6
+  columns:
+    quarter:
+    - Q1
+    - Q1
+    - Q2
+    - Q2
+    - Q3
+    - Q3
+    sales:
+    - 12
+    - 16
+    - 18
+    - 22
+    - 21
+    - 26
+    region:
+    - east
+    - west
+    - east
+    - west
+    - east
+    - west

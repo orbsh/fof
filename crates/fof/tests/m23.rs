@@ -9,7 +9,7 @@
 )]
 
 use acc::Schema;
-use fof::{ReaderState, Spec, acc_typed_spec, acc_typed_state_spec};
+use fof::{ReaderState, Spec, acc_json_spec, acc_json_state_spec};
 use serde_json::{Value as JsonValue, json};
 
 fn assert_json_round_trip(spec: &acc::Spec, text: &str) {
@@ -21,8 +21,8 @@ fn assert_json_round_trip(spec: &acc::Spec, text: &str) {
 }
 
 #[test]
-fn spec_descriptor_bridges_to_acc_typed_spec_and_round_trips_json() {
-    let typed = acc_typed_spec();
+fn spec_descriptor_bridges_to_acc_json_spec_and_round_trips_json() {
+    let typed = acc_json_spec();
     let bar = include_str!("../../../examples/bar.json");
     assert_json_round_trip(&typed, bar);
 
@@ -72,8 +72,8 @@ fn spec_descriptor_bridges_to_acc_typed_spec_and_round_trips_json() {
 }
 
 #[test]
-fn state_descriptor_bridges_to_acc_typed_spec_and_round_trips_json() {
-    let typed = acc_typed_state_spec();
+fn state_descriptor_bridges_to_acc_json_spec_and_round_trips_json() {
+    let typed = acc_json_state_spec();
     let state = json!({
         "coordinate": "polar",
         "mark": "line",
@@ -95,26 +95,26 @@ fn state_descriptor_bridges_to_acc_typed_spec_and_round_trips_json() {
 
 #[test]
 fn bridged_specs_cover_fof_closed_types() {
-    let typed = acc_typed_spec();
+    let typed = acc_json_spec();
     let foo = format!("{:?}", typed);
     assert!(foo.contains("\"coordinate\""));
     assert!(foo.contains("\"encoding\""));
     assert!(foo.contains("\"data\""));
     assert!(foo.contains("\"mark\""));
 
-    let state = format!("{:?}", acc_typed_state_spec());
+    let state = format!("{:?}", acc_json_state_spec());
     assert!(state.contains("\"selection\""));
     assert!(state.contains("\"overrides\""));
 }
 
 #[test]
 fn descriptor_entries_are_stable_for_the_same_grammar() {
-    let once = acc_typed_spec();
-    let twice = acc_typed_spec();
+    let once = acc_json_spec();
+    let twice = acc_json_spec();
     assert_eq!(once, twice);
     assert_ne!(
-        acc_typed_spec(),
-        acc_typed_state_spec(),
+        acc_json_spec(),
+        acc_json_state_spec(),
         "Spec and ReaderState descriptors must not collapse to the same typed spec"
     );
     let _ = Spec::desc();

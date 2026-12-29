@@ -70,7 +70,10 @@
 //! `line.fill`. It adds the `sqrt` scale, `line.smooth`/`line.closed`, weighted category bands and
 //! `axis_layout.unit_extent` (pie B), the OKLCH [`ColorScheme`] wired into [`Style`], monotone
 //! curve smoothing, `TableModel`/`WorkspaceState` linked table views, and overlay/tooltip guide
-//! primitives (ADR 0110).
+//! primitives (ADR 0110). ADR 0111 removed `rect`/`rule` from the 2D mark vocabulary (heatmaps
+//! are 3D data marks, thresholds are annotations). ADR 0112 makes acc the default carrier with
+//! schema-bearing `TypedRecords` data and makes JSON data columnar (with `DataDelta` using the
+//! same columnar row sets and optional `missing` metadata).
 
 #![cfg_attr(
     test,
@@ -179,7 +182,7 @@ mod png;
 
 #[cfg(feature = "acc-carrier")]
 pub use carrier::{
-    acc_typed_from_descriptor, acc_typed_spec, acc_typed_state_spec, decode_color, decode_data,
+    acc_json_spec, acc_json_spec_from_descriptor, acc_json_state_spec, decode_color, decode_data,
     decode_delta, decode_spec, decode_state, encode_color, encode_data, encode_delta, encode_spec,
     encode_state,
 };

@@ -33,34 +33,32 @@ spec:
       field: region
       scale: band
 data:
-  rows:
-  - id: r1
-    fields:
-      month: Jan
-      sales: 10
-      region: east
-  - id: r2
-    fields:
-      month: Jan
-      sales: 14
-      region: west
-  - id: r3
-    fields:
-      month: Feb
-      sales: 12
-      region: east
-  - id: r4
-    fields:
-      month: Feb
-      sales: 16
-      region: west
-  - id: r5
-    fields:
-      month: Mar
-      sales: 18
-      region: east
-  - id: r6
-    fields:
-      month: Mar
-      sales: 22
-      region: west
+  ids:
+  - r1
+  - r2
+  - r3
+  - r4
+  - r5
+  - r6
+  columns:
+    month:
+    - Jan
+    - Jan
+    - Feb
+    - Feb
+    - Mar
+    - Mar
+    sales:
+    - 10
+    - 14
+    - 12
+    - 16
+    - 18
+    - 22
+    region:
+    - east
+    - west
+    - east
+    - west
+    - east
+    - west

@@ -24,7 +24,7 @@ v1/v2 实现的逐里程碑历史。当前总账在 [PLAN.md](PLAN.md) 和 [PLAN
 - M20 已落地：逐字段过渡进/出基线（`TransitionBaselines { enter, exit }`、`Transition::with_baselines`，wasm `transition_start` 可选 `baselines`；parity 页面基线检查）（ADR 0026）。
 - M21 已落地：过渡的 `DataDelta` 便捷包装（`Transition::from_delta`、wasm `transition_delta`、JS `playTransition` 自动识别 delta payload；parity 页面 delta 检查）（ADR 0027）。
 - M22 已落地：过渡中的时间字符串插值（ISO 时间字符串按 UTC 毫秒插值，中间帧输出规范字符串，端点保持原样，时区偏移归一到 UTC；其他非数值不匹配仍拒绝）（ADR 0028）。
-- M23 已落地：acc 直转 JSON 文本桥（`acc-carrier` 下 `acc_typed_from_descriptor`、`acc_typed_spec`、`acc_typed_state_spec`；枚举/元组/值区域映射为 `Variant`；`tests/m23.rs` 经 acc 直转转换器往返验证）（ADR 0029）。
+- M23 已落地：acc 直转 JSON 文本桥（`acc-carrier` 下 `acc_json_spec_from_descriptor`、`acc_json_spec`、`acc_json_state_spec`；枚举/元组/值区域映射为 `Variant`；`tests/m23.rs` 经 acc 直转转换器往返验证）（ADR 0029）。
 - M24 已落地：由场景几何自动推断过渡基线（`TransitionBaselines::from_scene` 对数值字段取连续 x/y/size 域下界；跳过离散 scale 与时间字符串）（ADR 0030）。
 - M25 已落地：几何路径变形原语（`Geometry::morph` 支持 Rect/Circle/Wedge/Text/Polyline/Polygon，点数不同按弧长重采样，跨变体按闭合多边形变形）（ADR 0031）。
 - M26 已落地：跨 mark 场景变形（`Element::morph` 与 `Scene::morph` 按序配对 marks/elements，变形几何与绘制，采用目标元数据，尺寸或数量不匹配时拒绝）（ADR 0032）。

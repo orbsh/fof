@@ -35,34 +35,32 @@ spec:
       field: region
       scale: band
 data:
-  rows:
-  - id: e1
-    fields:
-      metric: Speed
-      score: 82
-      region: east
-  - id: e2
-    fields:
-      metric: Quality
-      score: 74
-      region: east
-  - id: e3
-    fields:
-      metric: Cost
-      score: 58
-      region: east
-  - id: w1
-    fields:
-      metric: Speed
-      score: 68
-      region: west
-  - id: w2
-    fields:
-      metric: Quality
-      score: 88
-      region: west
-  - id: w3
-    fields:
-      metric: Cost
-      score: 72
-      region: west
+  ids:
+  - e1
+  - e2
+  - e3
+  - w1
+  - w2
+  - w3
+  columns:
+    metric:
+    - Speed
+    - Quality
+    - Cost
+    - Speed
+    - Quality
+    - Cost
+    score:
+    - 82
+    - 74
+    - 58
+    - 68
+    - 88
+    - 72
+    region:
+    - east
+    - east
+    - east
+    - west
+    - west
+    - west

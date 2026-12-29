@@ -38,44 +38,40 @@ spec:
     field: sales
     count: 2
 data:
-  rows:
-  - id: hw-1
-    fields:
-      category: Hardware
-      product: Router
-      sales: 42
-  - id: hw-2
-    fields:
-      category: Hardware
-      product: Switch
-      sales: 36
-  - id: hw-3
-    fields:
-      category: Hardware
-      product: Sensor
-      sales: 18
-  - id: hw-4
-    fields:
-      category: Hardware
-      product: Gateway
-      sales: 27
-  - id: sw-1
-    fields:
-      category: Software
-      product: Monitor
-      sales: 31
-  - id: sw-2
-    fields:
-      category: Software
-      product: Library
-      sales: 47
-  - id: sw-3
-    fields:
-      category: Software
-      product: SDK
-      sales: 39
-  - id: sw-4
-    fields:
-      category: Software
-      product: CLI
-      sales: 22
+  ids:
+  - hw-1
+  - hw-2
+  - hw-3
+  - hw-4
+  - sw-1
+  - sw-2
+  - sw-3
+  - sw-4
+  columns:
+    category:
+    - Hardware
+    - Hardware
+    - Hardware
+    - Hardware
+    - Software
+    - Software
+    - Software
+    - Software
+    product:
+    - Router
+    - Switch
+    - Sensor
+    - Gateway
+    - Monitor
+    - Library
+    - SDK
+    - CLI
+    sales:
+    - 42
+    - 36
+    - 18
+    - 27
+    - 31
+    - 47
+    - 39
+    - 22
