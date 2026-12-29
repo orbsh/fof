@@ -52,7 +52,7 @@ fn parse(text: &str) -> Spec {
 
 #[test]
 fn table_lists_visible_rows_columns_and_summary_for_series_line() {
-    let spec = parse(include_str!("../../../examples/line-series.json"));
+    let spec = parse(include_str!("fixtures/line-series.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     let table = scene.accessible_table();
     assert_eq!(table.columns, vec!["id", "region", "month", "sales"]);
@@ -69,7 +69,7 @@ fn table_lists_visible_rows_columns_and_summary_for_series_line() {
 
 #[test]
 fn table_omits_hidden_series_rows_and_reports_them_in_summary() {
-    let spec = parse(include_str!("../../../examples/line-series.json"));
+    let spec = parse(include_str!("fixtures/line-series.json"));
     let state = ReaderState {
         hidden_series: vec!["west".to_string()],
         ..ReaderState::default()
@@ -88,7 +88,7 @@ fn table_omits_hidden_series_rows_and_reports_them_in_summary() {
 
 #[test]
 fn table_without_series_uses_sorted_fields_and_plain_labels() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     let table = scene.accessible_table();
     assert_eq!(table.columns, vec!["id", "month", "sales"]);
@@ -103,7 +103,7 @@ fn table_without_series_uses_sorted_fields_and_plain_labels() {
 
 #[test]
 fn accessible_table_serializes_for_host_and_agent_consumers() {
-    let spec = parse(include_str!("../../../examples/line-series.json"));
+    let spec = parse(include_str!("fixtures/line-series.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     let value = serde_json::to_value(scene.accessible_table()).unwrap();
     assert_eq!(value["columns"], json!(["id", "region", "month", "sales"]));

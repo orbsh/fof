@@ -49,7 +49,7 @@ fn view() -> View {
 }
 
 fn spec() -> Spec {
-    serde_json::from_str(include_str!("../../../examples/line-series.json")).unwrap()
+    serde_json::from_str(include_str!("fixtures/line-series.json")).unwrap()
 }
 
 fn legend_center(
@@ -139,7 +139,7 @@ fn legend_click_misses_leave_state_and_events_unchanged() {
     assert_eq!(next, state);
     assert!(event.is_none());
 
-    let empty: Spec = serde_json::from_str(include_str!("../../../examples/bar.json")).unwrap();
+    let empty: Spec = serde_json::from_str(include_str!("fixtures/bar.json")).unwrap();
     let empty_scene = build_scene(&empty, &view(), &style).unwrap();
     let (next, event) = toggle_legend(
         &empty_scene,

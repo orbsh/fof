@@ -71,7 +71,7 @@ fn rect(geometry: &Geometry) -> (f64, f64, f64, f64) {
 
 #[test]
 fn data_delta_appends_updates_and_removes_by_id() {
-    let mut spec = parse(include_str!("../../../examples/bar.json"));
+    let mut spec = parse(include_str!("fixtures/bar.json"));
     let delta: DataDelta = serde_json::from_value(json!({
         "append": [{"id": "r3", "fields": {"month": "Mar", "sales": 20}}],
         "update": [{"id": "r2", "fields": {"month": "Feb", "sales": 30}}],
@@ -135,7 +135,7 @@ fn data_delta_appends_updates_and_removes_by_id() {
 
 #[test]
 fn build_with_data_uses_the_supplied_table() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     let mut data = spec.data.clone();
     data.apply_delta(
         &serde_json::from_value(json!({
@@ -165,7 +165,7 @@ fn build_with_data_uses_the_supplied_table() {
 
 #[test]
 fn mark_switch_is_universal_and_falls_back_without_rejecting_the_reader() {
-    let base = parse(include_str!("../../../examples/bar.json"));
+    let base = parse(include_str!("fixtures/bar.json"));
     let state = ReaderState {
         mark: Some(Mark::Point),
         ..ReaderState::default()
@@ -180,7 +180,7 @@ fn mark_switch_is_universal_and_falls_back_without_rejecting_the_reader() {
     );
 
     // Every reader mark is accepted; an incompatible one renders a supported fallback.
-    let line = parse(include_str!("../../../examples/line-series.json"));
+    let line = parse(include_str!("fixtures/line-series.json"));
     let state = ReaderState {
         mark: Some(Mark::Bar),
         ..ReaderState::default()
@@ -191,7 +191,7 @@ fn mark_switch_is_universal_and_falls_back_without_rejecting_the_reader() {
 
 #[test]
 fn universal_display_combinations_fall_back_instead_of_being_forbidden() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     for coordinate in [fof::Coordinate::Cartesian, fof::Coordinate::Polar] {
         for mark in [Mark::Bar, Mark::Line, Mark::Point, Mark::Text] {
             for stack in [StackMode::Off, StackMode::X, StackMode::Y] {
@@ -241,7 +241,7 @@ fn bar_mark_renders_on_a_time_axis() {
 
 #[test]
 fn hidden_series_are_skipped_while_legend_and_palette_stay_stable() {
-    let spec = parse(include_str!("../../../examples/line-series.json"));
+    let spec = parse(include_str!("fixtures/line-series.json"));
     let state = ReaderState {
         hidden_series: vec!["west".to_string()],
         ..ReaderState::default()
@@ -283,7 +283,7 @@ fn hidden_series_are_skipped_while_legend_and_palette_stay_stable() {
 
 #[test]
 fn series_overrides_recolour_and_mark_override_is_refused() {
-    let spec = parse(include_str!("../../../examples/line-series.json"));
+    let spec = parse(include_str!("fixtures/line-series.json"));
     let state = ReaderState {
         overrides: vec![SeriesOverride {
             series: "east".to_string(),
@@ -448,7 +448,7 @@ fn stack_mode_is_declared_applied_and_restackable() {
 #[test]
 fn stack_mode_refusals_and_defaults_carry_paths() {
     // A stack transform on a point mark is refused at the transform's path.
-    let mut point = parse(include_str!("../../../examples/bar.json"));
+    let mut point = parse(include_str!("fixtures/bar.json"));
     point.mark = Mark::Point;
     point.transforms = vec![fof::Transform::Stack {
         axis: fof::LayoutAxis::Y,
@@ -460,7 +460,7 @@ fn stack_mode_refusals_and_defaults_carry_paths() {
     ));
 
     // A stack transform on a bar is the default stack mode and works without reader state.
-    let mut bar = parse(include_str!("../../../examples/bar.json"));
+    let mut bar = parse(include_str!("fixtures/bar.json"));
     bar.transforms = vec![fof::Transform::Stack {
         axis: fof::LayoutAxis::Y,
     }];
@@ -471,7 +471,7 @@ fn stack_mode_refusals_and_defaults_carry_paths() {
 
 #[test]
 fn controls_export_universal_display_choices_and_current_values() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     assert_eq!(scene.controls.coordinates, vec![fof::Coordinate::Cartesian, fof::Coordinate::Polar]);
     assert_eq!(scene.controls.marks.len(), 4);
@@ -511,7 +511,7 @@ fn reader_state_and_presentation_round_trip_json() {
     assert_eq!(value["stack"], "off");
     assert_eq!(value["overrides"][0]["color"]["r"], 1);
 
-    let mut spec = parse(include_str!("../../../examples/line-series.json"));
+    let mut spec = parse(include_str!("fixtures/line-series.json"));
     spec.presentation.marks = vec![Mark::Point];
     spec.presentation.stack = vec![StackMode::Off];
     let text = serde_json::to_string(&spec).unwrap();

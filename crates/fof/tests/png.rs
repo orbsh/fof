@@ -89,7 +89,7 @@ fn pixel(pixmap: &tiny_skia::Pixmap, x: u32, y: u32) -> (u8, u8, u8, u8) {
 
 #[test]
 fn bar_example_rasterizes_background_bars_and_labels() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     let scene = build_scene(&spec, &view(), &style(Some(Color::rgb(255, 255, 255)))).unwrap();
     let png = to_png(&scene, &font_data()).unwrap();
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
@@ -127,7 +127,7 @@ fn bar_example_rasterizes_background_bars_and_labels() {
 
 #[test]
 fn transparent_background_keeps_alpha_zero() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     let scene = build_scene(&spec, &view(), &style(None)).unwrap();
     let png = to_png(&scene, &font_data()).unwrap();
     let decoded = tiny_skia::Pixmap::decode_png(&png).unwrap();
@@ -179,7 +179,7 @@ fn point_circle_and_area_polygon_rasterize() {
 
 #[test]
 fn png_errors_are_explicit() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     let scene = build_scene(&spec, &view(), &style(None)).unwrap();
     assert!(matches!(
         to_png(&scene, b"not a font"),

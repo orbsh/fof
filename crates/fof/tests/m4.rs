@@ -64,7 +64,7 @@ fn row_ids(rows: &[EventRow]) -> Vec<&str> {
 
 #[test]
 fn hit_test_resolves_bar_and_point_rows_with_explicit_tolerance() {
-    let bar = parse(include_str!("../../../examples/bar.json"));
+    let bar = parse(include_str!("fixtures/bar.json"));
     let scene = build_scene(&bar, &view(), &style()).unwrap();
     let hit = scene.hit_test(100.0, 150.0, 0.0).unwrap();
     assert_eq!(hit.row, "r1");
@@ -97,7 +97,7 @@ fn hit_test_resolves_bar_and_point_rows_with_explicit_tolerance() {
 
 #[test]
 fn hit_test_resolves_line_and_area_marks_to_nearest_row() {
-    let line = parse(include_str!("../../../examples/line-series.json"));
+    let line = parse(include_str!("fixtures/line-series.json"));
     let scene = build_scene(&line, &view(), &style()).unwrap();
     let hit = scene.hit_test(132.5, 260.0, 2.0).unwrap();
     assert_eq!(hit.row, "a1");
@@ -133,7 +133,7 @@ fn hit_test_resolves_line_and_area_marks_to_nearest_row() {
 
 #[test]
 fn data_pixel_mapping_round_trips_linear_channels() {
-    let bar = parse(include_str!("../../../examples/bar.json"));
+    let bar = parse(include_str!("fixtures/bar.json"));
     let scene = build_scene(&bar, &view(), &style()).unwrap();
     // y domain 0..18, range 260..20.
     approx(scene.pixel_at_value("y", 9.0).unwrap(), 140.0);
@@ -145,7 +145,7 @@ fn data_pixel_mapping_round_trips_linear_channels() {
 
 #[test]
 fn hover_reports_row_identity_and_needs_declaration() {
-    let mut spec = parse(include_str!("../../../examples/bar.json"));
+    let mut spec = parse(include_str!("fixtures/bar.json"));
     let state = ReaderState::default();
 
     // No hover declared: pointer move does nothing.
@@ -197,7 +197,7 @@ fn hover_reports_row_identity_and_needs_declaration() {
 
 #[test]
 fn click_selection_single_and_multi_modes() {
-    let mut spec = parse(include_str!("../../../examples/bar.json"));
+    let mut spec = parse(include_str!("fixtures/bar.json"));
     spec.interaction = Interaction {
         select: Some(SelectMode::Single),
         ..Interaction::default()
@@ -299,7 +299,7 @@ fn click_selection_single_and_multi_modes() {
 
 #[test]
 fn selection_and_hover_highlight_marks_and_are_pruned_to_data() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     let state = ReaderState {
         selection: vec!["r1".to_string(), "ghost".to_string(), "r1".to_string()],
         hover: Some("r2".to_string()),
@@ -398,7 +398,7 @@ fn selection_and_hover_highlight_marks_and_are_pruned_to_data() {
 
 #[test]
 fn brush_selects_rows_in_range_and_is_declared_on_a_linear_axis() {
-    let mut line = parse(include_str!("../../../examples/line-series.json"));
+    let mut line = parse(include_str!("fixtures/line-series.json"));
     // No brush declared: drag is ignored.
     let scene = build_scene(&line, &view(), &style()).unwrap();
     let (state, out) = events(
@@ -470,7 +470,7 @@ fn brush_selects_rows_in_range_and_is_declared_on_a_linear_axis() {
 
 #[test]
 fn brush_state_needs_declaration_and_valid_range() {
-    let mut line = parse(include_str!("../../../examples/line-series.json"));
+    let mut line = parse(include_str!("fixtures/line-series.json"));
     line.interaction = Interaction {
         brush: Some(LayoutAxis::Y),
         ..Interaction::default()
@@ -500,7 +500,7 @@ fn brush_state_needs_declaration_and_valid_range() {
     ));
 
     // Undeclared brush on a spec with no brush.
-    let bare = parse(include_str!("../../../examples/line-series.json"));
+    let bare = parse(include_str!("fixtures/line-series.json"));
     assert!(matches!(
         build_scene_with(&bare, &bare.data, &state, &view(), &style()).unwrap_err(),
         SceneError::Render { ref path, .. } if path.to_string() == "state.brush"
@@ -523,7 +523,7 @@ fn brush_state_needs_declaration_and_valid_range() {
 
 #[test]
 fn brush_axis_must_be_linear_at_validation() {
-    let mut bar = parse(include_str!("../../../examples/bar.json"));
+    let mut bar = parse(include_str!("fixtures/bar.json"));
     bar.interaction = Interaction {
         brush: Some(LayoutAxis::X),
         ..Interaction::default()
@@ -538,7 +538,7 @@ fn brush_axis_must_be_linear_at_validation() {
 
 #[test]
 fn unoffered_interaction_changes_nothing() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     let state = ReaderState::default();
     for pointer in [
@@ -592,7 +592,7 @@ fn reader_state_interaction_fields_round_trip_json() {
     let back: ReaderState = serde_json::from_value(value).unwrap();
     assert_eq!(back, state);
 
-    let mut spec = parse(include_str!("../../../examples/line-series.json"));
+    let mut spec = parse(include_str!("fixtures/line-series.json"));
     spec.interaction = Interaction {
         select: Some(SelectMode::Multi),
         hover: true,

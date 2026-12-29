@@ -65,7 +65,7 @@ fn bar_spec() -> Spec {
 }
 
 fn line_spec() -> Spec {
-    serde_json::from_str(include_str!("../../../examples/line-series.json")).unwrap()
+    serde_json::from_str(include_str!("fixtures/line-series.json")).unwrap()
 }
 
 fn fill_colors(scene: &fof::Scene) -> Vec<Color> {

@@ -23,7 +23,7 @@ fn assert_json_round_trip(spec: &acc::Spec, text: &str) {
 #[test]
 fn spec_descriptor_bridges_to_acc_json_spec_and_round_trips_json() {
     let typed = acc_json_spec();
-    let bar = include_str!("../../../examples/bar.json");
+    let bar = include_str!("fixtures/bar.json");
     assert_json_round_trip(&typed, bar);
 
     let complex = json!({

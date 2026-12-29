@@ -199,8 +199,8 @@ Milestones:
    (`WorkspaceState::table_controls`, `WorkspaceSignal::table_controls`, wasm
    `workspace_table_controls`) describe column visibility, sort indicators, paging and local
    filter; explicit `SetTablePageScope` restricts `chart_spec` rows to the current table page
-   while capping/order otherwise remain view-local). `examples/gallery/` hosts the fixed-layout
-   acc example gallery (YAML cases → acc `spec/data/state` via a local HTTP server; wasm
+   while capping/order otherwise remain view-local). fluxen's `examples/yaml/` and `stage` gateway host the
+   runnable examples (YAML cases → acc `spec/data/state` via the local HTTP mirror; wasm
    `decode_*_acc` exports; generated index + per-case fixed HTML pages).
 5. **V2-5 Host integration** — overlay slot/event foundation, `OverlayProvider`/
    `OverlayRegistry`, scene mark anchors, guide-based tooltips (vertical x guides for cartesian
@@ -247,7 +247,7 @@ telemetry bypasses the debounce.
 Known gaps:
 - No open core v2 gaps recorded. (Line-guide snapping, mark-geometry intersection points for
   cartesian and polar lines, bar-guide x-range gating and discrete-colour comparison labels have
-  landed; stage visual review still recommended through examples 34 and 37–40.)
+  landed; stage visual review still recommended through fluxen examples 34 and 37.)
 - Stacking over continuous/time axes landed: line and bar stacks now group rows by the shared
   category/position datum instead of requiring a band/point category scale; vertical bar
   detection follows the renderer (`x band || y not band`), so time-x lines and bars stack on y

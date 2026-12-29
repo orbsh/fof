@@ -71,7 +71,7 @@ fn blend_white(r: u8, g: u8, b: u8, a: u8) -> (u8, u8, u8, u8) {
 }
 
 fn spec() -> Spec {
-    serde_json::from_str(include_str!("../../../examples/line-series.json")).unwrap()
+    serde_json::from_str(include_str!("fixtures/line-series.json")).unwrap()
 }
 
 #[test]

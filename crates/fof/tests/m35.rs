@@ -52,7 +52,7 @@ fn view() -> View {
 
 fn line_scene() -> fof::Scene {
     let spec: Spec =
-        serde_json::from_str(include_str!("../../../examples/line-series.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/line-series.json")).unwrap();
     build_scene(&spec, &view(), &style()).unwrap()
 }
 
@@ -118,7 +118,7 @@ fn line_scene_snapshot_has_scales_axes_marks_controls_readout_and_rows() {
 
 #[test]
 fn bar_and_polar_mark_geometries_serialize_with_tagged_types() {
-    let bar_spec: Spec = serde_json::from_str(include_str!("../../../examples/bar.json")).unwrap();
+    let bar_spec: Spec = serde_json::from_str(include_str!("fixtures/bar.json")).unwrap();
     let bar = build_scene(&bar_spec, &view(), &style()).unwrap();
     let bar_value: Value = serde_json::from_str(&scene_to_json(&bar).unwrap()).unwrap();
     assert_eq!(bar_value["marks"][0]["geometry"]["type"], "rect");
@@ -155,7 +155,7 @@ fn bar_and_polar_mark_geometries_serialize_with_tagged_types() {
 #[test]
 fn snapshot_reflects_reader_state_and_selection_flags() {
     let spec: Spec =
-        serde_json::from_str(include_str!("../../../examples/line-series.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/line-series.json")).unwrap();
     let state = ReaderState {
         selection: vec!["a2".to_string()],
         hover: Some("a1".to_string()),

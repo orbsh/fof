@@ -18,11 +18,6 @@ serde_json.workspace = true
 serde_yaml = "=0.9.34"
 tiny-skia.workspace = true
 
-[[example]]
-name = "gallery"
-path = "examples/gallery.rs"
-required-features = ["json", "acc-carrier"]
-
 [features]
 # acc binary carrier (preferred wire form): framed acc bytes via the AccWire derive for the
 # closed spec/state and a schema-bearing TypedRecords batch for Data. On by default.

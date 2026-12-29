@@ -1,6 +1,6 @@
 # FoF 使用说明（给 AI 编写者）
 
-本文件面向为 FoF **编写图表规格**的人（不管你是人还是模型）——即可视化 spec 的生产者。FoF（Form of Figures）是独立的 Rust 可视化库，模型是三个纯函数：`scene = f(spec, data, reader_state)`、`pixels = g(scene, backend)`、`events = h(scene, pointer, reader_state)`。所有能改变画面的输入都在这三个值里，没有隐藏的图表选项状态。设计理由在 `docs/decisions/`；可运行案例在 `examples/` 与 `examples/gallery/`；精确的 JSON Schema 由 `schema` feature 导出（`spec_schema()` / `state_schema()`）。
+本文件面向为 FoF **编写图表规格**的人（不管你是人还是模型）——即可视化 spec 的生产者。FoF（Form of Figures）是独立的 Rust 可视化库，模型是三个纯函数：`scene = f(spec, data, reader_state)`、`pixels = g(scene, backend)`、`events = h(scene, pointer, reader_state)`。所有能改变画面的输入都在这三个值里，没有隐藏的图表选项状态。设计理由在 `docs/decisions/`；可运行示例在 fluxen 仓库的 `examples/yaml/`，由 fluxen 的 `stage` 网关承载；精确的 JSON Schema 由 `schema` feature 导出（`spec_schema()` / `state_schema()`）。
 
 ## 1. 最小图表
 
@@ -87,7 +87,7 @@ JSON 的 `Data` 是列式：`ids` 固定行顺序，每个 `columns[field]` 数�
 
 ## 8. 去哪里看
 
-- spec/data 示例：`examples/*.json`、`examples/gallery/cases/*.yaml`（固定布局 gallery）和 `examples/gallery/README.md`。
+- spec/data 示例：fluxen 的 `examples/yaml/34.fof.yaml`（原生 `chart` 折线/增量、柱、极坐标、雷达）和 `examples/yaml/37.fof.table.yaml`（趋势表）；用 fluxen 的 `stage serve` 运行。
 - 架构决策：`docs/decisions/`（尤其 0111：二维 mark 去掉 `rect`/`rule`；0112：acc `TypedRecords` 数据与列式 JSON）。
 - 构建/测试：`cargo test -p fof --features schema,png,acc-carrier,json`。
 - 在 fluxen 中，FoF Addon（`assets/modules/fof/`）从数据槽挂载图表，从 updates 列表槽应用行增量；宿主交互事件路由到 sink。

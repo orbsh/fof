@@ -47,7 +47,7 @@ fn view() -> View {
 
 fn line_scene() -> fof::Scene {
     let spec: Spec =
-        serde_json::from_str(include_str!("../../../examples/line-series.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/line-series.json")).unwrap();
     build_scene(&spec, &view(), &style()).unwrap()
 }
 
@@ -235,7 +235,7 @@ fn legend_layout_and_hit_work_vertically_and_empty_legend() {
     assert_eq!(hit2.series, "west");
 
     let empty_spec: Spec =
-        serde_json::from_str(include_str!("../../../examples/bar.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/bar.json")).unwrap();
     let empty_scene = build_scene(&empty_spec, &view(), &style).unwrap();
     assert!(empty_scene.controls.legend.is_empty());
     assert!(

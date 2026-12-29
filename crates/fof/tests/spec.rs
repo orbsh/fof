@@ -67,9 +67,9 @@ const BAR_ENCODING: fn() -> Json = || {
 #[test]
 fn examples_parse_validate_and_round_trip() {
     for text in [
-        include_str!("../../../examples/bar.json"),
-        include_str!("../../../examples/line-series.json"),
-        include_str!("../../../examples/aggregate.json"),
+        include_str!("fixtures/bar.json"),
+        include_str!("fixtures/line-series.json"),
+        include_str!("fixtures/aggregate.json"),
     ] {
         let spec = assert_ok(text);
         let value = serde_json::to_value(&spec).unwrap();

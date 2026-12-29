@@ -61,7 +61,7 @@ fn row_ids(rows: &[fof::EventRow]) -> Vec<&str> {
 }
 
 fn brushed_line() -> Spec {
-    let mut line = parse(include_str!("../../../examples/line-series.json"));
+    let mut line = parse(include_str!("fixtures/line-series.json"));
     line.interaction = Interaction {
         brush: Some(LayoutAxis::Y),
         ..Interaction::default()
@@ -127,7 +127,7 @@ fn brush_preview_updates_state_and_emits_preview_event() {
 
 #[test]
 fn brush_preview_is_ignored_without_a_declared_brush() {
-    let line = parse(include_str!("../../../examples/line-series.json"));
+    let line = parse(include_str!("fixtures/line-series.json"));
     let scene = build_scene(&line, &view(), &style()).unwrap();
     let (state, out) = events(
         &scene,

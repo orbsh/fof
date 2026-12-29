@@ -121,7 +121,7 @@ fn band_and_point_scales_follow_the_fixed_rules() {
 
 #[test]
 fn bar_example_computes_geometry_axes_and_readouts() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
 
     // Plot rect: left 50, right 380, top 20, bottom 260.
@@ -206,7 +206,7 @@ fn bar_example_computes_geometry_axes_and_readouts() {
 
 #[test]
 fn line_series_groups_rows_explicitly_and_uses_the_palette() {
-    let mut spec = parse(include_str!("../../../examples/line-series.json"));
+    let mut spec = parse(include_str!("fixtures/line-series.json"));
     spec.line.smooth = false;
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     assert_eq!(scene.marks.len(), 2);
@@ -367,7 +367,7 @@ fn horizontal_bars_use_the_band_y_axis_and_zero_baseline_on_x() {
 
 #[test]
 fn aggregate_example_feeds_the_scene_from_its_output_columns() {
-    let spec = parse(include_str!("../../../examples/aggregate.json"));
+    let spec = parse(include_str!("fixtures/aggregate.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     assert_eq!(scene.readout.rows_in, 3);
     assert_eq!(scene.readout.rows_out, 2);
@@ -400,7 +400,7 @@ fn aggregate_example_feeds_the_scene_from_its_output_columns() {
 
 #[test]
 fn render_refusals_carry_paths() {
-    let mut spec = parse(include_str!("../../../examples/bar.json"));
+    let mut spec = parse(include_str!("fixtures/bar.json"));
     spec.mark = Mark::Point;
     spec.transforms = vec![fof::Transform::Stack {
         axis: fof::LayoutAxis::Y,
@@ -411,7 +411,7 @@ fn render_refusals_carry_paths() {
         SceneError::Render { ref path, .. } if path.to_string() == "transforms[0]"
     ));
 
-    let mut spec = parse(include_str!("../../../examples/bar.json"));
+    let mut spec = parse(include_str!("fixtures/bar.json"));
     spec.encoding.shape = Some(fof::Channel {
         field: "month".to_string(),
         scale: ScaleType::Band,
@@ -422,7 +422,7 @@ fn render_refusals_carry_paths() {
         SceneError::Render { ref path, .. } if path.to_string() == "encoding.shape"
     ));
 
-    let mut spec = parse(include_str!("../../../examples/bar.json"));
+    let mut spec = parse(include_str!("fixtures/bar.json"));
     spec.encoding.size = Some(fof::Channel {
         field: "sales".to_string(),
         scale: ScaleType::Linear,
@@ -433,7 +433,7 @@ fn render_refusals_carry_paths() {
         SceneError::Render { ref path, .. } if path.to_string() == "encoding.size"
     ));
 
-    let mut spec = parse(include_str!("../../../examples/line-series.json"));
+    let mut spec = parse(include_str!("fixtures/line-series.json"));
     spec.encoding.color = Some(fof::Channel {
         field: "month".to_string(),
         scale: ScaleType::Band,
@@ -504,7 +504,7 @@ fn svg_output_contains_the_paint_list_and_escapes_text() {
 
 #[test]
 fn svg_for_the_bar_example_is_stable() {
-    let spec = parse(include_str!("../../../examples/bar.json"));
+    let spec = parse(include_str!("fixtures/bar.json"));
     let scene = build_scene(&spec, &view(), &style()).unwrap();
     let svg = to_svg(&scene, &style());
     let series = ColorScheme::morandi().category_colors(["series"]).unwrap()["series"];

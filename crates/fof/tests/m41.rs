@@ -54,7 +54,7 @@ fn scheme_rgb(category: &str) -> String {
 }
 
 fn line_spec() -> Spec {
-    serde_json::from_str(include_str!("../../../examples/line-series.json")).unwrap()
+    serde_json::from_str(include_str!("fixtures/line-series.json")).unwrap()
 }
 
 #[test]

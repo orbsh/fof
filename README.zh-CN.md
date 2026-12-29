@@ -81,7 +81,7 @@ JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数�
 - **transform**：一组封闭的数据变换在编码前按顺序执行（`filter`、`sort`、`aggregate`、`bin`、`fold`、`window`、累积运算、`normalize`、`rank`、`zscore` 等）。`stack` 和 `dodge` 是轴布局操作，不是数据变换，且同一根轴上互斥。统计平滑是 transform，视觉平滑是 `line.smooth`。
 - **展示和交互是数据**：`series` 显式声明分组；`presentation` 声明读者可以切换哪些坐标、mark 和堆叠方式；`interaction` 声明 select、hover、brush 和 tooltip。spec 里的初始选择只是推荐值，读者可以尝试其他组合，读者侧不相容的组合会回退到可绘制的 mark，而不是被当成非法数据拒绝。
 - **填充与描边**是通用 surface 选项（`ReaderState.fill`/`stroke`、`WorkspaceAction::SetFill`/`SetStroke`、`ChartControls.fill`/`stroke`），带按 mark 的默认值：bar、point、text 默认填充；line 默认描边；bar 和 line 支持可选描边；line 的填充就是可选的面积风格。Addon 把它们放在当前 mark 的一个 `surface` 胶囊组里。
-- **输出**：`build_scene_with` 生成包含 mark、scale、刻度、轴、controls、图例、hit testing、无障碍表格和数据↔像素映射的 scene。Rust 后端可以输出 SVG 或 PNG；`fof-web` 在浏览器里绘制 Canvas2D，`fof-leptos` 提供薄信号适配器。`examples/` 里有 JSON 例子；`examples/gallery/` 是固定布局的 YAML 画廊，带可直接打开的页面（bar、line、polar、radar、donut、aggregate 以及联动表格案例）。运行方式见 [examples/gallery/README.md](examples/gallery/README.md)。
+- **输出**：`build_scene_with` 生成包含 mark、scale、刻度、轴、controls、图例、hit testing、无障碍表格和数据↔像素映射的 scene。Rust 后端可以输出 SVG 或 PNG；`fof-web` 在浏览器里绘制 Canvas2D，`fof-leptos` 提供薄信号适配器。可运行示例放在 fluxen 仓库的 `examples/yaml/`，由 fluxen 的 `stage` 网关承载：在 `~/world/fluxen` 中执行 `cargo run -p stage -- serve examples/yaml/00.main.yaml examples/yaml/34.fof.yaml examples/yaml/37.fof.table.yaml`。
 
 ## 数据变换
 
@@ -126,7 +126,7 @@ JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数�
 - 共享操作同时驱动两个视图：共享过滤、按 row id 的选中/悬停/焦点（选中跨分页保留）、单元格编辑（`EditCell`）写入共享数据集并被 chart 和 table 同时观察，`ApplyDelta`/`SetData` 原子更新数据集并裁剪已删除的选中项。
 - 表格排序、列投影和分页默认是视图局部的：表格排序不会改变 line 的路径顺序，分页也不会截断图表。打开 `table_page_scope`（`SetTablePageScope`）才会显式把图表限制在当前表格页。
 - `WorkspaceState::reduce(action)` 返回下一个状态加 effects；辅助方法 `chart_spec`、`chart_style`、`chart_reader_state`、`chart_scene`、`chart_view`、`overlay_slots`、`controls` 和 `table_controls` 从同一份状态推导两个视图。`fof-leptos` 把它包成 `WorkspaceSignal`；wasm 暴露 `workspace_reduce`、`workspace_table_model`、`workspace_chart_view`、`workspace_controls`、`workspace_table_controls` 和 `table_model`。
-- fluxen 中表格显示由 `tiles` 表格承担（ADR 0108）；旧 FoF Addon 的 `options.table` 模式已退役：可排序表头、跨列局部过滤（数值按相等比较）、分页大小选择、列可见性、内联单元格编辑、行悬停/选中/翻页事件以及 page-scope 开关。一个案例可以在表格上方渲染配套图表；表格的过滤/分页/page-scope/选中/悬停/编辑事件和图表悬停/选中都通过共享 workspace 流转（见 `trend-table` 画廊案例）。
+- fluxen 中表格显示由 `tiles` 表格承担（ADR 0108）；旧 FoF Addon 的 `options.table` 模式已退役：可排序表头、跨列局部过滤（数值按相等比较）、分页大小选择、列可见性、内联单元格编辑、行悬停/选中/翻页事件以及 page-scope 开关。一个案例可以在表格上方渲染配套图表；表格的过滤/分页/page-scope/选中/悬停/编辑事件和图表悬停/选中都通过共享 workspace 流转（见 fluxen 的 `examples/yaml/37.fof.table.yaml`，由 FoF 的 `trend-table` 案例迁移）。
 
 ## 无障碍与静态导出
 
@@ -146,4 +146,4 @@ JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数�
 
 ## 状态与历史
 
-FoF 0.2.0 是第一个打 tag 的版本；v2 语法和工作区模型是当前主线。逐里程碑的更新历史放在 [HISTORY.zh-CN.md](HISTORY.zh-CN.md)（English: [HISTORY.md](HISTORY.md)）；当前总账在 [PLAN.md](PLAN.md) 和 [PLAN-v2.md](PLAN-v2.md)，架构裁决在 [docs/decisions/](docs/decisions/)。示例在 [examples/](examples/)，固定布局的 acc 画廊在 [examples/gallery/](examples/gallery/)；核心 crate 是 `crates/fof`。
+FoF 0.2.0 是第一个打 tag 的版本；v2 语法和工作区模型是当前主线。逐里程碑的更新历史放在 [HISTORY.zh-CN.md](HISTORY.zh-CN.md)（English: [HISTORY.md](HISTORY.md)）；当前总账在 [PLAN.md](PLAN.md) 和 [PLAN-v2.md](PLAN-v2.md)，架构裁决在 [docs/decisions/](docs/decisions/)。可运行示例在 fluxen 的 `examples/yaml/`，由 fluxen 的 `stage` 网关承载；核心 crate 是 `crates/fof`。

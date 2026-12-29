@@ -1,6 +1,6 @@
 # FoF guide for AI authors
 
-This file is for whoever (human or model) WRITES a FoF figure — a producer of declarative visualization specs. FoF (Form of Figures) is a standalone Rust visualization library with three pure functions: `scene = f(spec, data, reader_state)`, `pixels = g(scene, backend)` and `events = h(scene, pointer, reader_state)`. Everything that can change the picture lives in those values; there is no hidden chart-option state. Design rationale is in `docs/decisions/`, runnable cases are in `examples/` and `examples/gallery/`, and the exact JSON Schema comes from the `schema` feature (`spec_schema()` / `state_schema()`).
+This file is for whoever (human or model) WRITES a FoF figure — a producer of declarative visualization specs. FoF (Form of Figures) is a standalone Rust visualization library with three pure functions: `scene = f(spec, data, reader_state)`, `pixels = g(scene, backend)` and `events = h(scene, pointer, reader_state)`. Everything that can change the picture lives in those values; there is no hidden chart-option state. Design rationale is in `docs/decisions/`, runnable examples live in the fluxen repo's `examples/yaml/` under fluxen's `stage` gateway, and the exact JSON Schema comes from the `schema` feature (`spec_schema()` / `state_schema()`).
 
 ## 1. Minimal figure
 
@@ -87,7 +87,7 @@ Behind the optional `schema` feature, `spec_schema()` and `state_schema()` expor
 
 ## 8. Where to look
 
-- Spec/data examples: `examples/*.json`, `examples/gallery/cases/*.yaml` (fixed-layout gallery) and `examples/gallery/README.md`.
+- Spec/data examples: fluxen's `examples/yaml/34.fof.yaml` (native `chart` series, deltas, bar, polar, radar) and `examples/yaml/37.fof.table.yaml` (trend table); run them with fluxen's `stage serve`.
 - Architecture decisions: `docs/decisions/` (especially 0111: no `rect`/`rule` 2D marks; 0112: acc `TypedRecords` data and columnar JSON).
 - Build/test: `cargo test -p fof --features schema,png,acc-carrier,json`.
 - In fluxen, the FoF Addon (`assets/modules/fof/`) mounts a chart from a data slot and applies row deltas from an updates list slot; host interaction events route to a sink.

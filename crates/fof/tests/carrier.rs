@@ -14,9 +14,9 @@ use serde_json::json;
 
 fn examples() -> Vec<Spec> {
     [
-        include_str!("../../../examples/bar.json"),
-        include_str!("../../../examples/line-series.json"),
-        include_str!("../../../examples/aggregate.json"),
+        include_str!("fixtures/bar.json"),
+        include_str!("fixtures/line-series.json"),
+        include_str!("fixtures/aggregate.json"),
     ]
     .into_iter()
     .map(|text| serde_json::from_str(text).unwrap())
