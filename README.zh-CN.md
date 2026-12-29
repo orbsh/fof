@@ -81,6 +81,18 @@ JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数�
 - **填充与描边**是通用 surface 选项（`ReaderState.fill`/`stroke`、`WorkspaceAction::SetFill`/`SetStroke`、`ChartControls.fill`/`stroke`），带按 mark 的默认值：bar、point、text 默认填充；line 默认描边；bar 和 line 支持可选描边；line 的填充就是可选的面积风格。Addon 把它们放在当前 mark 的一个 `surface` 胶囊组里。
 - **输出**：`build_scene_with` 生成包含 mark、scale、刻度、轴、controls、图例、hit testing、无障碍表格和数据↔像素映射的 scene。Rust 后端可以输出 SVG 或 PNG；`fof-wasm` 在浏览器里挂载 canvas 2D 图，`fof-leptos` 提供薄信号适配器。`examples/` 里有 JSON 例子；`examples/gallery/` 是固定布局的 YAML 画廊，带可直接打开的页面（bar、line、polar、radar、donut、aggregate 以及联动表格案例）。运行方式见 [examples/gallery/README.md](examples/gallery/README.md)。
 
+## 数据变换
+
+`transforms` 列表在编码前按顺序求值：
+
+- **过滤谓词**：`compare`（`eq`/`ne`/`lt`/`le`/`gt`/`ge`）、`in`、`like`（支持 `ignore_case`）、`between`、`is_null`、`not_null`，以及 `and`/`or`/`not` 组合。
+- **聚合与窗口**：带 `group_by` 的 `aggregate`，以及滚动 `window`（窗口大小、对齐、分组）；算子包括 sum、mean、min、max、median、quantile、variance/std_dev、count、count_distinct、first/last、range、product、mode；`smooth` 是按 series/分组做的统计平滑。
+- **序列与累积**：`cumsum`、`cummax`、`cummin`、`cumprod`、`diff`、`lag`、`ewma`、`zscore`、`percent`、`normalize`，都可以按分组分区。
+- **重塑与排名**：`bin`、`fold`（宽转长）、`rank`、`top_n`、`sample`、`limit`（带 offset）、`reverse`。
+- **数值与清理**：`log`、`exp`、`round`、`clamp`、`fill`、`drop_null`。
+- **表格投影**：`rename`、`select`、`drop`。
+- **布局**：`stack`/`dodge` 是轴布局操作；`smooth` 是统计平滑，`line.smooth` 只是路径的视觉平滑。
+
 ## 配色
 
 颜色只有一个来源：作为 `Style.color_scheme` 携带的 OKLCH `ColorScheme`（省略时默认 Morandi 风格的低彩度、中亮度方案）。旧的 `series_colors` 和 `sequential_colors` 调色板数组已经删除。一个 scheme 包含全局 lightness、chroma 和不回绕的 `hue_range`；类别角色覆盖；连续数据颜色的两个端点（`data.low`/`data.high`）；`overrides`；以及 hover、focus、selected 使用的 `highlight` 亮度/彩度增量。
@@ -90,6 +102,10 @@ JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数�
 - 交互高亮色（hover、focus、selected）由基础 OKLCH 颜色按配置的亮度/彩度增量生成；显式的 style 高亮 token 仍然优先。
 - 图例色块、mark 和宿主浮层使用同一份解析后的颜色。离散颜色通道即使没有声明 `series` 也会生成离散图例项；连续颜色导出 `ColorLegend` 数据。
 - `WorkspaceState.color_scheme` 由 chart、controls 和图例共享；`SetColorScheme`、`SetColorOverride` 和 `SetColorParams` 更新它，`chart_style` 把它应用到图上。浏览器 Addon 的类别颜色选择器采用 fluxen 风格的 OKLCH 输入（色块加 `oklch(L C H)` 字面量，展开成 L/C/H 滑块和数值框）；宿主代码在边界处转换到 FoF 的 sRGB `Color` token。
+
+## 样式 token
+
+`Style` 是宿主控制的主题值：字体族/字号、文字/轴/网格/背景颜色、轴/描边/网格宽度、刻度长度和标签间距、点半径与 `size` 通道范围、环形图空心比例、选中/悬停/焦点高亮颜色，以及 OKLCH `ColorScheme`。`View`（宽、高和 `Margin` 四边）与字体从 paint 缝进入；核心不携带字体文件，也不做系统字体查找。Addon 把 CSS token（`--fg`、`--bg`、`--primary`、`--border-color` 等）映射进这组样式，`Style` 可以通过 JSON carrier 的 `style_to_json` / `style_from_json` 往返。
 
 ## 动态调整与交互
 
@@ -109,6 +125,22 @@ JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数�
 - 表格排序、列投影和分页默认是视图局部的：表格排序不会改变 line 的路径顺序，分页也不会截断图表。打开 `table_page_scope`（`SetTablePageScope`）才会显式把图表限制在当前表格页。
 - `WorkspaceState::reduce(action)` 返回下一个状态加 effects；辅助方法 `chart_spec`、`chart_style`、`chart_reader_state`、`chart_scene`、`chart_view`、`overlay_slots`、`controls` 和 `table_controls` 从同一份状态推导两个视图。`fof-leptos` 把它包成 `WorkspaceSignal`；wasm 暴露 `workspace_reduce`、`workspace_table_model`、`workspace_chart_view`、`workspace_controls`、`workspace_table_controls` 和 `table_model`。
 - 浏览器 Addon 里，`options.table` 打开表格显示模式：可排序表头、跨列局部过滤（数值按相等比较）、分页大小选择、列可见性、内联单元格编辑、行悬停/选中/翻页事件以及 page-scope 开关。一个案例可以在表格上方渲染配套图表；表格的过滤/分页/page-scope/选中/悬停/编辑事件和图表悬停/选中都通过共享 workspace 流转（见 `trend-table` 画廊案例）。
+
+## 无障碍与静态导出
+
+`AccessibleTable` 是当前 scene 和交互状态的纯 readout：列、行、行 id、选中/悬停/焦点标记、摘要和标量标签。宿主可以把它渲染成辅助表格，也可以用 `to_csv`、`to_markdown`、`to_html` 导出（包含转义）；wasm 暴露 `accessible_table`、`csv`、`markdown`、`html`。键盘导航使用同一份状态模型：`key` 事件移动焦点和选中，`ReaderState.focus` 可在 controls、scene readout 和无障碍表格里观察。静态输出有 `to_svg` / `to_svg_with_legend` / `to_svg_with_legend_wrapped`，以及 `png` feature 下的 `to_png` / `to_png_scaled` 和 legend 换行变体；PNG 文字使用调用方提供的字体数据，因此 headless 渲染不依赖系统字体。
+
+## 跨图联动与小多图
+
+跨图联动用 `LinkSlot { fields, tuples }`：`link_slot_from_selection` 从选中行提取 slot，`linked_rows` 在另一幅 scene 里解析匹配的 row id，`state_with_link` 把 slot 应用到 reader state。slot 携带多字段元组而非单键，并经 `link_slot_to_json` / `link_slot_from_json` 按严格 JSON 往返；wasm 暴露 `link_slot`、`link_slot_text`、`link_parse`、`link_rows`、`apply_link` 供宿主驱动联动图。`small_multiples(spec, data, state, facet_field, view, GridLayout { columns, gap }, style)` 按 facet 字段把行拆成多个 `Panel`，返回一个 `Composition`，其中的 elements 和 mark 几何已平移到统一网格；它是独立 scene 的组合，不是新的图表类型。
+
+## 校验、schema 与诊断
+
+`validate(&Spec)` 返回由 `Diagnostic { path, code, message }` 组成的 `ValidationErrors`；路径是可读位置（如 `data.rows[0].fields.sales`、`encoding.y.field`），`Code` 是稳定的 `snake_case` 词表，覆盖空/重复 row id、非 map/非标量行字段、非有限数字、未知/缺失/null 字段、scale 兼容性、transform 要求和交互约束。wasm 的 `validate` 导出返回同样的 JSON 诊断。可选 `schema` feature 下，`spec_schema()` 和 `state_schema()` 导出闭合语法和 reader state 的 JSON Schema（wasm 也暴露）；`acc_json_spec` 桥描述列式 JSON 形态，供使用 acc 直转 JSON 文本转换器的宿主使用。
+
+## 浏览器 Addon 与 wasm 接口面
+
+浏览器模块遵循 Addon 契约 `mount(el, data, host, options) -> ctx`、`update(ctx, data)`、`apply(ctx, delta)`、`resize(ctx, w, h)`、`unmount(ctx)`。除渲染外，`fof-wasm` 还导出 hit testing（`mark_hit`、`mark_hits`、`axis_hit`、`legend_hit`、`legend_hit_wrapped`、`legend_click`、`legend_click_wrapped`）、数据↔像素查询（`pixel_at_value`、`value_at_pixel`、`pixel_at_label`、`polar_pixel_at`、`polar_pixel_at_label`、`label_at_pixel`）、内省（`scene_json`、`state_json`、`color_legend`、`context_controls`、`overlay_slots`、`tooltip`）、过渡（`transition_start`、`transition_delta`、`morph_transition_start`、`transition_at`、`transition_cancel` 以及 JS 的 `playTransition`）、静态导出（`svg`、`png`、`png_scaled`、`markdown`、`html`、`csv`）、表格/workspace 视图和上面的 link 辅助函数。事件发布级别（`off`、`deterministic`、`all`）和 hover debounce 在 Addon mount 时配置。
 
 ## 状态与历史
 

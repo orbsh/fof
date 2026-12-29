@@ -81,6 +81,18 @@ A figure is assembled from orthogonal parts, not a chart-type enum:
 - **Fill and stroke** are universal surface options (`ReaderState.fill`/`stroke`, `WorkspaceAction::SetFill`/`SetStroke`, `ChartControls.fill`/`stroke`) with mark defaults: bar, point and text fill by default; line strokes by default; bar and line support an optional stroke; line fill is the optional area style. The Addon puts them in one `surface` pill group for the current mark.
 - **Outputs**: `build_scene_with` produces the scene with marks, scales, ticks, axes, controls, legends, hit testing, accessible table and data-to-pixel mapping. Rust backends emit SVG or PNG; `fof-wasm` mounts a canvas 2D figure in the browser, and `fof-leptos` provides a thin signal adapter. `examples/` holds JSON cases; `examples/gallery/` is the YAML fixed-layout gallery with runnable pages (bar, line, polar, radar, donut, aggregate and linked-table cases). See [examples/gallery/README.md](examples/gallery/README.md) to run it.
 
+## Data transforms
+
+A `transforms` list is evaluated in order before encoding:
+
+- **Filter predicates**: `compare` (`eq`/`ne`/`lt`/`le`/`gt`/`ge`), `in`, `like` (with `ignore_case`), `between`, `is_null`, `not_null`, and boolean `and`/`or`/`not` combinations.
+- **Aggregates and windows**: `aggregate` with `group_by`, plus rolling `window` (size, alignment, grouping) using sum, mean, min, max, median, quantile, variance/std_dev, count, count_distinct, first/last, range, product and mode; `smooth` is a per-series/group transform.
+- **Sequence and cumulative**: `cumsum`, `cummax`, `cummin`, `cumprod`, `diff`, `lag`, `ewma`, `zscore`, `percent` and `normalize`, all with optional group partitions.
+- **Reshape and ranking**: `bin`, `fold` (wide to long), `rank`, `top_n`, `sample`, `limit` (with offset), `reverse`.
+- **Numeric and cleanup**: `log`, `exp`, `round`, `clamp`, `fill`, `drop_null`.
+- **Table projection**: `rename`, `select`, `drop`.
+- **Layout**: `stack` and `dodge` are axis layout operations; `smooth` is statistical smoothing while `line.smooth` is visual-only path smoothing.
+
 ## Colour
 
 Colour has one source: the OKLCH `ColorScheme` carried as `Style.color_scheme` (defaulting to the Morandi-like low-chroma, mid-lightness scheme when omitted). The legacy `series_colors` and `sequential_colors` palette arrays are removed. A scheme contains global lightness, chroma and non-wrapping `hue_range`; a category role override; continuous data-colour endpoints (`data.low`/`data.high`); `overrides`; and `highlight` lightness/chroma deltas for hover, focus and selected.
@@ -90,6 +102,10 @@ Colour has one source: the OKLCH `ColorScheme` carried as `Style.color_scheme` (
 - Highlight colours (hover, focus, selected) are derived from the base OKLCH colour by configured lightness/chroma deltas; explicit style highlight tokens still win.
 - Legend swatches, marks and host overlays use the same resolved colour. Discrete colour channels get discrete legend entries even without a declared `series`; continuous colour exposes `ColorLegend` data.
 - `WorkspaceState.color_scheme` is shared by the chart, controls and legend; `SetColorScheme`, `SetColorOverride` and `SetColorParams` update it and `chart_style` applies it to the chart. The browser Addon's category picker uses the fluxen-style OKLCH field (swatch plus `oklch(L C H)` literal expanding to L/C/H sliders and numeric boxes); host code converts to FoF's sRGB `Color` token at the boundary.
+
+## Style tokens
+
+`Style` is the host-controlled theme value: font family/size, text/axis/grid/background colours, axis/stroke/grid widths, tick length and label gap, point radius and `size` channel range, donut hole, selection/hover/focus highlight colours, plus the OKLCH `ColorScheme`. `View` (width, height and `Margin` top/right/bottom/left) and fonts enter through the paint seam; the core holds no font files or system lookups. The Addon maps CSS tokens (`--fg`, `--bg`, `--primary`, `--border-color`, ...) into this style, and `Style` round-trips through the JSON carrier with `style_to_json` / `style_from_json`.
 
 ## Dynamic adjustment and interaction
 
@@ -109,6 +125,22 @@ A table is a sibling view over the same dataset, not a chart mark or coordinate.
 - Table sort, projection and paging are view-local by default: sorting the table does not reorder a line path and paging does not truncate the chart. Setting `table_page_scope` (`SetTablePageScope`) explicitly restricts the chart to the current table page.
 - `WorkspaceState::reduce(action)` returns the next state plus effects; helpers `chart_spec`, `chart_style`, `chart_reader_state`, `chart_scene`, `chart_view`, `overlay_slots`, `controls` and `table_controls` derive both views from the same state. `fof-leptos` wraps this as `WorkspaceSignal`; wasm exposes `workspace_reduce`, `workspace_table_model`, `workspace_chart_view`, `workspace_controls`, `workspace_table_controls` and `table_model`.
 - In the browser Addon, `options.table` enables the table display mode with sortable headers, a cross-column local filter (numeric values compare by equality), page-size selection, column visibility, inline cell editing, row hover/selection/page events and a page-scope toggle. A case can render a table and a companion chart above it; table filter/paging/page-scope/selection/hover/edit events and chart hover/selection flow through the shared workspace (see the `trend-table` gallery case).
+
+## Accessibility and static exports
+
+`AccessibleTable` is a pure readout of the current scene and interaction state: columns, rows, row ids, selection/hover/focus flags, summary and scalar labels. Hosts can render it as an assistive table or export it with `to_csv`, `to_markdown` and `to_html` (escaping included), and wasm exposes `accessible_table`, `csv`, `markdown` and `html`. Keyboard navigation uses the same state model: `key` events move focus and selection through rows, and `ReaderState.focus` is observable through controls, scene readout and accessible table. Static outputs are `to_svg` / `to_svg_with_legend` / `to_svg_with_legend_wrapped` and, behind the `png` feature, `to_png` / `to_png_scaled` plus legend-wrapped variants; PNG text uses font data supplied by the caller, so headless rendering needs no system fonts.
+
+## Linked figures and small multiples
+
+Cross-chart linkage uses `LinkSlot { fields, tuples }`: `link_slot_from_selection` extracts a slot from selected rows, `linked_rows` resolves matching row ids in another scene and `state_with_link` applies a slot to reader state. Slots carry multi-field tuples, not just one key, and cross `link_slot_to_json` / `link_slot_from_json` as strict JSON; wasm exposes `link_slot`, `link_slot_text`, `link_parse`, `link_rows` and `apply_link` for host-driven linked charts. `small_multiples(spec, data, state, facet_field, view, GridLayout { columns, gap }, style)` splits rows by a facet field into `Panel`s and returns a `Composition` whose elements and mark geometries are translated into one grid; this is composition of separate scenes, not a new chart type.
+
+## Validation, schema and diagnostics
+
+`validate(&Spec)` returns `ValidationErrors` made of `Diagnostic { path, code, message }`; paths are human-readable locations such as `data.rows[0].fields.sales` or `encoding.y.field`, and `Code` is a stable `snake_case` vocabulary covering empty/duplicate row ids, non-map/non-scalar row fields, non-finite numbers, unknown/missing/null fields, scale compatibility, transform requirements and interaction constraints. The wasm `validate` export returns the same diagnostics as JSON. Behind the optional `schema` feature, `spec_schema()` and `state_schema()` export JSON Schema for the closed grammar and reader state (also exposed through wasm); the `acc_json_spec` bridge describes the columnar JSON shape for hosts using acc's direct JSON text converters.
+
+## Browser Addon and wasm surface
+
+The browser module follows the Addon contract `mount(el, data, host, options) -> ctx`, `update(ctx, data)`, `apply(ctx, delta)`, `resize(ctx, w, h)` and `unmount(ctx)`. Beyond rendering, `fof-wasm` exports hit testing (`mark_hit`, `mark_hits`, `axis_hit`, `legend_hit`, `legend_hit_wrapped`, `legend_click`, `legend_click_wrapped`), data-to-pixel and pixel-to-data queries (`pixel_at_value`, `value_at_pixel`, `pixel_at_label`, `polar_pixel_at`, `polar_pixel_at_label`, `label_at_pixel`), introspection (`scene_json`, `state_json`, `color_legend`, `context_controls`, `overlay_slots`, `tooltip`), transitions (`transition_start`, `transition_delta`, `morph_transition_start`, `transition_at`, `transition_cancel` plus `playTransition` in JS), static exports (`svg`, `png`, `png_scaled`, `markdown`, `html`, `csv`), table/workspace views and the link helpers above. The event publication levels (`off`, `deterministic`, `all`) and hover debounce are configured on the Addon mount.
 
 ## Status and history
 
