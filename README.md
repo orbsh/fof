@@ -1,6 +1,8 @@
 # FoF — Form of Figures
 
 > **Languages:** English (primary) · [中文](README.zh-CN.md)
+>
+> **AI guide:** [llms.txt](llms.txt) · [llms.zh-CN.md](llms.zh-CN.md)
 
 FoF is a standalone Rust data-visualization library: data plus a declarative, typed spec in, a figure out. It is designed LLM-first, around a wide, orthogonal, complete external interface. The name is an X-o-X homage to Wilkinson's *Grammar of Graphics* (GoG): GoG is the grammar that assembles graphics, FoF is the form a figure takes.
 

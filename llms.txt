@@ -1,0 +1,106 @@
+# FoF guide for AI authors
+
+This file is for whoever (human or model) WRITES a FoF figure — a producer of declarative visualization specs. FoF (Form of Figures) is a standalone Rust visualization library with three pure functions: `scene = f(spec, data, reader_state)`, `pixels = g(scene, backend)` and `events = h(scene, pointer, reader_state)`. Everything that can change the picture lives in those values; there is no hidden chart-option state. Design rationale is in `docs/decisions/`, runnable cases are in `examples/` and `examples/gallery/`, and the exact JSON Schema comes from the `schema` feature (`spec_schema()` / `state_schema()`).
+
+## 1. Minimal figure
+
+A figure is data plus an orthogonal spec. A bar chart in JSON:
+
+```json
+{
+  "coordinate": "cartesian",
+  "mark": "bar",
+  "encoding": {
+    "x": { "field": "month", "scale": "band" },
+    "y": { "field": "sales", "scale": "linear" }
+  },
+  "data": {
+    "ids": ["r1", "r2"],
+    "columns": {
+      "month": ["Jan", "Feb"],
+      "sales": [12, 18]
+    }
+  }
+}
+```
+
+JSON `Data` is columnar: `ids` fixes row order, each `columns[field]` array is parallel to it, and each field name appears once per column rather than once per row. Absent cells use `null` placeholders plus an optional `missing: { "<column>": [rowIndex, ...] }` map; this keeps an absent value distinct from an explicit `null`. A complete table omits `missing`. The decoder still accepts legacy `{ "rows": [{ "id": ..., "fields": {...} }] }` as migration input; serialization is always columnar.
+
+`DataDelta` has the same columnar shape for `append` and `update`; `remove` stays a list of row ids. Legacy row arrays are accepted for `append`/`update` on input. acc is the preferred runtime carrier and is on by default (`acc-carrier`): there `Data` is a schema-bearing, row-wise `TypedRecords` batch with `struct { id: str, fields: struct { <column>: <type>, ... } }` in its header. JSON is the optional `json` feature for specs, examples, tests and LLM-facing text.
+
+## 2. The grammar
+
+| part | what it is |
+|:--|:--|
+| `coordinate` | `cartesian` (x horizontal, y vertical) or `polar` (x angle clockwise from top, y radius). Axis flips/orientation belong to `axis_layout`, not to new coordinates. |
+| `mark` | `bar`, `line`, `point`, `text`. There is no `area` mark: it is `line.fill`. `rect` and `rule` are not 2D marks; heatmaps are 3D data marks and reference lines are annotations. |
+| `encoding` | channels: `x`, `y`, `color`, `size`, `shape`, `text`; each maps a `field` and a scale. |
+| scales | continuous `linear`, `log`, `sqrt`, `time`; categorical `band`, `point`. |
+| `series` | explicit grouping/identity (`{ "field": "region" }`); series are never inferred from how many colours a channel happens to have. |
+| `axis_layout` | weighted category bands (`category_weights`), unit radial extent (`unit_extent`), band gaps (`band_occupancy`), explicit category intervals and `flip` (swap channels for horizontal bars without rewriting the encoding). |
+| line styles | `line.fill` (area fill, always translucent with the full-colour stroke on top), `line.smooth` (default true: Steffen monotone cubic in cartesian, centripetal Catmull-Rom in polar), `line.closed`. |
+| `transforms` | closed typed data transforms evaluated in order before encoding (see §3). |
+| `presentation` / `interaction` | data in the spec: which coordinates, marks, stack modes, fill/stroke the reader may switch; whether select, hover, brush and tooltip are enabled and which guide they use. |
+
+Compositions are made from orthogonal parts, not chart-type enums: pie/rose/donut use `polar` plus `axis_layout`/`mark`; radar uses polar point/line with weighted/unit layout; horizontal bars use `axis_layout.flip`. Statistical smoothing is a transform (`smooth`); `line.smooth` is visual-only path smoothing. `stack` and `dodge` are axis-layout operations (mutually exclusive on one axis), not row transforms.
+
+Fill and stroke are universal surface options (`ReaderState.fill`/`stroke`, `WorkspaceAction::SetFill`/`SetStroke`, `ChartControls.fill`/`stroke`). Defaults: bar, point and text fill; line strokes; bar and line accept an optional stroke; line fill is optional. The Addon exposes them as one `surface` group for the current mark.
+
+## 3. Data transforms
+
+`transforms` run in list order before encoding:
+
+- **Filter predicates**: `compare` (`eq`/`ne`/`lt`/`le`/`gt`/`ge`), `in`, `like` (with `ignore_case`), `between`, `is_null`, `not_null`, and `and`/`or`/`not`.
+- **Aggregates and windows**: `aggregate` with `group_by`, rolling `window` (size, alignment, grouping); operators include sum, mean, min, max, median, quantile, variance/std_dev, count, count_distinct, first/last, range, product, mode. `smooth` is a per-series/group statistical transform.
+- **Sequence and cumulative**: `cumsum`, `cummax`, `cummin`, `cumprod`, `diff`, `lag`, `ewma`, `zscore`, `percent`, `normalize`; optional group partitions.
+- **Reshape and ranking**: `bin`, `fold` (wide to long), `rank`, `top_n`, `sample`, `limit` (with offset), `reverse`.
+- **Numeric and cleanup**: `log`, `exp`, `round`, `clamp`, `fill`, `drop_null`.
+- **Projection**: `rename`, `select`, `drop`.
+- **Layout**: `stack` and `dodge` (axis operations) are separate from data transforms; `smooth` and `line.smooth` are different layers.
+
+## 4. State, interaction and linked views
+
+State is a complete value, never an options patch. An update replaces `ReaderState` or `WorkspaceState` (or reduces a `WorkspaceAction`), so a removed key cannot persist. `ReaderState` carries coordinate, mark, stack, hidden series, per-series colour overrides, fill/stroke, zoom, selection, hover, brush and keyboard focus. `controls` / `ChartControls` report available switches, current values, legends and colour legends as data, so a host can draw controls in HTML or bind them to the same state.
+
+- **Events**: `events: "deterministic"` (default) publishes discrete events (select/activate, focus, committed brush, legend_toggle, control/table events) and one `hover` per entered row; `events: "all"` forwards raw events including per-move hover coordinates and brush previews; `off` disables host events. Hover/leave/table_hover are trailing-debounced by default (100 ms, `options.hover_debounce_ms`; row dedupe keeps one event per entered row; `0` disables); clicks and keys are never delayed.
+- **Zoom**: hover a continuous cartesian axis to highlight it; the wheel zooms that axis around the pointer's data value in transformed scale space; double-click resets the hovered axis. Marks clip to the plot rectangle only while a zoom is active.
+- **Transitions**: row-driven `Transition` / `TransitionTiming` / `Easing` with a caller-supplied clock (`Transition::at(elapsed_ms)`), including enter/exit rows and per-field baselines; `Transition::from_delta` wraps row deltas; `MorphTransition` morphs geometry across specs. Other mutations cancel an active transition; transitions emit no events.
+- **Guides and tooltips**: tooltips target guide objects (cartesian line/point guides, bar top-edge guides, polar radial/concentric guides). `TooltipLayout` carries guide geometry and comparison data for host-rendered overlays; `OverlaySlot` / `OverlayEvent` mount external content at data anchors.
+- **Tables and workspace**: `WorkspaceState` owns shared data, `shared_filter`, `selection`, `hover`, `focus`, `color_scheme`, shared presentation overrides, table-local `TableViewState` and `table_page_scope`. `TableModel` / `TableViewState` derive columns, sort, paging and local filter; `TableQuery`, `RowPage` and the `TableSource` trait are the server-side paging seam. Shared operations propagate to chart and table; table sort/paging are view-local unless `table_page_scope` pins the chart to the current page. `ApplyDelta` / `SetData` update the shared dataset atomically and prune deleted selections.
+- **Linked figures and small multiples**: `LinkSlot { fields, tuples }` carries multi-field linkage (`link_slot_from_selection`, `linked_rows`, `state_with_link`, strict JSON via `link_slot_to_json` / `link_slot_from_json`). `small_multiples(spec, data, state, facet_field, view, GridLayout { columns, gap }, style)` splits rows by a facet field into `Panel`s and returns a `Composition` of translated scenes in one grid.
+
+## 5. Colour and style
+
+Colour has one source: the OKLCH `ColorScheme` in `Style.color_scheme` (default Morandi-like low-chroma, mid-lightness). It has global lightness/chroma, a non-wrapping `hue_range`, category role override, continuous `data.low`/`data.high`, `overrides`, and highlight lightness/chroma deltas. Category colours are generated deterministically: categories sort, take slots in the smallest `2^n` capacity, hash with linear probing, and use slot-centre hues; explicit `overrides` pin a colour. Continuous colours interpolate in OKLCH and gamut-map chroma only. Highlight colours derive from the base colour; explicit style highlight tokens win. The legacy `series_colors` / `sequential_colors` arrays are removed.
+
+`Style` also carries font family/size, text/axis/grid/background colours, axis/stroke/grid widths, tick length and label gap, point radius and `size` range, donut hole, selection/hover/focus highlight colours. `View` (width, height, `Margin` top/right/bottom/left) and fonts enter through the paint seam; the core holds no font files or system lookups. `Style` round-trips through JSON with `style_to_json` / `style_from_json`.
+
+## 6. Validation, schema and bridges
+
+`validate(&Spec)` returns `ValidationErrors` (a list of `Diagnostic { path, code, message }`). Paths are readable locations such as `data.rows[0].fields.sales` or `encoding.y.field`; `Code` is a stable `snake_case` vocabulary covering empty/duplicate row ids, non-map/non-scalar fields, non-finite numbers, unknown/missing/null fields, scale compatibility, transform requirements and interaction constraints. The wasm `validate` export returns the same diagnostics as JSON.
+
+Behind the optional `schema` feature, `spec_schema()` and `state_schema()` export JSON Schema for the closed grammar and reader state. The acc JSON bridge functions are `acc_json_spec_from_descriptor`, `acc_json_spec`, `acc_json_state_spec` and `style_to_json` / `style_from_json`; they describe the JSON shapes for hosts using acc's direct JSON text converters. The acc binary `Data` wire is a `TypedRecords` batch; JSON is columnar. Prefer acc for runtime/wire and JSON for examples, debugging and LLM text.
+
+## 7. Browser Addon and wasm surface
+
+The browser module follows the Addon contract: `mount(el, data, host, options) -> ctx`, `update(ctx, data)`, `apply(ctx, delta)`, `resize(ctx, w, h)`, `unmount(ctx)`. `apply` applies a row delta; `update` replaces the whole chart state.
+
+`fof-wasm` exports:
+
+- **Hit testing**: `mark_hit`, `mark_hits`, `axis_hit`, `legend_hit`, `legend_hit_wrapped`, `legend_click`, `legend_click_wrapped`.
+- **Data ↔ pixel**: `pixel_at_value`, `value_at_pixel`, `pixel_at_label`, `polar_pixel_at`, `polar_pixel_at_label`, `label_at_pixel`.
+- **Introspection**: `scene_json`, `state_json`, `color_legend`, `context_controls`, `overlay_slots`, `tooltip`.
+- **Transitions**: `transition_start`, `transition_delta`, `morph_transition_start`, `transition_at`, `transition_cancel` (JS `playTransition` offers promise/cancel/timeout/force-finish).
+- **Static and assistive output**: `svg`, `png`, `png_scaled`, `markdown`, `html`, `csv`, `accessible_table`; PNG text uses caller-supplied font data.
+- **Tables/workspaces/links**: `workspace_reduce`, `workspace_table_model`, `workspace_chart_view`, `workspace_controls`, `workspace_table_controls`, `table_model`, `link_slot`, `link_slot_text`, `link_parse`, `link_rows`, `apply_link`.
+
+`AccessibleTable` is a pure readout of scene and interaction state (columns, rows, ids, selection/hover/focus flags, summary and scalar labels); `to_csv`, `to_markdown` and `to_html` include escaping. Keyboard `key` events move focus and selection through rows and update `ReaderState.focus`. Static SVG helpers include `to_svg`, `to_svg_with_legend`, `to_svg_with_legend_wrapped`; PNG helpers include `to_png`, `to_png_scaled` and legend-wrapped variants.
+
+The Addon settings panel sits behind the top-right gear (series legend top-left); its universal coordinate/mark/stack and fill/stroke switches, OKLCH colour pickers and legend toggles are described in §4. Hover debounce and event levels (`off`, `deterministic`, `all`) are mount options.
+
+## 8. Where to look
+
+- Spec/data examples: `examples/*.json`, `examples/gallery/cases/*.yaml` (fixed-layout gallery) and `examples/gallery/README.md`.
+- Architecture decisions: `docs/decisions/` (especially 0111: no `rect`/`rule` 2D marks; 0112: acc `TypedRecords` data and columnar JSON).
+- Build/test: `cargo test -p fof --features schema,png,acc-carrier,json`; wasm from `crates/fof-wasm`.
+- In fluxen, the FoF Addon (`assets/modules/fof/`) mounts a chart from a data slot and applies row deltas from an updates list slot; host interaction events route to a sink.

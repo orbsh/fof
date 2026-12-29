@@ -1,6 +1,8 @@
 # FoF — Form of Figures
 
 > **语言：** [English](README.md)（主版本） · 中文
+>
+> **AI 说明：** [llms.txt](llms.txt) · [llms.zh-CN.md](llms.zh-CN.md)
 
 FoF 是一个独立的 Rust 数据可视化库：输入数据加一份声明式的类型化 spec，输出一幅图。它为 LLM 优先设计，围绕一套宽、正交、完备的外部接口组织。名字是对 Wilkinson《Grammar of Graphics》（GoG）的 X-o-X 致敬：GoG 是组装图形的语法，FoF 是图形最终呈现的形式（form）。
 
