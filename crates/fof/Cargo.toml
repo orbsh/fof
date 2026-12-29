@@ -24,15 +24,18 @@ path = "examples/gallery.rs"
 required-features = ["json", "acc-carrier"]
 
 [features]
+# acc binary carrier (preferred wire form): framed acc bytes via the AccWire derive for the
+# closed spec/state and a schema-bearing TypedRecords batch for Data. On by default.
+default = ["acc-carrier"]
 # JSON Schema export of the typed spec (`schemars`). Off by default so the core crate
 # carries no JSON dependency.
 schema = ["dep:schemars", "dep:serde_json"]
 # PNG raster backend (tiny-skia) and glyph rasterization (ab_glyph). Off by default so the core
 # crate stays free of rendering kernels.
 png = ["dep:tiny-skia", "dep:ab_glyph"]
-# acc binary carrier: framed acc bytes via the AccWire derive (closed spec/state, open rows).
+# acc binary carrier (preferred wire form).
 acc-carrier = ["dep:acc_derive"]
-# JSON text carrier: spec/state/data/delta as compact JSON text.
+# Optional JSON text carrier: spec/state/data/delta as compact JSON text; Data is columnar.
 json = ["dep:serde_json"]
 
 [lints]

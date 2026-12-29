@@ -1,24 +1,66 @@
 {
   "coordinate": "cartesian",
   "data": {
-    "rows": [
-      {"id": "r1", "fields": {"month": "Jan", "sales": 12}},
-      {"id": "r2", "fields": {"month": "Feb", "sales": 18}},
-      {"id": "r3", "fields": {"month": "Jan", "sales": 8}}
-    ]
+    "ids": [
+      "r1",
+      "r2",
+      "r3"
+    ],
+    "columns": {
+      "month": [
+        "Jan",
+        "Feb",
+        "Jan"
+      ],
+      "sales": [
+        12,
+        18,
+        8
+      ]
+    }
   },
   "transforms": [
-    {"type": "filter", "predicate": {"op": "compare", "field": "sales", "cmp": "gt", "value": 0}},
+    {
+      "type": "filter",
+      "predicate": {
+        "op": "compare",
+        "field": "sales",
+        "cmp": "gt",
+        "value": 0
+      }
+    },
     {
       "type": "aggregate",
-      "group_by": ["month"],
-      "ops": [{"op": "sum", "field": "sales", "as": "total"}]
+      "group_by": [
+        "month"
+      ],
+      "ops": [
+        {
+          "op": "sum",
+          "field": "sales",
+          "as": "total"
+        }
+      ]
     },
-    {"type": "sort", "keys": [{"field": "total", "order": "desc"}]}
+    {
+      "type": "sort",
+      "keys": [
+        {
+          "field": "total",
+          "order": "desc"
+        }
+      ]
+    }
   ],
   "mark": "bar",
   "encoding": {
-    "x": {"field": "month", "scale": "band"},
-    "y": {"field": "total", "scale": "linear"}
+    "x": {
+      "field": "month",
+      "scale": "band"
+    },
+    "y": {
+      "field": "total",
+      "scale": "linear"
+    }
   }
 }

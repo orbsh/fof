@@ -2,8 +2,9 @@
 //!
 //! The core is typed Rust values. Both carriers are optional features:
 //! `acc-carrier` encodes the closed grammar and reader state as framed acc bytes
-//! (`acc::encode_frame` with the `AccWire` declared layer; open row fields travel as `acc::Value`
-//! in the generic value layer), `json` encodes the same values as compact JSON text.
+//! (`acc::encode_frame` with the `AccWire` declared layer; `Data` is a schema-bearing
+//! `TypedRecords` batch, ADR 0112), `json` encodes the same values as compact JSON text
+//! (`Data` is columnar: `ids` + `columns`).
 
 /// Why a carrier could not encode or decode a value.
 #[derive(Debug, Clone, PartialEq, Eq)]

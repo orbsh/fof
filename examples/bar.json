@@ -1,14 +1,30 @@
 {
   "coordinate": "cartesian",
   "data": {
-    "rows": [
-      {"id": "r1", "fields": {"month": "Jan", "sales": 12}},
-      {"id": "r2", "fields": {"month": "Feb", "sales": 18}}
-    ]
+    "ids": [
+      "r1",
+      "r2"
+    ],
+    "columns": {
+      "month": [
+        "Jan",
+        "Feb"
+      ],
+      "sales": [
+        12,
+        18
+      ]
+    }
   },
   "mark": "bar",
   "encoding": {
-    "x": {"field": "month", "scale": "band"},
-    "y": {"field": "sales", "scale": "linear"}
+    "x": {
+      "field": "month",
+      "scale": "band"
+    },
+    "y": {
+      "field": "sales",
+      "scale": "linear"
+    }
   }
 }

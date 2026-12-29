@@ -43,7 +43,7 @@ FoF 暴露八条缝，每条都是一份纯数据契约：spec 入；data 入（
 
 ## 载体与 kernel
 
-核心工作在类型化 Rust 值上，不依赖 `serde_json`。JSON 文本是一等载体——LLM 面向的形态、示例、golden 测试与 schema——放在 FoF 自己的可选 `json` feature 里。acc 二进制载体是可选的（`acc-carrier`），对应两类数据：闭合 spec 走 schema 引导的类型化层（`AccWire`），开放行记录走自描述的值层。JSON Schema 由同一份类型声明生成。
+核心工作在类型化 Rust 值上，不依赖 `serde_json`。acc 是首选的线上载体，默认开启（`acc-carrier`）：闭合的 spec 和 reader state 走 schema 引导的类型化层（`AccWire`），`Data` 是一批自带 schema 的 `TypedRecords`，字段名和列类型只在批头写一次。JSON 文本是可选载体，放在 FoF 自己的 `json` feature 里——LLM 面向的形态、示例、golden 测试与 schema——它把 `Data` 序列化成紧凑的列式形态，而不是每行一个对象。JSON Schema 由同一份类型声明生成。
 
 FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit testing、状态机、scene graph、schema。底层 kernel 借用：`kurbo`/`peniko` 管路径与颜色，`tiny-skia` 做 CPU 光栅，`ab_glyph` 做字形光栅（以后复杂整形需要时再用 `cosmic-text`），`image`/`png` 管 PNG 输出。字体与文字度量通过 paint 缝进入，因此 headless 与服务器端渲染都成立。
 
@@ -60,13 +60,16 @@ FoF 把类型化的 spec、数据和 reader state 变成 scene，再通过载体
     "y": { "field": "sales", "scale": "linear" }
   },
   "data": {
-    "rows": [
-      { "id": "r1", "fields": { "month": "Jan", "sales": 12 } },
-      { "id": "r2", "fields": { "month": "Feb", "sales": 18 } }
-    ]
+    "ids": ["r1", "r2"],
+    "columns": {
+      "month": ["Jan", "Feb"],
+      "sales": [12, 18]
+    }
   }
 }
 ```
+
+JSON 数据是列式的：`ids` 固定行顺序，`columns[field]` 的每个数组与它并行；字段名每个列头只出现一次，而不是每行重复，传输更小。缺失的格子和显式 null 在 JSON 里都写成 `null`；解码器仍接受旧的 `{ "rows": [...] }` 形态作为迁移输入。在 acc 里同一份数据是一批 `TypedRecords`，schema 头是 `struct { id: str, fields: struct { <column>: <type>, ... } }`：行 id 留在字段命名空间之外（所以数据字段本身可以叫 `id`），列名和列类型只写一次，行是位置化的 struct document，没有逐格字段名和类型 tag。同种标量类型的列用 `bool`/`i64`/`u64`/`f64`/`str`；混合类型或含显式 null 的列退回 `variant`，缺失的格子把字段标成 optional。acc 是首选运行载体，JSON 仍作为可选的 `json` feature 提供。
 
 一幅图由正交的部件组合出来，不存在图表类型枚举：
 

@@ -171,11 +171,10 @@ pub enum Mark {
     Text,
 }
 
-/// The inline data table.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "acc-carrier", derive(acc_derive::AccWire))]
-#[cfg_attr(feature = "schema", derive(JsonSchema))]
-#[serde(deny_unknown_fields)]
+/// The inline data table. Serialized as a columnar JSON object (`ids` + `columns`); the decoder
+/// also accepts the legacy row-shaped `{ rows: [...] }` input. In the acc carrier the data is a
+/// schema-bearing `TypedRecords` batch (see `data_acc.rs` and ADR 0112).
+#[derive(Debug, Clone, PartialEq)]
 pub struct Data {
     pub rows: Vec<Row>,
 }

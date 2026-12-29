@@ -93,6 +93,9 @@ mod compose;
 mod controls;
 mod curve;
 mod data;
+#[cfg(feature = "acc-carrier")]
+mod data_acc;
+mod data_serde;
 mod interact;
 mod link;
 mod overlay;

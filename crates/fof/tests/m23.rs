@@ -28,10 +28,14 @@ fn spec_descriptor_bridges_to_acc_typed_spec_and_round_trips_json() {
 
     let complex = json!({
         "coordinate": "polar",
-        "data": {"rows": [
-            {"id": "r1", "fields": {"month": "Jan", "sales": 12, "ok": true}},
-            {"id": "r2", "fields": {"month": "Feb", "sales": 18.5, "ok": false}}
-        ]},
+        "data": {
+            "ids": ["r1", "r2"],
+            "columns": {
+                "month": ["Jan", "Feb"],
+                "sales": [12, 18.5],
+                "ok": [true, false]
+            }
+        },
         "transforms": [
             {"type": "filter", "predicate": {"op": "compare", "field": "sales", "cmp": "ge", "value": 10}},
             {"type": "sort", "keys": [{"field": "sales", "order": "desc"}]},
@@ -57,7 +61,7 @@ fn spec_descriptor_bridges_to_acc_typed_spec_and_round_trips_json() {
     assert!(acc::encode_json_with_spec(&typed, "{}", None).is_err());
     let missing_mark = json!({
         "coordinate": "cartesian",
-        "data": {"rows": []},
+        "data": {"ids": [], "columns": {}},
         "encoding": {
             "x": {"field": "a", "scale": "band"},
             "y": {"field": "b", "scale": "linear"}

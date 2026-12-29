@@ -43,7 +43,7 @@ Orthogonality: data, encoding, scale, mark, coordinate, transform, layout, prese
 
 ## Carriers and kernels
 
-The core works on typed Rust values and stays `serde_json`-free. JSON text is a first-class carrier — the LLM-facing form, examples, golden tests and schema — behind FoF's own optional `json` feature. The acc binary carrier is optional (`acc-carrier`) and maps to the two kinds of data: the closed spec uses a schema-driven typed layer (`AccWire`), open row records use the self-describing value layer. The JSON Schema is generated from the same type declaration.
+The core works on typed Rust values and stays `serde_json`-free. acc is the preferred wire carrier and is enabled by default (`acc-carrier`): the closed spec and reader state use the schema-driven typed layer (`AccWire`), and `Data` is a schema-bearing `TypedRecords` batch whose header carries the field names and column types once. JSON text is an optional carrier behind FoF's own `json` feature — the LLM-facing form, examples, golden tests and schema — and serializes `Data` in a compact columnar shape instead of one object per row. The JSON Schema is generated from the same type declaration.
 
 FoF owns the model — scale and tick algorithms, layout, mark geometry, hit testing, the state machine, the scene graph, the schema. It borrows low-level kernels: `kurbo`/`peniko` for paths and colour, `tiny-skia` for CPU rasterization, `ab_glyph` for glyph rasterization (and `cosmic-text` later if complex shaping is needed), `image`/`png` for PNG output. Fonts and text measurement enter through the paint seam so headless and server rendering work.
 
@@ -60,13 +60,16 @@ FoF turns a typed spec, its data and a reader state into a scene, then paints th
     "y": { "field": "sales", "scale": "linear" }
   },
   "data": {
-    "rows": [
-      { "id": "r1", "fields": { "month": "Jan", "sales": 12 } },
-      { "id": "r2", "fields": { "month": "Feb", "sales": 18 } }
-    ]
+    "ids": ["r1", "r2"],
+    "columns": {
+      "month": ["Jan", "Feb"],
+      "sales": [12, 18]
+    }
   }
 }
 ```
+
+JSON data is columnar: `ids` fixes the row order and each `columns[field]` array is parallel to it; field names appear once per column instead of once per row, which is smaller on the wire. Missing cells and explicit nulls both become JSON `null`; the decoder still accepts the legacy `{ "rows": [...] }` shape as migration input. In acc the same data is a `TypedRecords` batch whose schema header is `struct { id: str, fields: struct { <column>: <type>, ... } }`: row ids stay outside the field namespace (so a data field may itself be named `id`), column names and types are written once, and rows are positional struct documents with no per-cell names or type tags. Uniform scalar columns use `bool`/`i64`/`u64`/`f64`/`str`; mixed-kind or explicit-null columns fall back to `variant`, and missing cells make the field optional. acc is the preferred runtime carrier; JSON stays available as the optional `json` feature.
 
 A figure is assembled from orthogonal parts, not a chart-type enum:
 
