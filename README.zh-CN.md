@@ -27,7 +27,7 @@ GoG 是启发，不是法律。FoF 在四处偏离：
 3. **展示轴与交互是 spec 里的数据。** 读者可以切换哪些坐标、mark、堆叠方式，mark 是否可选中、可刷选，都是声明出来的；引擎不自带这类默认。控制面也作为数据导出，宿主可以用自己的样式 token 画成 HTML，也可以画在 canvas 里。
 4. **不藏数据相关的默认。** 引擎推导出的任何东西，要么由契约里的固定规则决定，要么写进 readout——没有自动 legend、没有自动 tooltip、没有 spec 没要求的"贴心"行为。
 
-词汇遵循同样的立场：mark 用常识词（`bar`、`line`、`point`、`text`），不用 GoG 的字面名（`interval`…）；`area` 是 `line` 的显示风格（`line.fill`），不是独立 mark；通道是 `x`、`y`、`color`、`size`、`shape`、`text`；scale 为 `linear`、`log`、`sqrt`、`time`、`band`、`point`；坐标为 `cartesian`、`polar`；transform 是封闭小集合（`filter`、`sort`、`aggregate`，加上布局类的 `stack`、`dodge`、`smooth`）。v2（ADR 0110）把模型归到正交轴上：scale 变换（`sqrt`）、类别轴布局（`axis_layout.category_weights`/`unit_extent`）、显示风格（`line.fill`/`smooth`/`closed`）、唯一的 OKLCH `ColorScheme`（v1 调色板数组已删除，`Style.color_scheme` 默认 Morandi）、联动的 `TableModel`/`WorkspaceState`，以及 overlay/tooltip 导线原语。facet 与小多图一开始不是语法特性，而是几幅图在布局上的组合。
+词汇遵循同样的立场：mark 用常识词（`bar`、`line`、`point`、`text`），不用 GoG 的字面名（`interval`…）；`area` 是 `line` 的显示风格（`line.fill`），不是独立 mark；通道是 `x`、`y`、`color`、`size`、`shape`、`text`；scale 为 `linear`、`log`、`sqrt`、`time`、`band`、`point`；坐标为 `cartesian`、`polar`；transform 是封闭的类型化集合（`filter`、`sort`、`aggregate`、`bin`、`window` 等数据变换，加上轴布局操作 `stack`/`dodge` 与视觉平滑 `line.smooth`）。v2（ADR 0110）把模型归到正交轴上：scale 变换（`sqrt`）、类别轴布局（`axis_layout.category_weights`/`unit_extent`）、显示风格（`line.fill`/`smooth`/`closed`）、唯一的 OKLCH `ColorScheme`（v1 调色板数组已删除，`Style.color_scheme` 默认 Morandi）、联动的 `TableModel`/`WorkspaceState`，以及 overlay/tooltip 导线原语。facet 与小多图一开始不是语法特性，而是几幅图在布局上的组合。
 
 ## 外部接口：八条缝与三个纯函数
 
@@ -47,112 +47,66 @@ FoF 暴露八条缝，每条都是一份纯数据契约：spec 入；data 入（
 
 FoF 自己拥有模型——scale 与刻度算法、布局、mark 几何、hit testing、状态机、scene graph、schema。底层 kernel 借用：`kurbo`/`peniko` 管路径与颜色，`tiny-skia` 做 CPU 光栅，`ab_glyph` 做字形光栅（以后复杂整形需要时再用 `cosmic-text`），`image`/`png` 管 PNG 输出。字体与文字度量通过 paint 缝进入，因此 headless 与服务器端渲染都成立。
 
-## 当前状态
+## 画图的方法
 
-项目处于创立阶段；总账是 [PLAN.md](PLAN.md)，裁决拆分在 [docs/decisions/](docs/decisions/) 下。
+FoF 把类型化的 spec、数据和 reader state 变成 scene，再通过载体把 scene 画出来。核心调用是 `scene = f(spec, data, reader_state)`；另外两条纯缝是 `pixels = g(scene, backend)` 和 `events = h(scene, pointer, reader_state)`。spec 在渲染前会被校验，诊断信息带路径。最小的 JSON spec 类似这样：
 
-- M1 已落地：类型化 spec（内联 `data.rows`；mark 为 `bar`/`line`/`area`/`point`；笛卡尔坐标；`linear`/`band`/`point` scale；封闭 transform 集合；显式 series），带路径的校验诊断，以及 `schema` feature 下的 JSON Schema 导出（ADR 0007）。
-- M2 已落地：transform 执行（`filter`、`sort`、`aggregate`）、scale 与刻度、坐标轴与标签、mark 几何、带 scale/axis/mark 读数的 scene graph、SVG 后端与 PNG 后端（`tiny-skia` + `ab_glyph`，feature `png`；`to_png(scene, font_bytes)`）（ADR 0008）。`shape` 与连续颜色 scale 在 M7 之前明确拒绝（ADR 0013）；`stack` 在 M3 作为布局状态处理。
-- M3 已落地：按 id 的原子行增量（`DataDelta` append/update/remove）、spec 上的 `Presentation` 声明（读者可切换的坐标、mark、堆叠模式）、`ReaderState`（坐标、mark、堆叠、隐藏 series、逐 series 颜色覆盖）与规范构建 `build_scene_with(spec, data, state, view, style)`；scene 导出 `controls` 读数（可用切换、当前选择、legend 项）；竖向/横向柱状堆叠（ADR 0009）。
-- M4 已落地：spec 上的 `interaction` 声明（单选/多选、悬停、线性轴 range brush）、`ReaderState` 的选中/悬停/刷选及按 data 裁剪规则、scene hit testing（`hit_test`/`hit_test_all`）与线性 data↔pixel 映射、`events(scene, pointer, state)` 为悬停/离开/点击/刷选产出带 row 身份的 event、mark 的 selected/hovered 标记及可选高亮 style token（ADR 0010）。
-- M5 已落地：`crates/fof-wasm` wasm 载体与 canvas 2D 后端（`mount`/`apply`/`update`/`resize`/`unmount`、按 DPR 缩放绘制 paint list、经 `events` 接指针事件、`host.send` 上行），以及薄的 fluxen Addon 模块（`assets/modules/fof`，示例 `34.fof.addon.yaml`）；在无头 Chromium 中按 bar、line-series、aggregate 三个示例做过像素/增量/指针一致性检查（ADR 0011）。
-- M6 已落地：acc 二进制载体（`acc-carrier`，`AccWire` 帧 + 开放行记录走 acc 值层）与 JSON 文本载体（`json`）；`theta`/`polar` 坐标（饼图/玫瑰柱、径向点/线/面积、wedge 几何与 hit testing）；smooth 移动平均、dodge、面积堆叠与负值柱堆叠；small multiples 组合与 `to_svg`/`to_png`（ADR 0012）。
-- M7 已落地：`log` scale（x/y/连续颜色，正值校验，十的幂刻度）、基于 `Style.series_colors` 的连续线形/对数颜色渐变、point 的 `shape` 通道（circle/square/triangle/diamond 映射，导出 `Scene.shapes`）、逐 series 混合 mark 覆盖与按 mark 的 scale 校验（ADR 0013）。
-- M8 已落地：笛卡尔网格（`Style.grid_color`/`grid_width`）、极坐标轴与网格装饰（外环、角向/径向刻度与标签、可选辐条/网格环、`Scene.polar_axes` 读数）、theta 的 `Style.donut_hole` 环形内径（ADR 0014）。
-- M9 已落地：`text` mark 与 `text` 通道（`Geometry::Text`）（ADR 0015）；`rect`/`rule` 已由 ADR 0111 从 2D mark 词汇移除（热力图留给三维数据 mark；参考线属于标注层）。
-- M10 已落地：UTC 日期 `time` scale（ISO-8601 字符串或 epoch 毫秒；小时/日/月/年日历刻度；`scale_requires_time` 校验）（ADR 0016）。
-- M11 已落地：显式顺序色板 token（`Style.sequential_colors`）与极坐标标签防碰撞布局（按方向选 anchor、沿径向/射线推出、`PolarTick.label_at`/`label_anchor` 读数）（ADR 0017）。
-- M12 已落地：行驱动的 `Transition`/`TransitionTiming`/`Easing` 与调用方时钟（`Transition::at(elapsed_ms)`；数值行字段插值，duration 0 直接返回目标帧）（ADR 0018）。
-- M13 已落地：本地值槽的跨图联动（`LinkSlot`、`link_slot_from_selection`、`linked_rows`、`state_with_link`）（ADR 0019）。
-- M14 已落地：过渡中的进入/退出行的处理（仅目标帧的行数值字段从零增长，仅源帧的行数值字段缩为零并在目标帧消失；目标帧保持精确）（ADR 0020）。
-- M15 已落地：`fof-wasm` 的联动绑定（`link_slot`、`link_rows`、`apply_link`；本地槽 JS 形态 `{ field, values }`/`null`；严格标量解析、原子重建、不发事件；parity 页面加第三个 host）（ADR 0021）。
-- M16 已落地：`fof-wasm` 的过渡绑定（`transition_start`、`transition_at -> bool`、`transition_cancel`；调用方时钟、完成时提交目标文档、其他变更取消活动过渡、不发事件；parity 页面加第四个 host）（ADR 0022）。
-- M17 已落地：多字段联动槽（`LinkSlot { fields, tuples }`、`LinkSlot::single`、整元组精确匹配；wasm `link_slot(id, fields)` 接受单字段字符串或字段数组，统一 `{ fields, tuples }` 形态；parity 页面加多字段检查）（ADR 0023）。
-- M18 已落地：JS 过渡计时器包装（`crates/fof-wasm/js/transition.js`，`playTransition(wasm, ctx, payload, scheduler?)`，promise/cancel 与可注入 scheduler；parity 页面假 scheduler 检查）（ADR 0024）。
-- M19 已落地：持久化联动槽文本（`link_slot_to_json`/`link_slot_from_json` 严格 `{ fields, tuples }`、`LinkSlot::validate`；wasm `link_slot_text`/`link_parse`，`link_rows`/`apply_link` 接受 token 文本；parity 页面 token 检查）（ADR 0025）。
-- M20 已落地：逐字段过渡进/出基线（`TransitionBaselines { enter, exit }`、`Transition::with_baselines`，wasm `transition_start` 可选 `baselines`；parity 页面基线检查）（ADR 0026）。
-- M21 已落地：过渡的 `DataDelta` 便捷包装（`Transition::from_delta`、wasm `transition_delta`、JS `playTransition` 自动识别 delta payload；parity 页面 delta 检查）（ADR 0027）。
-- M22 已落地：过渡中的时间字符串插值（ISO 时间字符串按 UTC 毫秒插值，中间帧输出规范字符串，端点保持原样，时区偏移归一到 UTC；其他非数值不匹配仍拒绝）（ADR 0028）。
-- M23 已落地：acc 直转 JSON 文本桥（`acc-carrier` 下 `acc_typed_from_descriptor`、`acc_typed_spec`、`acc_typed_state_spec`；枚举/元组/值区域映射为 `Variant`；`tests/m23.rs` 经 acc 直转转换器往返验证）（ADR 0029）。
-- M24 已落地：由场景几何自动推断过渡基线（`TransitionBaselines::from_scene` 对数值字段取连续 x/y/size 域下界；跳过离散 scale 与时间字符串）（ADR 0030）。
-- M25 已落地：几何路径变形原语（`Geometry::morph` 支持 Rect/Circle/Wedge/Text/Polyline/Polygon，点数不同按弧长重采样，跨变体按闭合多边形变形）（ADR 0031）。
-- M26 已落地：跨 mark 场景变形（`Element::morph` 与 `Scene::morph` 按序配对 marks/elements，变形几何与绘制，采用目标元数据，尺寸或数量不匹配时拒绝）（ADR 0032）。
-- M27 已落地：`MorphTransition` 不同非数据 spec 的过渡包装（共用缓动/计时辅助，端点帧精确，构造时校验可变形性）（ADR 0033）。
-- M28 已落地：fluxen 容器 wasm 构建步骤（Dockerfile 从固定 FoF commit `e945c69` 构建 `fof-wasm`，tarball 校验 sha256，配套 wasm-bindgen 0.2.130 CLI；部署产物目录 gitignore）（ADR 0034）。
-- M29 已落地：`MorphTransition` 的 wasm/JS 绑定（新增 `morph_transition_start` 导出；`transition_at`/`transition_cancel` 同时驱动两类过渡；JS `playTransition` 接受 `{ morph: true, ... }` 并剥离标记；parity 90 项）（ADR 0035）。
-- M30 已落地：JS 计时器包装的超时/强制完成（`playTransition` 可选 `options.timeout_ms` 与控制器 `finish()`；支持调度器 timeout 对或全局回退；适用行/delta/morph 三类 payload；parity 102 项）（ADR 0036）。
-- M31 已落地：进行中的刷选拖拽预览（`PointerEvent::BrushPreview`/`Event::BrushPreview` 实时更新状态并发出 wasm `brush_preview` 事件；wasm 超过 4px 拖拽阈值即预览，松开提交 `brush`）（ADR 0037）。
-- M32 已落地：tooltip 声明与布局（`interaction.tooltip { fields, title? }` 校验；确定性的 `tooltip_layout` 尺寸/位置/边界夹取；wasm `tooltip(ctx, row_id, x, y)` 导出；parity 106 项）（ADR 0038）。
-- M33 已落地：坐标轴与图例命中测试（`Scene::hit_test_axis[_all]` 标签/刻度/基线；`Scene::legend_layout` + `Scene::hit_test_legend`；wasm `axis_hit`/`legend_layout`/`legend_hit`；parity 111 项）（ADR 0039）。
-- M34 已落地：键盘导航与无障碍行焦点（`ReaderState.focus`/`Controls.focus`；`Key`/`key_event` 导航与 Enter/Space 激活；wasm `key(ctx, key, extend)` 与 `focus`/`activate` 事件；parity 115 项）（ADR 0040）。
-- M35 已落地：场景快照 JSON 导出（场景/内省类型 `Serialize` 与纯标量行字段；`json` feature 下 `scene_to_json`；wasm `scene_json(ctx)`；parity 118 项）（ADR 0041）。
-- M36 已落地：无障碍数据表读取（`AccessibleTable` / `Scene::accessible_table` 的 columns/rows/row_ids/summary；wasm `accessible_table(ctx)`；parity 120 项）（ADR 0042）。
-- M37 已落地：`bin` 数据变换（`Transform::Bin { field, step, as }` 数值下界分箱写入输出字段；校验错误码；parity 122 项）（ADR 0043）。
-- M38 已落地：`fold` 数据变换（`Transform::Fold { fields, key, value }` 宽表转长表，行 id 为 `row:field`，合并值字段 profile；校验错误码；parity 124 项）（ADR 0044）。
-- M39 已落地：`window` 数据变换（`Transform::Window { field, size, op, as }` 按系列滚动 sum/mean/min/max/count；校验错误码；parity 126 项）（ADR 0045）。
-- M40 已落地：图例点击切换（`toggle_legend` 隐藏系列切换与 `LegendToggle` 事件；wasm `legend_click(ctx, ...)` 与 `legend_toggle` 宿主事件；parity 131 项）（ADR 0046）。
-- M41 已落地：wasm SVG 导出（`svg(ctx) -> string`，基于核心 `to_svg`，反映当前状态与样式；转义与 parity 134 项）（ADR 0047）。
-- M42 已落地：焦点高亮绘制（可选 `Style.focus_color`、`MarkGeometry.focused`、selection > hover > focus 优先级；parity 136 项）（ADR 0048）。
-- M43 已落地：`cumsum` 数据变换（`Transform::Cumsum { field, as }` 按系列累计求和；校验错误码；parity 138 项）（ADR 0049）。
-- M44 已落地：wasm schema 导出（`spec_schema() -> string`、`state_schema() -> string`，基于核心 schemars；parity 140 项）（ADR 0050）。
-- M45 已落地：wasm PNG 导出（`png(ctx, fontData) -> Uint8Array`，基于核心 `to_png`，字体数据由调用方提供；parity 143 项）（ADR 0051）。
-- M46 已落地：wasm 校验导出（`validate(spec) -> { ok, diagnostics }`，基于核心 `validate`；parity 146 项）（ADR 0052）。
-- M47 已落地：`normalize` 数据变换（`Transform::Normalize { field, group_by, as }` 分组求和占比；校验错误码；parity 148 项）（ADR 0053）。
-- M48 已落地：`diff` 数据变换（`Transform::Diff { field, as }` 按系列相对上一行差值；校验错误码；parity 150 项）（ADR 0054）。
-- M49 已落地：可访问表格交互状态（`selected_row_ids`、`hovered_row_id`、`focused_row_id`、`hidden_series`；parity 153 项）（ADR 0055）。
-- M50 已落地：静态图例绘制（`Scene::legend_elements`、`to_svg_with_legend`、`to_png_with_legend`、wasm `svg_legend`/`png_legend`；parity 156 项）（ADR 0056）。
-- M51 已落地：`limit` 数据变换（`Transform::Limit { count }` 在 sort/filter 后保留前 N 行；校验错误码 `invalid_limit_count`；parity 158 项）（ADR 0057）。
-- M52 已落地：`rank` 数据变换（`Transform::Rank { field, order, group_by, as }` 分组序数排名；校验错误码；parity 160 项）（ADR 0058）。
-- M53 已落地：缩放 PNG 导出（`Element::scaled`、`to_png_scaled`、`to_png_with_legend_scaled`、wasm `png_scaled`/`png_legend_scaled`；parity 163 项）（ADR 0059）。
-- M54 已落地：`median` 聚合/窗口算子（`AggregateKind::Median` 用于 `aggregate` 与 `window`；数值校验；parity 165 项）（ADR 0060）。
-- M55 已落地：`lag` 数据变换（`Transform::Lag { field, offset, as }` 按系列取前第 offset 行值；校验错误码；parity 167 项）（ADR 0061）。
-- M56 已落地：`first`/`last` 聚合与窗口算子（`AggregateKind::First`/`Last`，aggregate 支持任意标量、window 取尾部窗口首尾值；parity 169 项）（ADR 0062）。
-- M57 已落地：`variance`/`std_dev` 聚合与窗口算子（`AggregateKind::Variance`/`StdDev`，总体方差分母；parity 171 项）（ADR 0063）。
-- M58 已落地：`count_distinct` 聚合与窗口算子（`AggregateKind::CountDistinct`，统计不同标量标签数；window 仅此算子允许非数值输入；parity 173 项）（ADR 0064）。
-- M59 已落地：wasm 图元命中测试导出（`mark_hit` 顶层命中 / `mark_hits` 按绘制顺序返回，基于核心 hit 测试；parity 176 项）（ADR 0065）。
-- M60 已落地：连续比例尺像素/数值映射（核心映射方法支持 log/time；wasm `pixel_at_value`/`value_at_pixel` 导出；parity 179 项）（ADR 0066）。
-- M61 已落地：离散比例尺分类像素映射（band/point `pixel_at_label`/`label_at_pixel` 核心方法与 wasm 导出；parity 182 项）（ADR 0067）。
-- M62 已落地：`rename` 数据变换（`Transform::Rename { from, to }`，schema 传播与校验错误码；parity 184 项）（ADR 0068）。
-- M63 已落地：`window` 对齐方式（`Transform::Window` 可选 `align`：trailing 默认 / leading / centered；parity 186 项）（ADR 0069）。
-- M64 已落地：`mode` 聚合与窗口算子（`AggregateKind::Mode`，取出现次数最多的原始值，并列取最先出现；parity 188 项）（ADR 0070）。
-- M65 已落地：`select` 数据变换（`Transform::Select { fields }`，保留指定字段并投影 schema 与校验错误码；parity 190 项）（ADR 0071）。
-- M66 已落地：wasm 有效状态导出（`state_json(ctx)` 返回当前 `ReaderState` JSON，默认字段省略；parity 193 项）（ADR 0072）。
-- M67 已落地：`drop` 数据变换（`Transform::Drop { fields }`，删除指定字段并裁剪 schema 与校验错误码；parity 195 项）（ADR 0073）。
-- M68 已落地：水平图例换行布局（`legend_layout_wrapped`/`legend_elements_wrapped`/`hit_test_legend_wrapped`/`toggle_legend_wrapped` 及 wasm `legend_*_wrapped` 导出；parity 198 项）（ADR 0074）。
-- M69 已落地：`clamp` 数据变换（`Transform::Clamp { field, min, max, as }`，可选单边/双边边界与校验错误码；parity 200 项）（ADR 0075）。
-- M70 已落地：`dedupe` 数据变换（`Transform::Dedupe { fields }`，按字段元组保留首行与校验错误码；parity 202 项）（ADR 0076）。
-- M71 已落地：静态导出支持换行图例（`to_svg_with_legend_wrapped`/`to_png_with_legend_wrapped`/`to_png_with_legend_wrapped_scaled` 及 wasm `svg_legend_wrapped`/`png_legend_wrapped`/`png_legend_wrapped_scaled`；parity 204 项）（ADR 0077）。
-- M72 已落地：`limit` 行偏移（`Transform::Limit { count, offset }` 可选 offset，校验不变；parity 206 项）（ADR 0078）。
-- M73 已落地：`fill` 数据变换（`Transform::Fill { field, value, as }` 填充空值/缺失数值与校验错误码；parity 208 项）（ADR 0079）。
-- M74 已落地：可访问表 CSV 导出（`AccessibleTable::to_csv`/`Scene::to_csv` 及 wasm `csv(ctx)`，RFC 4180 引号转义；parity 210 项）（ADR 0080）。
-- M75 已落地：`drop_null` 数据变换（`Transform::DropNull { fields }`，丢弃空值/缺失行并更新 schema 完成状态；parity 212 项）（ADR 0081）。
-- M76 已落地：`reverse` 数据变换（`Transform::Reverse`，反转当前行序；parity 214 项）（ADR 0082）。
-- M77 已落地：`range` 聚合/窗口算子（`AggregateKind::Range`，最大值减最小值；parity 216 项）（ADR 0083）。
-- M78 已落地：空值过滤谓词（`Predicate::IsNull`/`NotNull`，可与布尔子句组合；parity 218 项）（ADR 0084）。
-- M79 已落地：`sample` 数据变换（`Transform::Sample { stride }`，确定步长降采样；parity 220 项）（ADR 0085）。
-- M80 已落地：`product` 聚合/窗口算子（`AggregateKind::Product`，乘积归约；parity 222 项）（ADR 0086）。
-- M81 已落地：`cummax`/`cummin` 累积极值变换（`Transform::Cummax`/`Cummin`，按 series 分组；parity 224 项）（ADR 0087）。
-- M82 已落地：`cumprod` 累积乘积变换（`Transform::Cumprod`，按 series 分组；parity 226 项）（ADR 0088）。
-- M83 已落地：窗口显式 `group_by` 分区（可选分组字段与 series 组合；parity 228 项）（ADR 0089）。
-- M84 已落地：累积变换 `group_by` 分区（cumsum/cumprod/cummax/cummin 共用分区与校验辅助；parity 230 项）（ADR 0090）。
-- M85 已落地：可访问表 Markdown 导出（`AccessibleTable::to_markdown`/`Scene::to_markdown` 与 wasm `markdown(ctx)`；parity 232 项）（ADR 0091）。
-- M86 已落地：`diff`/`lag` 显式 `group_by` 分区（可选分组字段与 series 组合；parity 234 项）（ADR 0092）。
-- M87 已落地：`in` 过滤谓词（`Predicate::In`，标量成员列表；parity 236 项）（ADR 0093）。
-- M88 已落地：`like` 过滤谓词（`Predicate::Like`，锚定 `*`/`?` 通配符匹配；parity 238 项）（ADR 0094）。
-- M89 已落地：`smooth` 显式 `group_by` 分区（可选分组字段与 series 组合；parity 240 项）（ADR 0095）。
-- M90 已落地：`between` 数值范围过滤谓词（`Predicate::Between`，含端点上下界；parity 242 项）（ADR 0096）。
-- M91 已落地：fluxen 集成（Addon 模块完整的主题/数据/增量/事件映射与流式 `row_delta` 示例；Dockerfile 钉住 FoF M90）（ADR 0097）。
-- M92 已落地：`round` 数值变换（固定小数位，可原地或输出新字段；parity 244 项）（ADR 0098）。
-- M93 已落地：`ewma` 变换（带 alpha 与 `group_by` 分区的指数移动平均；parity 246 项）（ADR 0099）。
-- M94 已落地：`zscore` 变换（按组标准化；normalize/rank/zscore 共享 group_by 重复校验；parity 248 项）（ADR 0100）。
-- M95 已落地：`like` 谓词 `ignore_case` 选项（可选 Unicode 小写通配匹配；parity 250 项）（ADR 0101）。
-- M96 已落地：`percent` 变换（按 `group_by` 计算组内占比百分比；parity 252 项）（ADR 0102）。
-- M97 已落地：HTML 可访问表导出（`to_html` / wasm `html`；parity 254 项）（ADR 0103）。
-- M98 已落地：`top_n` 变换（按分区和字段取前 N 行；parity 256 项）（ADR 0104）。
-- M99 已落地：`log` 变换（正数值字段的自然对数；parity 258 项）（ADR 0105）。
-- M100 已落地：`exp` 变换（有限数值字段的自然指数；parity 260 项）（ADR 0106）。
-- M101 已落地：wasm 事件在释放上下文借用后派发（宿主回调可同步查询 `tooltip`/`legend_layout`），fluxen 的 FoF Addon 渲染悬浮提示与可点击图例（ADR 0107）。
-- M102 已落地：连续颜色图例数据（`Controls` 上的 `ColorLegend`、wasm `color_legend`）与 fluxen 渐变图例浮层（ADR 0108）。
-- M103 已落地：`quantile` 聚合/窗口算子（可选 `q`、线性插值；parity 264 项）（ADR 0109）。
+```json
+{
+  "coordinate": "cartesian",
+  "mark": "bar",
+  "encoding": {
+    "x": { "field": "month", "scale": "band" },
+    "y": { "field": "sales", "scale": "linear" }
+  },
+  "data": {
+    "rows": [
+      { "id": "r1", "fields": { "month": "Jan", "sales": 12 } },
+      { "id": "r2", "fields": { "month": "Feb", "sales": 18 } }
+    ]
+  }
+}
+```
 
-示例在 [examples/](examples/)，固定布局的 acc 画廊在 [examples/gallery/](examples/gallery/)；crate 在 `crates/fof`。
+一幅图由正交的部件组合出来，不存在图表类型枚举：
+
+- **坐标**：只有 `cartesian`（x 映射到水平方向，y 映射到垂直方向）和 `polar`（x 映射到从顶部开始的顺时针角度，y 映射到半径）。通道翻转和方向调整是轴选项，不是新的坐标。
+- **mark**：`bar`、`line`、`point`、`text`。`line` 画一条描边路径；它的显示风格有 `line.fill`（面积填充，始终是 30% alpha 的半透明色，上面叠完整颜色的描边）、`line.smooth`（默认开启：笛卡尔坐标用 Steffen 单调三次插值，极坐标用向心 Catmull-Rom）和 `line.closed`。没有 `area` mark；`rect`/`rule` 也不是二维 mark（热力图属于三维数据 mark，阈值线属于标注层）。
+- **轴与 scale**：连续 scale 有 `linear`、`log`、`sqrt`、`time`；类别 scale 有 `band` 和 `point`。`axis_layout` 负责带权类别 band（`category_weights`）、单位径向范围（`unit_extent`）、band 间距（`band_occupancy`）、显式类别区间以及 `flip`（交换通道得到横向柱状图，不用重写 encoding）。饼图、玫瑰图、雷达图、环形图和横向柱状图都是极坐标/笛卡尔轴、加权轴/单位轴、stack/dodge 和四种 mark 的组合。
+- **transform**：一组封闭的数据变换在编码前按顺序执行（`filter`、`sort`、`aggregate`、`bin`、`fold`、`window`、累积运算、`normalize`、`rank`、`zscore` 等）。`stack` 和 `dodge` 是轴布局操作，不是数据变换，且同一根轴上互斥。统计平滑是 transform，视觉平滑是 `line.smooth`。
+- **展示和交互是数据**：`series` 显式声明分组；`presentation` 声明读者可以切换哪些坐标、mark 和堆叠方式；`interaction` 声明 select、hover、brush 和 tooltip。spec 里的初始选择只是推荐值，读者可以尝试其他组合，读者侧不相容的组合会回退到可绘制的 mark，而不是被当成非法数据拒绝。
+- **填充与描边**是通用 surface 选项（`ReaderState.fill`/`stroke`、`WorkspaceAction::SetFill`/`SetStroke`、`ChartControls.fill`/`stroke`），带按 mark 的默认值：bar、point、text 默认填充；line 默认描边；bar 和 line 支持可选描边；line 的填充就是可选的面积风格。Addon 把它们放在当前 mark 的一个 `surface` 胶囊组里。
+- **输出**：`build_scene_with` 生成包含 mark、scale、刻度、轴、controls、图例、hit testing、无障碍表格和数据↔像素映射的 scene。Rust 后端可以输出 SVG 或 PNG；`fof-wasm` 在浏览器里挂载 canvas 2D 图，`fof-leptos` 提供薄信号适配器。`examples/` 里有 JSON 例子；`examples/gallery/` 是固定布局的 YAML 画廊，带可直接打开的页面（bar、line、polar、radar、donut、aggregate 以及联动表格案例）。运行方式见 [examples/gallery/README.md](examples/gallery/README.md)。
+
+## 配色
+
+颜色只有一个来源：作为 `Style.color_scheme` 携带的 OKLCH `ColorScheme`（省略时默认 Morandi 风格的低彩度、中亮度方案）。旧的 `series_colors` 和 `sequential_colors` 调色板数组已经删除。一个 scheme 包含全局 lightness、chroma 和不回绕的 `hue_range`；类别角色覆盖；连续数据颜色的两个端点（`data.low`/`data.high`）；`overrides`；以及 hover、focus、selected 使用的 `highlight` 亮度/彩度增量。
+
+- 类别颜色是生成的，不是枚举出来的：类别按确定顺序排序，在最小的 `2^n` 容量里占槽，通过固定种子哈希加线性探测落位，色相取区间内的槽中心值。类别集合没超过当前容量时分配保持稳定；容量翻倍时自动颜色可能整体改变（已接受这个代价）。显式 `overrides` 固定某个类别的颜色，绕过哈希和亮度/彩度限制。
+- 连续数据颜色在 OKLCH 里从 `low` 插值到 `high`，超出 sRGB 时只降低 chroma 做 gamut mapping，并保留 alpha。
+- 交互高亮色（hover、focus、selected）由基础 OKLCH 颜色按配置的亮度/彩度增量生成；显式的 style 高亮 token 仍然优先。
+- 图例色块、mark 和宿主浮层使用同一份解析后的颜色。离散颜色通道即使没有声明 `series` 也会生成离散图例项；连续颜色导出 `ColorLegend` 数据。
+- `WorkspaceState.color_scheme` 由 chart、controls 和图例共享；`SetColorScheme`、`SetColorOverride` 和 `SetColorParams` 更新它，`chart_style` 把它应用到图上。浏览器 Addon 的类别颜色选择器采用 fluxen 风格的 OKLCH 输入（色块加 `oklch(L C H)` 字面量，展开成 L/C/H 滑块和数值框）；宿主代码在边界处转换到 FoF 的 sRGB `Color` token。
+
+## 动态调整与交互
+
+状态是值。一次更新替换完整的 `ReaderState` 或 `WorkspaceState`（或对 `WorkspaceAction` 做归约）；没有 options-patch 树，删掉的键不会残留。引擎内部做差分，返回新的 scene 和 control readout。`ReaderState` 覆盖坐标、mark、stack、隐藏 series、逐 series 颜色覆盖、fill/stroke、缩放、选中、悬停、刷选和键盘焦点。`controls` / `ChartControls` 报告可用的切换项、当前值、图例和颜色图例，宿主可以据此用 HTML 画控件，或把它们绑定到同一份状态。
+
+- **内置浏览器控件**：每个 Addon 图表都在右上角齿轮后面挂设置面板（系列图例在顶部留白中的左上角）。面板从右侧滑出，集中放置通用的坐标/mark/stack 和 fill/stroke 切换、OKLCH 亮度/彩度、类别颜色选择器以及图例开关；点击面板外、失焦或按 Escape 会关闭面板。控件、图例和类别颜色变化时 canvas 做约 220ms 的交叉淡入（reduced motion 下跳过）。
+- **事件**：`events: "deterministic"`（默认）只发布离散事件——select/activate、focus、提交后的 brush、legend_toggle、control 和表格事件——以及每次进入一行时的单个 `hover`；`events: "all"` 转发所有原始 wasm 事件，包括逐次 pointermove 的 hover 坐标和刷选预览；`off` 关闭宿主事件。`hover`、`leave` 和 `table_hover` 默认走 trailing debounce（100ms，可用 `options.hover_debounce_ms` 调整；行去重仍保持每个进入行只发一次；设为 `0` 关闭）；点击和键盘事件从不延迟。
+- **缩放**：悬停连续笛卡尔轴时轴会高亮；滚轮以指针所在的数据值为锚点，在变换后的 scale 空间里缩放该轴（linear、log、sqrt、time 都保持锚点值不动）；双击重置悬停的轴。缩放状态在 `ReaderState.zoom` / `WorkspaceState.zoom`（`AxisZoom`、`SetZoom`），并发出 `zoom` 事件；只有缩放激活时 mark 才被裁剪到绘图区矩形内。
+- **过渡**：图表通过行驱动的 `Transition`/`TransitionTiming`/`Easing` 和调用方提供的时钟（`Transition::at(elapsed_ms)`）让数据变化产生动画，支持进入/退出行和逐字段基线；`Transition::from_delta` 包装行增量；`MorphTransition` 在不同 spec 之间做几何变形。`fof-wasm` 暴露 `transition_*`/`morph_transition_*` 以及 JS 的 `playTransition`（promise、cancel、timeout、force-finish）；其他变更会取消活动过渡，过渡本身不发事件。
+- **引导线与 tooltip**：tooltip 面向 guide 对象而不是 mark：笛卡尔 line/point 的 guide 横跨绘图区，带空心交点和跨系列对比项；bar 的 guide 延伸顶边，并用 OKLCH 高亮悬停的柱块；极坐标用径向类别 guide 或同心环。`TooltipLayout` 携带 guide 几何和对比数据供宿主渲染浮层；`OverlaySlot`/`OverlayEvent` 允许宿主在数据锚点挂载外部内容。
+
+## 表格联动与工作区
+
+表格是同一份数据上的兄弟视图，不是 chart mark 或坐标。`WorkspaceState` 持有共享数据、`shared_filter`、`selection`、`hover`、`focus`、`color_scheme`、共享展示覆盖（坐标、mark、stack、fill/stroke、brush、隐藏 series、缩放）、表格局部的 `TableViewState` 以及 `table_page_scope`。`TableModel`/`TableViewState` 从这份共享状态推导列投影/顺序、排序、分页和局部过滤；`TableQuery`、`RowPage` 和 `TableSource` trait 提供服务端分页接缝，内存里的 `Data` 实现相同的局部语义。
+
+- 共享操作同时驱动两个视图：共享过滤、按 row id 的选中/悬停/焦点（选中跨分页保留）、单元格编辑（`EditCell`）写入共享数据集并被 chart 和 table 同时观察，`ApplyDelta`/`SetData` 原子更新数据集并裁剪已删除的选中项。
+- 表格排序、列投影和分页默认是视图局部的：表格排序不会改变 line 的路径顺序，分页也不会截断图表。打开 `table_page_scope`（`SetTablePageScope`）才会显式把图表限制在当前表格页。
+- `WorkspaceState::reduce(action)` 返回下一个状态加 effects；辅助方法 `chart_spec`、`chart_style`、`chart_reader_state`、`chart_scene`、`chart_view`、`overlay_slots`、`controls` 和 `table_controls` 从同一份状态推导两个视图。`fof-leptos` 把它包成 `WorkspaceSignal`；wasm 暴露 `workspace_reduce`、`workspace_table_model`、`workspace_chart_view`、`workspace_controls`、`workspace_table_controls` 和 `table_model`。
+- 浏览器 Addon 里，`options.table` 打开表格显示模式：可排序表头、跨列局部过滤（数值按相等比较）、分页大小选择、列可见性、内联单元格编辑、行悬停/选中/翻页事件以及 page-scope 开关。一个案例可以在表格上方渲染配套图表；表格的过滤/分页/page-scope/选中/悬停/编辑事件和图表悬停/选中都通过共享 workspace 流转（见 `trend-table` 画廊案例）。
+
+## 状态与历史
+
+FoF 0.2.0 是第一个打 tag 的版本；v2 语法和工作区模型是当前主线。逐里程碑的更新历史放在 [HISTORY.zh-CN.md](HISTORY.zh-CN.md)（English: [HISTORY.md](HISTORY.md)）；当前总账在 [PLAN.md](PLAN.md) 和 [PLAN-v2.md](PLAN-v2.md)，架构裁决在 [docs/decisions/](docs/decisions/)。示例在 [examples/](examples/)，固定布局的 acc 画廊在 [examples/gallery/](examples/gallery/)；核心 crate 是 `crates/fof`。
