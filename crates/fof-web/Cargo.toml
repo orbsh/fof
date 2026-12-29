@@ -6,7 +6,7 @@ description = "FoF browser layer: Canvas2D painting, text measurement and pointe
 
 [dependencies]
 fof = { path = "../fof", default-features = false }
-web-sys = { version = "=0.3.107", features = ["CanvasRenderingContext2d", "HtmlCanvasElement", "Window"] }
+web-sys = { version = "=0.3.108", features = ["CanvasRenderingContext2d", "HtmlCanvasElement", "Window"] }
 
 [lints]
 workspace = true
