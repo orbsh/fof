@@ -87,7 +87,7 @@ Behind the optional `schema` feature, `spec_schema()` and `state_schema()` expor
 
 ## 8. Where to look
 
-- Spec/data examples: fluxen's `examples/yaml/34.fof.yaml` (native `chart` series, deltas, bar, polar, radar) and `examples/yaml/37.fof.table.yaml` (trend table); run them with fluxen's `stage serve`.
+- Spec/data examples: fluxen's `examples/yaml/34.fof.yaml` (native `chart` series, top-N bar, polar donut, department bar and the 45-row trend table); run it with fluxen's `stage serve`.
 - Architecture decisions: `docs/decisions/` (especially 0111: no `rect`/`rule` 2D marks; 0112: acc `TypedRecords` data and columnar JSON).
 - Build/test: `cargo test -p fof --features schema,png,acc-carrier,json`.
 - In fluxen, the FoF Addon (`assets/modules/fof/`) mounts a chart from a data slot and applies row deltas from an updates list slot; host interaction events route to a sink.

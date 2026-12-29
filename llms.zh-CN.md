@@ -87,7 +87,7 @@ JSON 的 `Data` 是列式：`ids` 固定行顺序，每个 `columns[field]` 数�
 
 ## 8. 去哪里看
 
-- spec/data 示例：fluxen 的 `examples/yaml/34.fof.yaml`（原生 `chart` 折线/增量、柱、极坐标、雷达）和 `examples/yaml/37.fof.table.yaml`（趋势表）；用 fluxen 的 `stage serve` 运行。
+- spec/data 示例：fluxen 的 `examples/yaml/34.fof.yaml`（原生 `chart` 折线、top-N 柱、极坐标环形图、部门柱和 45 行趋势表）；用 fluxen 的 `stage serve` 运行。
 - 架构决策：`docs/decisions/`（尤其 0111：二维 mark 去掉 `rect`/`rule`；0112：acc `TypedRecords` 数据与列式 JSON）。
 - 构建/测试：`cargo test -p fof --features schema,png,acc-carrier,json`。
 - 在 fluxen 中，FoF Addon（`assets/modules/fof/`）从数据槽挂载图表，从 updates 列表槽应用行增量；宿主交互事件路由到 sink。
