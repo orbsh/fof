@@ -144,6 +144,7 @@ fn data_schema(data: &Data) -> Result<(AccSpec, Vec<Column>), acc::Error> {
             })
             .collect(),
         open: false,
+        children: None,
     };
     let schema = AccSpec::Struct {
         fields: vec![
@@ -159,6 +160,7 @@ fn data_schema(data: &Data) -> Result<(AccSpec, Vec<Column>), acc::Error> {
             },
         ],
         open: false,
+        children: None,
     };
     Ok((schema, columns))
 }
@@ -205,7 +207,7 @@ fn value_field<'a>(pairs: &'a [(String, Value)], name: &str) -> Result<&'a Value
 impl Decode for Data {
     fn decode(r: &mut acc::Reader<'_>) -> Result<Self, acc::Error> {
         let records = TypedRecords::decode(r)?;
-        let AccSpec::Struct { fields: top, open } = &records.schema else {
+        let AccSpec::Struct { fields: top, open, .. } = &records.schema else {
             return Err(acc::Error::Value(
                 "typed data schema must be a struct".to_string(),
             ));
