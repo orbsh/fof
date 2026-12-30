@@ -20,8 +20,8 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
 name = "acc"
-version = "0.12.0"
-source = "git+https://github.com/orbsh/acc?branch=main#a9500880780a7031dbab948b20268440108be308"
+version = "0.12.1"
+source = "git+https://github.com/orbsh/acc?branch=main#43aec1904f939e7f94bf008c3899a97fe2a5c943"
 dependencies = [
  "ryu",
  "serde",
@@ -30,8 +30,8 @@ dependencies = [
 
 [[package]]
 name = "acc_derive"
-version = "0.12.0"
-source = "git+https://github.com/orbsh/acc?branch=main#a9500880780a7031dbab948b20268440108be308"
+version = "0.12.1"
+source = "git+https://github.com/orbsh/acc?branch=main#43aec1904f939e7f94bf008c3899a97fe2a5c943"
 dependencies = [
  "proc-macro2",
  "quote",

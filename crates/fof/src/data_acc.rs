@@ -290,6 +290,7 @@ impl Schema for Data {
         static DESC: TypeDesc = TypeDesc {
             name: "Data",
             is_enum: false,
+            children: false,
             fields: FIELDS,
             variants: &[],
         };
